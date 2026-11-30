@@ -32,6 +32,7 @@ import type {
   RoomAllocation,
   RoomBlock,
 } from '../types/domain';
+import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
 
 export interface BookingDraftPreset {
@@ -526,14 +527,10 @@ export function BookingFormModal({
   };
 
   return (
-    <div
-      className="overlay-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="booking-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeModalDialog
+      labelledBy="booking-modal-title"
+      maxWidth={1080}
+      onClose={onClose}
     >
       <form
         className="modal-card modal-card-workbench"
@@ -1347,6 +1344,6 @@ export function BookingFormModal({
           </button>
         </div>
       </form>
-    </div>
+    </NativeModalDialog>
   );
 }

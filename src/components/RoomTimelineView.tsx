@@ -47,6 +47,7 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
+import { NativeModalDialog } from './NativeModalDialog';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
 import { RoomStatusMatrix } from './RoomStatusMatrix';
 import { SmartDateInput } from './SmartDateInput';
@@ -1724,15 +1725,12 @@ export function RoomTimelineView({
 
       {/* Senior-Friendly Large Confirmation Dialog for Drag-to-Move */}
       {pendingMove && (
-        <div
-          className="overlay-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="confirm-move-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && !movingBusy) {
-              setPendingMove(null);
-            }
+        <NativeModalDialog
+          labelledBy="confirm-move-title"
+          maxWidth={440}
+          dismissible={!movingBusy}
+          onClose={() => {
+            if (!movingBusy) setPendingMove(null);
           }}
         >
           <div className="modal-card preno-confirm-modal">
@@ -1790,7 +1788,7 @@ export function RoomTimelineView({
               </button>
             </div>
           </div>
-        </div>
+        </NativeModalDialog>
       )}
     </section>
   );

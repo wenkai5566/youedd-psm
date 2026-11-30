@@ -14,6 +14,7 @@ import type {
   RoomBlock,
   RoomBlockInput,
 } from '../types/domain';
+import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
 
 export interface RoomBlockDraftPreset {
@@ -129,18 +130,13 @@ export function RoomBlockModal({
   };
 
   return (
-    <div
-      className="overlay-backdrop"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="room-block-modal-title"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <NativeModalDialog
+      labelledBy="room-block-modal-title"
+      maxWidth={480}
+      onClose={onClose}
     >
       <form
         className="modal-card"
-        style={{ maxWidth: 480 }}
         onSubmit={(e) => void handleSubmit(e)}
       >
         <div className="modal-header">
@@ -338,6 +334,6 @@ export function RoomBlockModal({
           </div>
         </div>
       </form>
-    </div>
+    </NativeModalDialog>
   );
 }

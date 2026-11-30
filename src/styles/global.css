@@ -326,6 +326,40 @@ h3 {
   animation: slideUp 160ms var(--ease-out);
 }
 
+dialog.native-modal-dialog {
+  width: calc(100% - 32px);
+  max-width: 640px;
+  max-height: calc(100dvh - 32px);
+  margin: auto;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-lg);
+  background: transparent;
+  color: inherit;
+  overflow: visible;
+}
+
+dialog.native-modal-dialog[open] {
+  display: flex;
+  flex-direction: column;
+}
+
+dialog.native-modal-dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog.native-modal-dialog::backdrop {
+  background-color: rgba(15, 23, 42, 0.42);
+  backdrop-filter: blur(2px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+  animation: fadeIn 140ms var(--ease-out);
+}
+
+dialog.native-modal-dialog > .modal-card {
+  max-width: 100%;
+}
+
 .drawer-backdrop {
   position: fixed;
   inset: 0;
@@ -492,6 +526,7 @@ h3 {
 
 @media (prefers-reduced-motion: reduce) {
   .overlay-backdrop,
+  dialog.native-modal-dialog::backdrop,
   .modal-card,
   .drawer-backdrop,
   .drawer-panel,

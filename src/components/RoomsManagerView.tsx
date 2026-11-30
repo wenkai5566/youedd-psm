@@ -3,6 +3,7 @@ import { Edit3, Plus, Trash2, X } from 'lucide-react';
 import { BUILDING_LABELS } from '../constants/labels';
 import { formatCurrencyTWD } from '../domain/bookingLogic';
 import type { BuildingZone, RateTier, Room, RoomInput } from '../types/domain';
+import { NativeModalDialog } from './NativeModalDialog';
 
 interface RoomsManagerViewProps {
   rooms: Room[];
@@ -237,14 +238,10 @@ export function RoomsManagerView({
       ))}
 
       {modalOpen && (
-        <div
-          className="overlay-backdrop"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="room-modal-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setModalOpen(false);
-          }}
+        <NativeModalDialog
+          labelledBy="room-modal-title"
+          maxWidth={640}
+          onClose={() => setModalOpen(false)}
         >
           <form className="modal-card" onSubmit={(e) => void handleSubmit(e)}>
             <div className="modal-header">
@@ -553,7 +550,7 @@ export function RoomsManagerView({
               </button>
             </div>
           </form>
-        </div>
+        </NativeModalDialog>
       )}
     </section>
   );

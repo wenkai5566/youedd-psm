@@ -14,6 +14,7 @@ import {
   isHolidayNight,
   parseDateISO,
 } from '../domain/bookingLogic';
+import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type { Booking, Room, RoomBlock } from '../types/domain';
 import { RoomStatusMatrix } from './RoomStatusMatrix';
@@ -108,6 +109,11 @@ export function AvailabilityCalendarView({
       setSheetDragY(0);
       setMobileSheetOpen(false);
     };
+  });
+
+  useOverlayBackDismiss({
+    active: !isDesktop && mobileSheetOpen,
+    onClose: () => closeSheetRef.current(),
   });
 
   /* Lock background body scroll while mobile Bottom Sheet is open */

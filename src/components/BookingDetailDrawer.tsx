@@ -30,6 +30,7 @@ import {
   getNightsCount,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
+import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type { Booking, BookingStatus, Room } from '../types/domain';
 
 interface BookingDetailDrawerProps {
@@ -63,6 +64,11 @@ export function BookingDetailDrawer({
   const [lastFourInput, setLastFourInput] = useState<string>('');
   const [recording, setRecording] = useState(false);
   const [copiedNotice, setCopiedNotice] = useState(false);
+
+  useOverlayBackDismiss({
+    active: Boolean(booking),
+    onClose,
+  });
 
   if (!booking) {
     return null;

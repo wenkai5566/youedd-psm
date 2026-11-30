@@ -11,6 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import { APP_BRAND, NAV_LABELS } from '../constants/labels';
+import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type { AppView, BackendMode, StaffUser } from '../types/domain';
 
 interface AppShellProps {
@@ -67,6 +68,11 @@ export function AppShell({
     setLocalMenuOpen(open);
     onMobileMenuOpenChange?.(open);
   };
+
+  useOverlayBackDismiss({
+    active: mobileMenuOpen,
+    onClose: () => setMobileMenuOpen(false),
+  });
 
   return (
     <div className="preno-shell">

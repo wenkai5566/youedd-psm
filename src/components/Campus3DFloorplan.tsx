@@ -94,17 +94,17 @@ interface ParkingSpotMeta {
 }
 
 const LAYOUT_STORAGE_KEY = 'youedd-psm-3d-layout-v2';
-const APPEARANCE_STORAGE_KEY = 'youedd-psm-3d-appearance-v1';
+const APPEARANCE_STORAGE_KEY = 'youedd-psm-3d-appearance-v2';
 
 const DEFAULT_APPEARANCE: AppearanceConfig = {
-  grassColor: '#EEF7F0',
-  roadColor: '#F5ECE0',
-  wallColor: '#FFFFFF',
-  buildingEdgeColor: '#1E293B',
-  treeColor: '#C6E3CB',
-  buildingOpacity: 0.42,
-  terrainEdgeOpacity: 0.58,
-  treeOpacity: 0.56,
+  grassColor: '#EAF7EC',
+  roadColor: '#F4E3CA',
+  wallColor: '#F9FBFB',
+  buildingEdgeColor: '#25313E',
+  treeColor: '#C5D9CC',
+  buildingOpacity: 0.45,
+  terrainEdgeOpacity: 0.72,
+  treeOpacity: 0.62,
 };
 
 const PARKING_SPOTS: ParkingSpotMeta[] = [
@@ -349,8 +349,8 @@ const ZONE_CAMERA_PRESETS: Record<
 };
 
 const TERRAIN_MODE_LABELS: Record<TerrainMode, string> = {
-  soft: '地形: 極淡',
-  full: '地形: 完整',
+  full: '地形: 簡約白模',
+  soft: '地形: 極淡薄層',
   hidden: '地形: 隱藏',
 };
 
@@ -360,17 +360,18 @@ function shortText(text: string, maxLen: number): string {
 }
 
 interface MaterialRegistry {
-  grassMats: THREE.MeshLambertMaterial[];
-  roadMats: THREE.MeshLambertMaterial[];
-  wallMats: THREE.MeshLambertMaterial[];
+  grassMats: THREE.MeshBasicMaterial[];
+  roadMats: THREE.MeshBasicMaterial[];
+  wallMats: THREE.MeshBasicMaterial[];
   buildingWallMats: THREE.MeshBasicMaterial[];
   buildingEdgeMats: THREE.LineBasicMaterial[];
   terrainEdgeMats: THREE.LineBasicMaterial[];
-  treeCanopyMats: THREE.MeshLambertMaterial[];
+  treeCanopyMats: THREE.MeshBasicMaterial[];
 }
 
 /**
- * Helper to create architectural boxes with optional live theme material registration.
+ * Helper to create architectural boxes using unlit true-color MeshBasicMaterial
+ * so colors match exact CSS hex values 1:1 (SketchUp pen-and-wash look, zero muddy gray shading).
  */
 function addArchBox(
   parent: THREE.Object3D,
@@ -394,9 +395,9 @@ function addArchBox(
 ): THREE.Mesh {
   const {
     fill = 0xffffff,
-    opacity = 0.42,
-    edgeColor = 0x1e293b,
-    edgeOpacity = 0.82,
+    opacity = 0.45,
+    edgeColor = 0x25313e,
+    edgeOpacity = 0.84,
     renderOrder = 2,
     solid = false,
     noEdges = false,
@@ -405,30 +406,29 @@ function addArchBox(
   } = opts;
 
   const geo = new THREE.BoxGeometry(w, h, d);
-  let mat: THREE.Material;
-  if (solid) {
-    const lam = new THREE.MeshLambertMaterial({
-      color: fill,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    });
-    if (registry && role === 'wall') registry.wallMats.push(lam);
-    if (registry && role === 'road') registry.roadMats.push(lam);
-    mat = lam;
-  } else {
-    const bas = new THREE.MeshBasicMaterial({
-      color: fill,
-      transparent: true,
-      opacity,
-      depthWrite: false,
-      polygonOffset: true,
-      polygonOffsetFactor: 1,
-      polygonOffsetUnits: 1,
-    });
-    if (registry && role === 'building') registry.buildingWallMats.push(bas);
-    mat = bas;
+  const mat = solid
+    ? new THREE.MeshBasicMaterial({
+        color: fill,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      })
+    : new THREE.MeshBasicMaterial({
+        color: fill,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
+
+  if (registry) {
+    if (solid && role === 'wall') registry.wallMats.push(mat);
+    if (solid && role === 'road') registry.roadMats.push(mat);
+    if (!solid && role === 'building') registry.buildingWallMats.push(mat);
   }
+
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
   mesh.renderOrder = solid ? 0 : renderOrder;
@@ -451,8 +451,9 @@ function addArchBox(
 }
 
 /**
- * Adds a dual-material solid contour slab (grass/road top + pure-white retaining wall sides)
- * with live appearance material registration.
+ * Adds a dual-material pure true-color SketchUp contour slab (unlit flat mint-green top + unlit pure-white retaining wall sides)
+ * with crisp thin architectural ink outlines on both top and base edges so white walls stay 100% pure white with zero gray shading!
+ * Note: THREE.Shape (sx, sy) maps to world (x = sx, z = -sy) after rotateX(-Math.PI / 2).
  */
 function addContourSlab(
   parent: THREE.Object3D,
@@ -470,10 +471,10 @@ function addContourSlab(
 ) {
   const {
     topRole = 'grass',
-    topColor = 0xeef7f0,
-    wallColor = 0xffffff,
-    edgeColor = 0xcbd5e1,
-    edgeOpacity = 0.58,
+    topColor = 0xeaf7ec,
+    wallColor = 0xf9fbfb,
+    edgeColor = 0x748596,
+    edgeOpacity = 0.72,
     registry,
   } = opts;
 
@@ -484,15 +485,14 @@ function addContourSlab(
   });
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, baseY, 0);
-  geo.computeVertexNormals();
 
-  const topMat = new THREE.MeshLambertMaterial({
+  const topMat = new THREE.MeshBasicMaterial({
     color: topColor,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
-  const wallMat = new THREE.MeshLambertMaterial({
+  const wallMat = new THREE.MeshBasicMaterial({
     color: wallColor,
     polygonOffset: true,
     polygonOffsetFactor: 1,
@@ -510,19 +510,30 @@ function addContourSlab(
 
   const rim2D = shape.getPoints(32);
   if (rim2D.length > 2) {
-    const rim3D = rim2D.map(
-      (p) => new THREE.Vector3(p.x, baseY + height + 0.02, -p.y)
-    );
-    rim3D.push(rim3D[0].clone());
     const edgeMat = new THREE.LineBasicMaterial({
       color: edgeColor,
       transparent: true,
       opacity: edgeOpacity,
     });
     if (registry) registry.terrainEdgeMats.push(edgeMat);
-    parent.add(
-      new THREE.Line(new THREE.BufferGeometry().setFromPoints(rim3D), edgeMat)
+
+    const topRim = rim2D.map(
+      (p) => new THREE.Vector3(p.x, baseY + height + 0.02, -p.y)
     );
+    topRim.push(topRim[0].clone());
+    parent.add(
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints(topRim), edgeMat)
+    );
+
+    if (height > 0.3) {
+      const botRim = rim2D.map(
+        (p) => new THREE.Vector3(p.x, baseY + 0.02, -p.y)
+      );
+      botRim.push(botRim[0].clone());
+      parent.add(
+        new THREE.Line(new THREE.BufferGeometry().setFromPoints(botRim), edgeMat)
+      );
+    }
   }
 }
 
@@ -550,8 +561,8 @@ function sampleRoadEdges(
 }
 
 /**
- * Builds either a thin floating road ribbon (for 'soft' thin terrain mode)
- * or a full road + solid white retaining embankment (for 'full' mode).
+ * Builds a pure true-color warm sand-apricot curving road (#F4E3CA) with crisp ink edge lines
+ * and optional pure-white unlit retaining embankment.
  */
 function addSlopedRoad(
   parent: THREE.Object3D,
@@ -569,10 +580,10 @@ function addSlopedRoad(
   } = {}
 ) {
   const {
-    roadColor = 0xf5ece0,
-    wallColor = 0xffffff,
-    edgeColor = 0xcbd5e1,
-    edgeOpacity = 0.58,
+    roadColor = 0xf4e3ca,
+    wallColor = 0xf9fbfb,
+    edgeColor = 0x748596,
+    edgeOpacity = 0.72,
     segs = 64,
     thinOnly = false,
     registry,
@@ -616,8 +627,7 @@ function addSlopedRoad(
     const wallGeo = new THREE.BufferGeometry();
     wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
     wallGeo.setIndex(wallIdx);
-    wallGeo.computeVertexNormals();
-    const wMat = new THREE.MeshLambertMaterial({
+    const wMat = new THREE.MeshBasicMaterial({
       color: wallColor,
       side: THREE.DoubleSide,
       polygonOffset: true,
@@ -633,8 +643,7 @@ function addSlopedRoad(
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPos, 3));
   roadGeo.setIndex(roadIdx);
-  roadGeo.computeVertexNormals();
-  const rMat = new THREE.MeshLambertMaterial({
+  const rMat = new THREE.MeshBasicMaterial({
     color: roadColor,
     side: THREE.DoubleSide,
     polygonOffset: true,
@@ -1007,8 +1016,8 @@ function addHillsideSlopeSteps(
   const rise = endY - startY;
   const slopeLen = Math.hypot(run, rise);
   const angle = Math.atan2(rise, run);
-  const rampMat = new THREE.MeshLambertMaterial({
-    color: 0xf5ece0,
+  const rampMat = new THREE.MeshBasicMaterial({
+    color: 0xf4e3ca,
     side: THREE.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -1066,7 +1075,7 @@ function addFencedPatio(
 ) {
   addArchBox(parent, w, 0.08, d, x, baseY + 0.04, z, {
     fill: 0xffffff,
-    edgeColor: 0xcbd5e1,
+    edgeColor: 0x94a3b8,
     edgeOpacity: 0.72,
     solid: true,
   });
@@ -1148,7 +1157,7 @@ function buildPyramidTentLocal(parent: THREE.Object3D, size = 2.1) {
 }
 
 /**
- * Frosted translucent architectural scale-model cedar tree (with live theme material registration).
+ * Frosted translucent architectural scale-model cedar tree (true-color pastel sage).
  */
 function addFrostedCedarTree(
   parent: THREE.Object3D,
@@ -1162,15 +1171,15 @@ function addFrostedCedarTree(
   const stemH = height * 0.28;
   const stem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.08, 0.11, stemH, 8),
-    new THREE.MeshLambertMaterial({ color: 0xc2cfc5 })
+    new THREE.MeshBasicMaterial({ color: 0xbac9be })
   );
   stem.position.set(x, baseY + stemH / 2, z);
   parent.add(stem);
 
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: 0xc6e3cb,
+  const canopyMat = new THREE.MeshBasicMaterial({
+    color: 0xc5d9cc,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.62,
     depthWrite: false,
   });
   if (registry) registry.treeCanopyMats.push(canopyMat);
@@ -1193,7 +1202,7 @@ function addFrostedCedarTree(
 }
 
 /**
- * Frosted translucent architectural scale-model round broadleaf tree.
+ * Frosted translucent architectural scale-model round broadleaf tree (true-color pastel sage).
  */
 function addFrostedRoundTree(
   parent: THREE.Object3D,
@@ -1207,15 +1216,15 @@ function addFrostedRoundTree(
   const stemH = height * 0.48;
   const stem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.07, 0.1, stemH, 8),
-    new THREE.MeshLambertMaterial({ color: 0xc2cfc5 })
+    new THREE.MeshBasicMaterial({ color: 0xbac9be })
   );
   stem.position.set(x, baseY + stemH / 2, z);
   parent.add(stem);
 
-  const canopyMat = new THREE.MeshLambertMaterial({
-    color: 0xc6e3cb,
+  const canopyMat = new THREE.MeshBasicMaterial({
+    color: 0xc5d9cc,
     transparent: true,
-    opacity: 0.56,
+    opacity: 0.62,
     depthWrite: false,
   });
   if (registry) registry.treeCanopyMats.push(canopyMat);
@@ -1316,7 +1325,7 @@ export function Campus3DFloorplan({
   const [activeZone, setActiveZone] = useState<HighlightZoneId>('all');
   const [selectedParkingId, setSelectedParkingId] =
     useState<ParkingSpotId | null>(null);
-  const [terrainMode, setTerrainMode] = useState<TerrainMode>('soft');
+  const [terrainMode, setTerrainMode] = useState<TerrainMode>('full');
   const [showRoomLabels, setShowRoomLabels] = useState(true);
   const [showFacilityLabels, setShowFacilityLabels] = useState(false); // OFF by default per user request!
   const [showTrees, setShowTrees] = useState(true);
@@ -1492,6 +1501,8 @@ export function Campus3DFloorplan({
     });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.setSize(width, height);
+    renderer.outputColorSpace = THREE.SRGBColorSpace;
+    renderer.toneMapping = THREE.NoToneMapping;
     renderer.domElement.style.display = 'block';
     renderer.domElement.style.width = '100%';
     renderer.domElement.style.height = '100%';
@@ -1743,8 +1754,8 @@ export function Campus3DFloorplan({
 
     populateTerrainVariant(terrainThinGroup, true);
     populateTerrainVariant(terrainFullGroup, false);
-    terrainThinGroup.visible = true;
-    terrainFullGroup.visible = false;
+    terrainThinGroup.visible = false;
+    terrainFullGroup.visible = true;
 
     /* ==================== 2. LANDMARK, PARKING & ROOM REGISTRY HELPERS ==================== */
     const roomEntries = new Map<string, Room3DEntry>();
@@ -3084,7 +3095,7 @@ export function Campus3DFloorplan({
 
   const handleCycleTerrainMode = () => {
     setTerrainMode((prev) =>
-      prev === 'soft' ? 'full' : prev === 'full' ? 'hidden' : 'soft'
+      prev === 'full' ? 'soft' : prev === 'soft' ? 'hidden' : 'full'
     );
   };
 

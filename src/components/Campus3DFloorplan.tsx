@@ -180,7 +180,7 @@ const ZONE_CAMERA_PRESETS: Record<
   HighlightZoneId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  all: { pos: [-11, 25, 34], target: [2.5, 3.8, 1.5] },
+  all: { pos: [-13, 27, 36], target: [2.0, 4.0, 0.5] },
   'lodge-3F': { pos: [-2.0, 17.5, 14.5], target: [5.0, 9.5, -1.0] },
   'lodge-2F': { pos: [-2.5, 14.2, 15.0], target: [5.0, 6.8, -1.0] },
   'lodge-1F': { pos: [-2.5, 11.5, 15.8], target: [5.0, 4.3, -0.8] },
@@ -195,7 +195,8 @@ function shortText(text: string, maxLen: number): string {
 }
 
 /**
- * Helper to create a translucent architectural CAD cutaway box with crisp wireframe edges.
+ * Helper to create either a translucent architectural cutaway box (buildings/rooms)
+ * or an opaque matte architectural block (retaining bases/bridges/slabs).
  */
 function addArchBox(
   parent: THREE.Object3D,
@@ -211,44 +212,58 @@ function addArchBox(
     edgeColor?: number;
     edgeOpacity?: number;
     renderOrder?: number;
+    solid?: boolean;
+    noEdges?: boolean;
   } = {}
 ): THREE.Mesh {
   const {
     fill = 0xffffff,
-    opacity = 0.5,
+    opacity = 0.45,
     edgeColor = 0x334155,
-    edgeOpacity = 0.85,
+    edgeOpacity = 0.78,
     renderOrder = 2,
+    solid = false,
+    noEdges = false,
   } = opts;
 
   const geo = new THREE.BoxGeometry(w, h, d);
-  const mat = new THREE.MeshBasicMaterial({
-    color: fill,
-    transparent: true,
-    opacity,
-    depthWrite: false,
-    polygonOffset: true,
-    polygonOffsetFactor: 1,
-    polygonOffsetUnits: 1,
-  });
+  const mat = solid
+    ? new THREE.MeshLambertMaterial({
+        color: fill,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      })
+    : new THREE.MeshBasicMaterial({
+        color: fill,
+        transparent: true,
+        opacity,
+        depthWrite: false,
+        polygonOffset: true,
+        polygonOffsetFactor: 1,
+        polygonOffsetUnits: 1,
+      });
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
-  mesh.renderOrder = renderOrder;
+  mesh.renderOrder = solid ? 0 : renderOrder;
 
-  const edges = new THREE.EdgesGeometry(geo);
-  const lineMat = new THREE.LineBasicMaterial({
-    color: edgeColor,
-    transparent: edgeOpacity < 1,
-    opacity: edgeOpacity,
-  });
-  mesh.add(new THREE.LineSegments(edges, lineMat));
+  if (!noEdges) {
+    const edges = new THREE.EdgesGeometry(geo);
+    const lineMat = new THREE.LineBasicMaterial({
+      color: edgeColor,
+      transparent: edgeOpacity < 1,
+      opacity: edgeOpacity,
+    });
+    mesh.add(new THREE.LineSegments(edges, lineMat));
+  }
   parent.add(mesh);
   return mesh;
 }
 
 /**
- * Creates a smooth curved topographic contour slab (建築等高線模型層板) from a 2D (x, z) THREE.Shape.
- * Note: THREE.Shape (sx, sy) mapped to world (x = sx, z = -sy) after rotateX(-Math.PI / 2).
+ * Creates a SOLID matte architectural contour-model slab (不透明霧白實體等高線層板)
+ * with depthWrite enabled to block all hidden/underground lines, plus a single crisp top rim contour line.
+ * Note: THREE.Shape (sx, sy) maps to world (x = sx, z = -sy) after rotateX(-Math.PI / 2).
  */
 function addContourSlab(
   parent: THREE.Object3D,
@@ -257,67 +272,188 @@ function addContourSlab(
   baseY: number,
   opts: {
     fill?: number;
-    opacity?: number;
     edgeColor?: number;
     edgeOpacity?: number;
-    renderOrder?: number;
   } = {}
 ) {
   const {
-    fill = 0xfafcfd,
-    opacity = 0.78,
+    fill = 0xf8fafc,
     edgeColor = 0x94a3b8,
-    edgeOpacity = 0.85,
-    renderOrder = 0,
+    edgeOpacity = 0.78,
   } = opts;
 
   const geo = new THREE.ExtrudeGeometry(shape, {
     depth: height,
     bevelEnabled: false,
-    curveSegments: 28,
+    curveSegments: 32,
   });
-  // Extrude goes along +Z in shape space; rotateX(-PI/2) makes +Z point up (+Y), and shape +Y map to -Z
   geo.rotateX(-Math.PI / 2);
   geo.translate(0, baseY, 0);
+  geo.computeVertexNormals();
 
-  const mat = new THREE.MeshBasicMaterial({
+  const mat = new THREE.MeshLambertMaterial({
     color: fill,
-    transparent: true,
-    opacity,
-    depthWrite: false,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
   const mesh = new THREE.Mesh(geo, mat);
-  mesh.renderOrder = renderOrder;
-
-  const edges = new THREE.EdgesGeometry(geo, 22);
-  mesh.add(
-    new THREE.LineSegments(
-      edges,
-      new THREE.LineBasicMaterial({
-        color: edgeColor,
-        transparent: true,
-        opacity: edgeOpacity,
-      })
-    )
-  );
+  mesh.renderOrder = 0;
   parent.add(mesh);
+
+  // Single crisp top-perimeter contour line ONLY (no noisy bottom or hidden vertical lines)
+  const rim2D = shape.getPoints(32);
+  if (rim2D.length > 2) {
+    const rim3D = rim2D.map(
+      (p) => new THREE.Vector3(p.x, baseY + height + 0.02, -p.y)
+    );
+    rim3D.push(rim3D[0].clone());
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(rim3D),
+        new THREE.LineBasicMaterial({
+          color: edgeColor,
+          transparent: true,
+          opacity: edgeOpacity,
+        })
+      )
+    );
+  }
 }
 
 /**
- * Draws a smooth architectural ribbon (curved mountain road or hillside driveway) from a 3D spine curve.
+ * Builds a continuous SOLID sloped road & hillside retaining embankment along a 3D spine curve.
+ * Eliminates blocky terrace steps and blocks all hidden lines underneath.
+ */
+function addSlopedRoadEmbankment(
+  parent: THREE.Object3D,
+  points: THREE.Vector3[],
+  width: number,
+  baseY: number,
+  opts: {
+    roadColor?: number;
+    wallColor?: number;
+    edgeColor?: number;
+    edgeOpacity?: number;
+    segs?: number;
+  } = {}
+) {
+  const {
+    roadColor = 0xeff3f7,
+    wallColor = 0xf5f8fb,
+    edgeColor = 0x64748b,
+    edgeOpacity = 0.65,
+    segs = 64,
+  } = opts;
+
+  const curve = new THREE.CatmullRomCurve3(points);
+  const up = new THREE.Vector3(0, 1, 0);
+
+  const leftTop: THREE.Vector3[] = [];
+  const rightTop: THREE.Vector3[] = [];
+  const roadPos: number[] = [];
+  const roadIdx: number[] = [];
+  const wallPos: number[] = [];
+  const wallIdx: number[] = [];
+
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs;
+    const p = curve.getPoint(t);
+    const tan = curve.getTangent(t);
+    // Horizontal cross vector so the road deck stays level across its width while sloping along its path
+    const horizTan = new THREE.Vector3(tan.x, 0, tan.z).normalize();
+    const side = new THREE.Vector3().crossVectors(horizTan, up).normalize();
+
+    const lt = p.clone().addScaledVector(side, -width / 2);
+    const rt = p.clone().addScaledVector(side, width / 2);
+    leftTop.push(lt);
+    rightTop.push(rt);
+
+    roadPos.push(lt.x, lt.y + 0.02, lt.z, rt.x, rt.y + 0.02, rt.z);
+
+    // Embankment vertices per slice: 0=lt, 1=rt, 2=lb, 3=rb
+    const lbY = Math.min(baseY, lt.y - 0.15);
+    const rbY = Math.min(baseY, rt.y - 0.15);
+    wallPos.push(
+      lt.x, lt.y, lt.z,
+      rt.x, rt.y, rt.z,
+      lt.x, lbY, lt.z,
+      rt.x, rbY, rt.z
+    );
+
+    if (i < segs) {
+      const ra = i * 2;
+      roadIdx.push(ra, ra + 1, ra + 2, ra + 1, ra + 3, ra + 2);
+
+      const wa = i * 4;
+      const wb = (i + 1) * 4;
+      // Left retaining side (lt -> lb)
+      wallIdx.push(wa + 0, wa + 2, wb + 0, wb + 0, wa + 2, wb + 2);
+      // Right retaining side (rt -> rb)
+      wallIdx.push(wa + 1, wb + 1, wa + 3, wb + 1, wb + 3, wa + 3);
+    }
+  }
+
+  // Solid retaining walls under the sloping road
+  const wallGeo = new THREE.BufferGeometry();
+  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+  wallGeo.setIndex(wallIdx);
+  wallGeo.computeVertexNormals();
+  const wallMesh = new THREE.Mesh(
+    wallGeo,
+    new THREE.MeshLambertMaterial({
+      color: wallColor,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    })
+  );
+  wallMesh.renderOrder = 0;
+  parent.add(wallMesh);
+
+  // Solid matte road surface deck
+  const roadGeo = new THREE.BufferGeometry();
+  roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPos, 3));
+  roadGeo.setIndex(roadIdx);
+  roadGeo.computeVertexNormals();
+  const roadMesh = new THREE.Mesh(
+    roadGeo,
+    new THREE.MeshLambertMaterial({
+      color: roadColor,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
+    })
+  );
+  roadMesh.renderOrder = 0;
+  parent.add(roadMesh);
+
+  // Crisp twin road edge lines (slightly lifted above deck)
+  const lift = (pts: THREE.Vector3[]) =>
+    pts.map((pt) => new THREE.Vector3(pt.x, pt.y + 0.035, pt.z));
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: edgeColor,
+    transparent: true,
+    opacity: edgeOpacity,
+  });
+  parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lift(leftTop)), edgeMat));
+  parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lift(rightTop)), edgeMat));
+}
+
+/**
+ * Draws a clean opaque architectural road ribbon flush on a flat/sloped ground surface.
  */
 function addCurvedRoadRibbon(
   parent: THREE.Object3D,
   points: THREE.Vector3[],
   width: number,
-  edgeColor = 0x64748b,
-  fillColor = 0xf1f5f9
+  edgeColor = 0x94a3b8,
+  fillColor = 0xeff3f7
 ) {
   const curve = new THREE.CatmullRomCurve3(points);
-  const segs = 48;
+  const segs = 40;
   const leftPts: THREE.Vector3[] = [];
   const rightPts: THREE.Vector3[] = [];
   const positions: number[] = [];
@@ -327,49 +463,172 @@ function addCurvedRoadRibbon(
   for (let i = 0; i <= segs; i++) {
     const t = i / segs;
     const p = curve.getPoint(t);
-    const tangent = curve.getTangent(t);
-    const side = new THREE.Vector3().crossVectors(tangent, up).normalize();
+    const tan = curve.getTangent(t);
+    const horizTan = new THREE.Vector3(tan.x, 0, tan.z).normalize();
+    const side = new THREE.Vector3().crossVectors(horizTan, up).normalize();
     const l = p.clone().addScaledVector(side, -width / 2);
     const r = p.clone().addScaledVector(side, width / 2);
-    leftPts.push(l);
-    rightPts.push(r);
-    positions.push(l.x, l.y, l.z, r.x, r.y, r.z);
+    leftPts.push(new THREE.Vector3(l.x, l.y + 0.03, l.z));
+    rightPts.push(new THREE.Vector3(r.x, r.y + 0.03, r.z));
+    positions.push(l.x, l.y + 0.015, l.z, r.x, r.y + 0.015, r.z);
     if (i < segs) {
       const a = i * 2;
-      const b = a + 1;
-      const c = a + 2;
-      const d = a + 3;
-      indices.push(a, b, c, b, d, c);
+      indices.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
     }
   }
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setIndex(indices);
+  geo.computeVertexNormals();
   const mesh = new THREE.Mesh(
     geo,
-    new THREE.MeshBasicMaterial({
+    new THREE.MeshLambertMaterial({
       color: fillColor,
-      transparent: true,
-      opacity: 0.65,
       side: THREE.DoubleSide,
-      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
-  mesh.renderOrder = 1;
+  mesh.renderOrder = 0;
   parent.add(mesh);
 
   const edgeMat = new THREE.LineBasicMaterial({
     color: edgeColor,
     transparent: true,
-    opacity: 0.72,
+    opacity: 0.65,
   });
   parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(leftPts), edgeMat));
   parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(rightPts), edgeMat));
 }
 
 /**
- * Adds a crisp architectural window rectangle on a front/back or side wall.
+ * Adds a clean architectural steel-beam skybridge with slim side handrails.
+ */
+function addSkybridge(
+  parent: THREE.Object3D,
+  x: number,
+  y: number,
+  zFrom: number,
+  zTo: number,
+  width = 1.25
+) {
+  const len = Math.abs(zTo - zFrom);
+  const cz = (zFrom + zTo) / 2;
+  addArchBox(parent, width, 0.16, len, x, y, cz, {
+    fill: 0xe2e8f0,
+    edgeColor: 0x475569,
+    edgeOpacity: 0.72,
+    solid: true,
+  });
+  // Slim minimalist top handrails on both sides of the skybridge
+  const railY = y + 0.78;
+  const railMat = new THREE.LineBasicMaterial({
+    color: 0x64748b,
+    transparent: true,
+    opacity: 0.65,
+  });
+  for (const dx of [-width / 2 + 0.04, width / 2 - 0.04]) {
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + dx, y + 0.08, zFrom),
+          new THREE.Vector3(x + dx, railY, zFrom),
+          new THREE.Vector3(x + dx, railY, zTo),
+          new THREE.Vector3(x + dx, y + 0.08, zTo),
+        ]),
+        railMat
+      )
+    );
+  }
+}
+
+/**
+ * Adds the authentic rear outdoor steel staircase climbing 1 story from the rear hillside landing
+ * up onto the 3F skybridge landing (matching user photos 20170430_114447 / 114830 / 125659).
+ */
+function addRear3FSteelStairs(
+  parent: THREE.Object3D,
+  x: number,
+  bottomZ: number,
+  topZ: number,
+  bottomY: number,
+  topY: number,
+  width = 1.15,
+  steps = 9
+) {
+  // Concrete abutment / landing pad at the base of the 3F stairs beside the rear road
+  addArchBox(parent, width + 0.5, 0.6, 1.0, x, bottomY - 0.25, bottomZ - 0.35, {
+    fill: 0xf1f5f9,
+    edgeColor: 0x94a3b8,
+    edgeOpacity: 0.65,
+    solid: true,
+  });
+
+  // Two vertical steel support columns under the 3F skybridge end
+  const colMat = new THREE.LineBasicMaterial({
+    color: 0x475569,
+    transparent: true,
+    opacity: 0.78,
+  });
+  for (const dx of [-width / 2, width / 2]) {
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + dx, bottomY - 0.2, topZ),
+          new THREE.Vector3(x + dx, topY, topZ),
+        ]),
+        colMat
+      )
+    );
+  }
+
+  // Twin sloped steel stringer lines + handrail lines
+  const railMat = new THREE.LineBasicMaterial({
+    color: 0x64748b,
+    transparent: true,
+    opacity: 0.62,
+  });
+  for (const dx of [-width / 2, width / 2]) {
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + dx, bottomY, bottomZ),
+          new THREE.Vector3(x + dx, topY, topZ),
+        ]),
+        colMat
+      )
+    );
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(x + dx, bottomY + 0.78, bottomZ),
+          new THREE.Vector3(x + dx, topY + 0.78, topZ),
+        ]),
+        railMat
+      )
+    );
+  }
+
+  // Clean lightweight steel stair treads
+  const dz = (topZ - bottomZ) / steps;
+  const dy = (topY - bottomY) / steps;
+  for (let i = 0; i < steps; i++) {
+    const sy = bottomY + dy * (i + 0.5);
+    const sz = bottomZ + dz * (i + 0.5);
+    addArchBox(parent, width - 0.08, 0.06, Math.abs(dz) * 0.82, x, sy, sz, {
+      fill: 0xe2e8f0,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.5,
+      solid: true,
+      noEdges: true,
+    });
+  }
+}
+
+/**
+ * Adds a light architectural window outline on a building facade.
  */
 function addWindowOutline(
   parent: THREE.Object3D,
@@ -385,27 +644,13 @@ function addWindowOutline(
   const line = new THREE.LineSegments(
     edges,
     new THREE.LineBasicMaterial({
-      color: 0x475569,
+      color: 0x64748b,
       transparent: true,
-      opacity: 0.78,
+      opacity: 0.48,
     })
   );
   line.position.set(x, y, z);
   line.rotation.y = rotY;
-  const mullionGeo = new THREE.BufferGeometry().setFromPoints([
-    new THREE.Vector3(0, -h / 2, 0),
-    new THREE.Vector3(0, h / 2, 0),
-  ]);
-  line.add(
-    new THREE.LineSegments(
-      mullionGeo,
-      new THREE.LineBasicMaterial({
-        color: 0x64748b,
-        transparent: true,
-        opacity: 0.55,
-      })
-    )
-  );
   geo.dispose();
   parent.add(line);
 }
@@ -456,7 +701,7 @@ function addPitchedRoof(
       new THREE.LineBasicMaterial({
         color: edgeColor,
         transparent: true,
-        opacity: 0.85,
+        opacity: 0.78,
       })
     )
   );
@@ -464,7 +709,7 @@ function addPitchedRoof(
 }
 
 /**
- * Outdoor retaining-wall staircase descending along X from (topX, topY) down to (botX, botY).
+ * Outdoor retaining-wall staircase descending cleanly along X from (topX, topY) down to (botX, botY).
  */
 function addDescendingRetainingStairs(
   parent: THREE.Object3D,
@@ -484,26 +729,25 @@ function addDescendingRetainingStairs(
     const sy = topY - dy * (i + 0.5);
     addArchBox(parent, stepW, dy, depth, sx, sy, z, {
       fill: 0xf1f5f9,
-      opacity: 0.7,
-      edgeColor: 0x475569,
-      edgeOpacity: 0.8,
-      renderOrder: 3,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.42,
+      solid: true,
     });
   }
   const railZ = z + depth / 2;
   parent.add(
     new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(topX, topY + 0.72, railZ),
-        new THREE.Vector3(botX, botY + 0.72, railZ),
+        new THREE.Vector3(topX, topY + 0.7, railZ),
+        new THREE.Vector3(botX, botY + 0.7, railZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.82 })
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
     )
   );
 }
 
 /**
- * Terrain-hugging natural hillside stepped path (slim treads resting on a sloped earthen embankment,
+ * Terrain-hugging natural hillside stepped path (clean sloped earthen ramp + lightweight treads,
  * matching the real hillside steps on the right side of the main lodge).
  */
 function addHillsideSlopeSteps(
@@ -516,55 +760,57 @@ function addHillsideSlopeSteps(
   endY: number,
   steps: number
 ) {
-  // Subtle sloped hillside embankment surface underneath the steps
   const run = Math.abs(endZ - startZ);
   const rise = endY - startY;
   const slopeLen = Math.hypot(run, rise);
   const angle = Math.atan2(rise, run);
   const slopePlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(width + 0.45, slopeLen),
-    new THREE.MeshBasicMaterial({
-      color: 0xf1f5f9,
-      transparent: true,
-      opacity: 0.58,
+    new THREE.PlaneGeometry(width + 0.4, slopeLen),
+    new THREE.MeshLambertMaterial({
+      color: 0xeff3f7,
       side: THREE.DoubleSide,
-      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      polygonOffsetUnits: -1,
     })
   );
-  slopePlane.position.set(x, (startY + endY) / 2 - 0.06, (startZ + endZ) / 2);
+  slopePlane.position.set(x, (startY + endY) / 2 - 0.04, (startZ + endZ) / 2);
   slopePlane.rotation.x = -Math.PI / 2 + angle;
-  slopePlane.renderOrder = 1;
+  slopePlane.renderOrder = 0;
   parent.add(slopePlane);
 
-  // Slim natural stone/timber treads laid along the slope
+  // Clean horizontal tread tick lines along the slope (zero noisy stacked boxes)
   const dz = (endZ - startZ) / steps;
   const dy = rise / steps;
-  const treadD = Math.abs(dz) * 0.88;
-  for (let i = 0; i < steps; i++) {
-    const sz = startZ + dz * (i + 0.5);
-    const sy = startY + dy * (i + 0.5);
-    addArchBox(parent, width, 0.1, treadD, x, sy, sz, {
-      fill: 0xffffff,
-      opacity: 0.78,
-      edgeColor: 0x64748b,
-      edgeOpacity: 0.82,
-      renderOrder: 3,
-    });
+  const treadPts: number[] = [];
+  for (let i = 1; i <= steps; i++) {
+    const sz = startZ + dz * i;
+    const sy = startY + dy * i + 0.02;
+    treadPts.push(x - width / 2, sy, sz, x + width / 2, sy, sz);
   }
-  // Thin minimalist hillside rail line
+  const treadGeo = new THREE.BufferGeometry();
+  treadGeo.setAttribute('position', new THREE.Float32BufferAttribute(treadPts, 3));
+  parent.add(
+    new THREE.LineSegments(
+      treadGeo,
+      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+    )
+  );
+
+  // Minimalist hillside handrail line
   parent.add(
     new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(x + width / 2 + 0.08, startY + 0.62, startZ),
-        new THREE.Vector3(x + width / 2 + 0.08, endY + 0.62, endZ),
+        new THREE.Vector3(x + width / 2 + 0.06, startY + 0.62, startZ),
+        new THREE.Vector3(x + width / 2 + 0.06, endY + 0.62, endZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72 })
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.58 })
     )
   );
 }
 
 /**
- * Adds a minimalist architectural fenced courtyard patio with a picnic table inside.
+ * Adds a minimalist architectural patio pad with subtle outline & picnic table silhouette.
  */
 function addFencedPatio(
   parent: THREE.Object3D,
@@ -575,22 +821,21 @@ function addFencedPatio(
   d: number,
   withFrontRail = true
 ) {
-  addArchBox(parent, w, 0.1, d, x, baseY + 0.05, z, {
-    fill: 0xf8fafc,
-    opacity: 0.65,
-    edgeColor: 0x94a3b8,
-    edgeOpacity: 0.82,
-    renderOrder: 1,
+  addArchBox(parent, w, 0.08, d, x, baseY + 0.04, z, {
+    fill: 0xf4f7fa,
+    edgeColor: 0xcbd5e1,
+    edgeOpacity: 0.72,
+    solid: true,
   });
-  addArchBox(parent, Math.min(1.2, w * 0.45), 0.44, Math.min(0.7, d * 0.45), x, baseY + 0.32, z, {
+  addArchBox(parent, Math.min(1.15, w * 0.42), 0.4, Math.min(0.66, d * 0.42), x, baseY + 0.28, z, {
     fill: 0xffffff,
-    opacity: 0.62,
-    edgeColor: 0x64748b,
-    edgeOpacity: 0.78,
+    opacity: 0.6,
+    edgeColor: 0x94a3b8,
+    edgeOpacity: 0.58,
     renderOrder: 3,
   });
   if (withFrontRail) {
-    const ry = baseY + 0.58;
+    const ry = baseY + 0.54;
     const hw = w / 2 - 0.06;
     const hd = d / 2 - 0.06;
     parent.add(
@@ -601,7 +846,7 @@ function addFencedPatio(
           new THREE.Vector3(x + hw, ry, z + hd),
           new THREE.Vector3(x + hw, ry, z - hd),
         ]),
-        new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 })
+        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.62 })
       )
     );
   }
@@ -618,6 +863,11 @@ function addPyramidTent(
   size = 2.1
 ) {
   const half = size / 2;
+  const postMat = new THREE.LineBasicMaterial({
+    color: 0x94a3b8,
+    transparent: true,
+    opacity: 0.65,
+  });
   for (const px of [-half, half]) {
     for (const pz of [-half, half]) {
       parent.add(
@@ -626,7 +876,7 @@ function addPyramidTent(
             new THREE.Vector3(x + px, baseY, z + pz),
             new THREE.Vector3(x + px, baseY + 1.55, z + pz),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.78 })
+          postMat
         )
       );
     }
@@ -638,7 +888,7 @@ function addPyramidTent(
     new THREE.MeshBasicMaterial({
       color: 0xeef2f6,
       transparent: true,
-      opacity: 0.44,
+      opacity: 0.42,
       depthWrite: false,
     })
   );
@@ -647,20 +897,14 @@ function addPyramidTent(
   canopyMesh.add(
     new THREE.LineSegments(
       new THREE.EdgesGeometry(canopyGeo),
-      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.82 })
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72 })
     )
   );
   parent.add(canopyMesh);
-  addArchBox(parent, 1.15, 0.44, 0.68, x, baseY + 0.24, z, {
-    fill: 0xffffff,
-    opacity: 0.62,
-    edgeColor: 0x94a3b8,
-    renderOrder: 3,
-  });
 }
 
 /**
- * Ultra-minimal architectural wireframe cedar tree silhouette (subtle spatial landmark between lodge & dining hall).
+ * Ultra-light architectural wireframe cedar tree silhouette (subtle spatial landmark between lodge & dining hall).
  */
 function addMinimalTree(
   parent: THREE.Object3D,
@@ -670,34 +914,34 @@ function addMinimalTree(
   height = 4.5,
   radius = 1.25
 ) {
-  const coneGeo = new THREE.ConeGeometry(radius, height * 0.78, 6);
-  const edges = new THREE.EdgesGeometry(coneGeo, 20);
+  const coneGeo = new THREE.ConeGeometry(radius, height * 0.78, 5);
+  const edges = new THREE.EdgesGeometry(coneGeo, 24);
   const wire = new THREE.LineSegments(
     edges,
     new THREE.LineBasicMaterial({
       color: 0xcbd5e1,
       transparent: true,
-      opacity: 0.7,
+      opacity: 0.42,
     })
   );
   wire.position.set(x, baseY + height * 0.6, z);
   coneGeo.dispose();
   parent.add(wire);
 
-  // Trunk line
   parent.add(
     new THREE.Line(
       new THREE.BufferGeometry().setFromPoints([
         new THREE.Vector3(x, baseY, z),
         new THREE.Vector3(x, baseY + height * 0.25, z),
       ]),
-      new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.75 })
+      new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.48 })
     )
   );
 }
 
 /**
- * Authentic U-shaped switchback interior staircase for each story of the main lodge (right -> back -> left).
+ * Authentic U-shaped switchback interior staircase for each story of the main lodge (right -> back -> left),
+ * drawn with clean low-clutter line weight.
  */
 function addSwitchbackStaircase(
   parent: THREE.Object3D,
@@ -708,7 +952,7 @@ function addSwitchbackStaircase(
   frontZ: number,
   backZ: number
 ) {
-  const flightW = totalW * 0.46;
+  const flightW = totalW * 0.45;
   const leftX = centerX - totalW * 0.25;
   const rightX = centerX + totalW * 0.25;
   const midY = baseY + floorH * 0.5;
@@ -723,21 +967,21 @@ function addSwitchbackStaircase(
   for (let i = 0; i < halfSteps; i++) {
     const sy = baseY + stepH * (i + 0.5);
     const sz = runStartZ - stepD * (i + 0.5);
-    addArchBox(parent, flightW, stepH, stepD, rightX, sy, sz, {
-      fill: 0xf1f5f9,
-      opacity: 0.68,
-      edgeColor: 0x64748b,
-      edgeOpacity: 0.78,
+    addArchBox(parent, flightW, stepH * 0.45, stepD, rightX, sy, sz, {
+      fill: 0xe2e8f0,
+      opacity: 0.58,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.55,
       renderOrder: 3,
     });
   }
 
   // Mid-floor switchback landing
-  addArchBox(parent, totalW, 0.1, landingD, centerX, midY, backZ + landingD / 2, {
+  addArchBox(parent, totalW, 0.08, landingD, centerX, midY, backZ + landingD / 2, {
     fill: 0xe2e8f0,
-    opacity: 0.72,
-    edgeColor: 0x475569,
-    edgeOpacity: 0.82,
+    opacity: 0.65,
+    edgeColor: 0x64748b,
+    edgeOpacity: 0.6,
     renderOrder: 3,
   });
 
@@ -745,11 +989,11 @@ function addSwitchbackStaircase(
   for (let i = 0; i < halfSteps; i++) {
     const sy = midY + stepH * (i + 0.5);
     const sz = runEndZ + stepD * (i + 0.5);
-    addArchBox(parent, flightW, stepH, stepD, leftX, sy, sz, {
-      fill: 0xf1f5f9,
-      opacity: 0.68,
-      edgeColor: 0x64748b,
-      edgeOpacity: 0.78,
+    addArchBox(parent, flightW, stepH * 0.45, stepD, leftX, sy, sz, {
+      fill: 0xe2e8f0,
+      opacity: 0.58,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.55,
       renderOrder: 3,
     });
   }
@@ -932,167 +1176,183 @@ export function Campus3DFloorplan({
     controls.minPolarAngle = 0.16;
     controls.update();
 
-    /* ==================== 1. ARCHITECTURAL CONTOUR-MODEL TERRAIN & ROADS ==================== */
-    const grid = new THREE.GridHelper(84, 42, 0xe2e8f0, 0xf1f5f9);
-    grid.position.set(4, -1.62, 1);
-    scene.add(grid);
+    /* ==================== 0. SOFT STUDIO ARCHITECTURAL LIGHTING ==================== */
+    scene.add(new THREE.AmbientLight(0xffffff, 0.84));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.36);
+    keyLight.position.set(18, 42, 26);
+    scene.add(keyLight);
+    const fillLight = new THREE.DirectionalLight(0xeef6ff, 0.18);
+    fillLight.position.set(-24, 22, -18);
+    scene.add(fillLight);
 
+    /* ==================== 1. SOLID MATTE CONTOUR-MODEL TERRAIN & CONTINUOUS ROADS ==================== */
     const terrainGroup = new THREE.Group();
     scene.add(terrainGroup);
 
-    // 1A. Lower Crescent Terrace Slab (smooth curved promontory matching aerial photo! Y = -1.6 .. 0.0)
+    // 1A. Lower Crescent Terrace Slab (SOLID matte white contour model; Y = -1.6 .. 0.0)
     // Shape space: (sx = worldX, sy = -worldZ)
     const lowerShape = new THREE.Shape();
-    lowerShape.moveTo(-22, 2.5); // world (-22, -2.5)
-    lowerShape.quadraticCurveTo(-19, -5.5, -10.5, -8.8); // sweeping lower-left retaining wall arc
-    lowerShape.quadraticCurveTo(0.5, -11.0, 11.5, -9.8); // front valley retaining wall arc
-    lowerShape.quadraticCurveTo(18.0, -8.5, 27.0, 1.5); // sweeping up right side along mountain road
-    lowerShape.lineTo(25.5, 11.5); // rear right hillside
-    lowerShape.lineTo(-22.0, 11.5); // rear left hillside
+    lowerShape.moveTo(-21.5, 4.2); // world (-21.5, -4.2)
+    lowerShape.quadraticCurveTo(-18.5, -5.2, -10.5, -8.8); // sweeping lower-left retaining wall arc
+    lowerShape.quadraticCurveTo(0.5, -10.8, 11.5, -9.6); // front valley retaining wall arc
+    lowerShape.quadraticCurveTo(18.0, -8.2, 26.8, 1.5); // sweeping up right side along mountain road
+    lowerShape.lineTo(25.2, 11.8); // rear right hillside
+    lowerShape.lineTo(-21.5, 11.8); // rear left hillside
     lowerShape.closePath();
     addContourSlab(terrainGroup, lowerShape, 1.6, -1.6, {
-      fill: 0xfcfdfe,
-      opacity: 0.85,
+      fill: 0xf7f9fc,
       edgeColor: 0x94a3b8,
-      edgeOpacity: 0.82,
-      renderOrder: 0,
+      edgeOpacity: 0.72,
     });
 
-    // 1B. Upper Crescent Terrace Slab (smooth single curved upper terrace: Parking -> Villa -> Cabin -> Main Lodge -> Hillside; Y = 0.0 .. 3.0)
+    // 1B. Upper Crescent Terrace Slab (SOLID matte white: Left Main Parking Lot -> Villa -> Cabin -> Main Lodge; Y = 0.0 .. 3.0)
     const upperShape = new THREE.Shape();
-    upperShape.moveTo(-20.5, 1.5); // left parking entry
-    upperShape.quadraticCurveTo(-17.0, -3.8, -8.0, -3.5); // front arc below parking & villa
+    upperShape.moveTo(-20.8, 4.2); // left parking outer edge (tucked neatly inside left hairpin road)
+    upperShape.quadraticCurveTo(-18.2, -3.4, -8.2, -3.5); // front arc below parking & villa
     upperShape.lineTo(11.0, -3.5); // straight retaining wall behind viewing deck & main lodge front
-    upperShape.quadraticCurveTo(15.2, -3.2, 24.5, 2.8); // curves naturally into right hillside toward dining hall
-    upperShape.lineTo(24.0, 10.5); // back slope
-    upperShape.lineTo(-20.5, 10.5);
+    upperShape.quadraticCurveTo(15.2, -3.2, 24.4, 2.8); // curves naturally into right hillside toward dining hall
+    upperShape.lineTo(23.8, 11.2); // back hillside boundary
+    upperShape.lineTo(-20.8, 11.2);
     upperShape.closePath();
     addContourSlab(terrainGroup, upperShape, 3.0, 0.0, {
-      fill: 0xfafcfd,
-      opacity: 0.78,
+      fill: 0xffffff,
       edgeColor: 0x64748b,
-      edgeOpacity: 0.78,
-      renderOrder: 0,
-    });
-
-    // 1C. Rear Hillside Retaining Contour behind Main Lodge (Y = 3.0 .. 5.65 & Y = 5.65 .. 8.30)
-    const rearLedge2F = new THREE.Shape();
-    rearLedge2F.moveTo(-11.5, 5.2);
-    rearLedge2F.lineTo(12.2, 5.2);
-    rearLedge2F.quadraticCurveTo(16.5, 5.6, 22.0, 8.8);
-    rearLedge2F.lineTo(22.0, 10.2);
-    rearLedge2F.lineTo(-11.5, 10.2);
-    rearLedge2F.closePath();
-    addContourSlab(terrainGroup, rearLedge2F, 2.65, 3.0, {
-      fill: 0xf8fafc,
-      opacity: 0.62,
-      edgeColor: 0x94a3b8,
       edgeOpacity: 0.68,
-      renderOrder: 0,
     });
 
-    // 3F upper rear ledge right behind Main Lodge
-    const rearLedge3F = new THREE.Shape();
-    rearLedge3F.moveTo(-2.0, 5.4);
-    rearLedge3F.lineTo(7.4, 5.4);
-    rearLedge3F.lineTo(7.4, 9.8);
-    rearLedge3F.lineTo(-2.0, 9.8);
-    rearLedge3F.closePath();
-    addContourSlab(terrainGroup, rearLedge3F, 2.65, 5.65, {
-      fill: 0xf8fafc,
-      opacity: 0.54,
-      edgeColor: 0xcbd5e1,
-      edgeOpacity: 0.72,
-      renderOrder: 0,
-    });
-
-    // Skybridges bridging rear hillside ledges directly into 2F & 3F rear entries!
-    addArchBox(terrainGroup, 1.35, 0.14, 1.1, 7.8, 5.72, -4.9, {
-      fill: 0xf1f5f9,
-      opacity: 0.88,
-      edgeColor: 0x475569,
-      renderOrder: 3,
-    });
-    addArchBox(terrainGroup, 1.35, 0.14, 1.1, 5.0, 8.37, -4.9, {
-      fill: 0xf1f5f9,
-      opacity: 0.88,
-      edgeColor: 0x475569,
-      renderOrder: 3,
-    });
-    // Rear steps climbing along the retaining wall from 2F ledge (Y=5.65) to 3F ledge (Y=8.30)
-    addDescendingRetainingStairs(terrainGroup, 7.4, 9.8, 8.3, 5.65, -6.2, 0.95, 8);
-
-    // 1D. Outer Curving Mountain Road (sweeping from bottom-left around the lower front arc up the right hillside!)
-    addCurvedRoadRibbon(
+    // 1C. Continuous Access Road: starts in front of 景觀木屋 -> climbs left hairpin -> passes BEHIND Left Parking Lot
+    addSlopedRoadEmbankment(
       terrainGroup,
       [
-        new THREE.Vector3(-25.5, -1.5, -1.5),
-        new THREE.Vector3(-21.0, -1.5, 5.2),
-        new THREE.Vector3(-12.0, -1.5, 10.6),
-        new THREE.Vector3(0.5, -1.5, 12.2),
-        new THREE.Vector3(12.5, -1.5, 10.8),
-        new THREE.Vector3(20.5, -0.6, 5.8),
-        new THREE.Vector3(27.5, 1.8, -1.8),
-        new THREE.Vector3(31.5, 3.6, -7.2),
+        new THREE.Vector3(11.2, -1.42, 10.9),
+        new THREE.Vector3(0.5, -1.42, 11.95),
+        new THREE.Vector3(-11.5, -0.95, 10.35),
+        new THREE.Vector3(-19.5, 0.45, 5.6),
+        new THREE.Vector3(-23.2, 1.85, 0.2),
+        new THREE.Vector3(-22.2, 3.02, -4.0),
+        new THREE.Vector3(-17.0, 3.05, -5.2),
+        new THREE.Vector3(-11.8, 3.45, -6.0),
       ],
-      2.6,
-      0x94a3b8,
-      0xf1f5f9
+      2.3,
+      -1.6,
+      {
+        roadColor: 0xeef2f6,
+        wallColor: 0xf4f7fa,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.62,
+        segs: 68,
+      }
     );
 
-    // 1E. Rear Sloping Driveway Road (climbing from left parking turnaround behind Villa, Cabin & Main Lodge!)
-    addCurvedRoadRibbon(
+    // 1D. Continuous Rear Sloping Driveway (smoothly rising from behind Left Parking Lot -> Villa -> Cabin -> 2F behind Lodge -> 3F top!)
+    addSlopedRoadEmbankment(
       terrainGroup,
       [
-        new THREE.Vector3(-20.0, 3.04, 0.2),
-        new THREE.Vector3(-14.5, 3.05, -2.5),
-        new THREE.Vector3(-9.5, 3.6, -5.6),
-        new THREE.Vector3(-2.0, 4.6, -6.1),
-        new THREE.Vector3(6.5, 5.72, -6.3),
-        new THREE.Vector3(12.8, 5.9, -6.6),
+        new THREE.Vector3(-12.2, 3.42, -5.95),
+        new THREE.Vector3(-7.6, 4.1, -6.7),
+        new THREE.Vector3(-2.4, 4.88, -7.2),
+        new THREE.Vector3(3.2, 5.65, -7.45), // middle section behind Main Lodge = 2F height (5.65)
+        new THREE.Vector3(7.1, 6.2, -7.55),
+        new THREE.Vector3(10.6, 7.05, -7.75),
+        new THREE.Vector3(14.8, 8.25, -8.0), // arrives smoothly at ~3F height (8.25)
       ],
-      1.9,
-      0x64748b,
-      0xeef2f6
+      2.15,
+      3.0,
+      {
+        roadColor: 0xeef2f6,
+        wallColor: 0xf5f8fb,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.66,
+        segs: 56,
+      }
     );
 
-    // Minimalist curved parking bay markings on the wide left parking apron
-    for (let i = 0; i < 3; i++) {
-      const px = -17.2 + i * 1.8;
+    // 1E. Top-End Small Parking Platform at ~3F height (fits 2~3 cars, seamlessly joined to top of rear sloping road!)
+    const topPadShape = new THREE.Shape();
+    topPadShape.moveTo(14.4, 6.1); // world (14.4, -6.1)
+    topPadShape.lineTo(19.6, 6.1);
+    topPadShape.quadraticCurveTo(20.6, 6.3, 20.6, 7.6);
+    topPadShape.lineTo(20.6, 9.8);
+    topPadShape.quadraticCurveTo(20.4, 10.6, 19.2, 10.6);
+    topPadShape.lineTo(14.4, 10.6);
+    topPadShape.closePath();
+    addContourSlab(terrainGroup, topPadShape, 5.25, 3.0, {
+      fill: 0xf1f5f9,
+      edgeColor: 0x64748b,
+      edgeOpacity: 0.68,
+    });
+    // Subtle 3-car parking bay markings on the top ~3F platform
+    for (const px of [15.8, 17.4, 19.0]) {
       terrainGroup.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(px, 3.05, -0.2),
-            new THREE.Vector3(px + 0.3, 3.05, 1.8),
+            new THREE.Vector3(px, 8.28, -9.8),
+            new THREE.Vector3(px, 8.28, -7.7),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.8 })
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
         )
       );
     }
 
-    // Minimalist valley-rim walkway & railing along the curved front edge of the lower lawn
+    // 1F. Right-Side Outer Mountain Road Continuation (sweeping past lower cabins up along the right flank below Dining Hall)
+    addCurvedRoadRibbon(
+      terrainGroup,
+      [
+        new THREE.Vector3(10.8, -1.42, 10.95),
+        new THREE.Vector3(19.5, -0.5, 6.0),
+        new THREE.Vector3(27.0, 1.8, -1.8),
+        new THREE.Vector3(31.2, 3.6, -7.2),
+      ],
+      2.4,
+      0x94a3b8,
+      0xeef2f6
+    );
+
+    // 1G. Main Lodge Rear Access (100% faithful to user photos 20170430_114447 / 114830 / 125659):
+    // - 2F Skybridges directly from middle section of rear sloping road (2F height) into Main Lodge 2F
+    addSkybridge(terrainGroup, 3.2, 5.65, -6.42, -4.4, 1.22);
+    addSkybridge(terrainGroup, 7.1, 5.65, -6.52, -4.4, 1.22);
+    // - 3F Outdoor Steel Staircase climbing 1 story from rear hillside landing -> 3F Skybridge into Main Lodge 3F
+    addRear3FSteelStairs(terrainGroup, 7.1, -8.9, -6.52, 6.24, 8.3, 1.18, 9);
+    addSkybridge(terrainGroup, 7.1, 8.3, -6.52, -4.4, 1.22);
+
+    // Minimalist parking bay markings on the wide open Left Main Parking Lot (unobstructed in front of the rear road!)
+    for (let i = 0; i < 4; i++) {
+      const px = -18.2 + i * 1.85;
+      terrainGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(px, 3.04, -1.0),
+            new THREE.Vector3(px + 0.25, 3.04, 1.3),
+          ]),
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.68 })
+        )
+      );
+    }
+
+    // Minimalist valley-rim walkway railing along the curved front edge of the lower lawn
     const valleyCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-11.2, 0.68, 8.2),
-      new THREE.Vector3(-4.5, 0.68, 9.7),
-      new THREE.Vector3(3.5, 0.68, 9.9),
-      new THREE.Vector3(10.8, 0.68, 9.1),
+      new THREE.Vector3(-11.2, 0.65, 8.2),
+      new THREE.Vector3(-4.5, 0.65, 9.7),
+      new THREE.Vector3(3.5, 0.65, 9.9),
+      new THREE.Vector3(10.8, 0.65, 9.1),
     ]);
-    const valleyRailPts = valleyCurve.getPoints(28);
+    const valleyRailPts = valleyCurve.getPoints(24);
     terrainGroup.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints(valleyRailPts),
-        new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72 })
+        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.55 })
       )
     );
-    for (let i = 0; i <= 8; i++) {
-      const p = valleyCurve.getPoint(i / 8);
+    for (let i = 0; i <= 6; i++) {
+      const p = valleyCurve.getPoint(i / 6);
       terrainGroup.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
             new THREE.Vector3(p.x, 0.02, p.z),
-            new THREE.Vector3(p.x, 0.68, p.z),
+            new THREE.Vector3(p.x, 0.65, p.z),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+          new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.55 })
         )
       );
     }
@@ -1350,7 +1610,7 @@ export function Campus3DFloorplan({
     addWindowOutline(sideDeckGroup, 1.5, 1.0, 0, 1.4, (sdd - 0.35) / 2 + 0.01);
 
     /* ==================== 5D. 本館右側依山坡自然階梯＋旁獨立尖頂帳棚烹煮區 ==================== */
-    addHillsideSlopeSteps(terrainGroup, 10.15, 0.95, 1.6, -5.2, 3.0, 5.65, 12);
+    addHillsideSlopeSteps(terrainGroup, 10.35, 0.95, 1.6, -6.6, 3.0, 6.95, 13);
     addPyramidTent(terrainGroup, 12.15, 3.0, -0.4, 2.15);
 
     /* ==================== 6. 侑德心悅（本館 1F / 2F / 3F + ROOF）==================== */
@@ -1609,31 +1869,31 @@ export function Campus3DFloorplan({
       edgeColor: 0x25313e,
       renderOrder: 3,
     });
-    for (let i = 0; i <= 22; i++) {
-      const sx = lx0 + (lw * i) / 22;
+    for (let i = 0; i <= 11; i++) {
+      const sx = lx0 + (lw * i) / 11;
       roofGroup.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
             new THREE.Vector3(sx, 0.22, lz1 + 0.12),
-            new THREE.Vector3(sx, 0.68, lz1 + 0.12),
+            new THREE.Vector3(sx, 0.65, lz1 + 0.12),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.78 })
+          new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.45 })
         )
       );
     }
     roofGroup.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(lx0, 0.68, lz1 + 0.12),
-          new THREE.Vector3(lx1, 0.68, lz1 + 0.12),
+          new THREE.Vector3(lx0, 0.65, lz1 + 0.12),
+          new THREE.Vector3(lx1, 0.65, lz1 + 0.12),
         ]),
-        new THREE.LineBasicMaterial({ color: 0x25313e })
+        new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.68 })
       )
     );
     addArchBox(roofGroup, 2.2, 1.75, 2.4, lxCenter, 0.22 + 0.875, lzCenter - 0.3, {
       fill: 0xf1f5f9,
-      opacity: 0.62,
-      edgeColor: 0x25313e,
+      opacity: 0.58,
+      edgeColor: 0x334155,
       renderOrder: 4,
     });
 
@@ -1644,12 +1904,12 @@ export function Campus3DFloorplan({
     rightRidgeGroup.rotation.y = 0.66; // ~38° parallel to the right-side mountain road in aerial photo!
     scene.add(rightRidgeGroup);
 
-    // Retaining wall base under dining hall
+    // Solid opaque retaining wall base under dining hall (blocks hidden rear lines!)
     addArchBox(rightRidgeGroup, 8.6, 3.6, 3.8, 0.1, 1.8, -1.2, {
-      fill: 0xfafcfd,
-      opacity: 0.7,
+      fill: 0xf8fafc,
       edgeColor: 0x94a3b8,
-      renderOrder: 0,
+      edgeOpacity: 0.55,
+      solid: true,
     });
     // 餐廳（早餐區）
     addArchBox(rightRidgeGroup, 7.2, 2.35, 3.4, 0.2, 3.6 + 1.175, -1.0, {
@@ -1665,15 +1925,16 @@ export function Campus3DFloorplan({
 
     // 烹煮區（餐廳正下方長條遮雨棚 — 無尾端主人帳棚、階梯在左側！）
     addArchBox(rightRidgeGroup, 7.6, 0.8, 3.0, 0.2, 0.4, 2.3, {
-      fill: 0xf8fafc,
-      opacity: 0.68,
+      fill: 0xf4f7fa,
       edgeColor: 0x94a3b8,
-      renderOrder: 1,
+      edgeOpacity: 0.52,
+      solid: true,
     });
     const pergolaRoof = addArchBox(rightRidgeGroup, 7.4, 0.1, 2.65, 0.2, 3.25, 2.15, {
       fill: 0xeef2f6,
-      opacity: 0.56,
-      edgeColor: 0x475569,
+      opacity: 0.52,
+      edgeColor: 0x64748b,
+      edgeOpacity: 0.68,
       renderOrder: 4,
     });
     pergolaRoof.rotation.x = 0.08;
@@ -1684,15 +1945,16 @@ export function Campus3DFloorplan({
             new THREE.Vector3(px, 0.8, 3.35),
             new THREE.Vector3(px, 3.12, 3.35),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.8 })
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.62 })
         )
       );
     }
     for (const tx of [-2.2, -0.6, 1.0, 2.6]) {
-      addArchBox(rightRidgeGroup, 1.1, 0.46, 0.72, tx, 1.04, 2.1, {
+      addArchBox(rightRidgeGroup, 1.1, 0.44, 0.68, tx, 1.02, 2.1, {
         fill: 0xffffff,
-        opacity: 0.65,
-        edgeColor: 0x64748b,
+        opacity: 0.6,
+        edgeColor: 0x94a3b8,
+        edgeOpacity: 0.55,
         renderOrder: 3,
       });
     }
@@ -1715,8 +1977,9 @@ export function Campus3DFloorplan({
       parent.add(a);
       landmarks.push({ id, label, zoneTag, anchorObj: a });
     };
-    addLandmarkAnchor('parking', '停車場 P', -15.4, 3.6, 0.5);
-    addLandmarkAnchor('rear-road', '後方車道', -4.5, 4.9, -6.2);
+    addLandmarkAnchor('parking', '停車場 P', -15.4, 3.6, 0.3);
+    addLandmarkAnchor('rear-road', '後方斜坡車道', -4.2, 5.4, -7.0);
+    addLandmarkAnchor('rear-parking', '後方小平台 P', 17.4, 8.95, -8.3);
     addLandmarkAnchor('deck', '大觀景平台', 0.4, 4.15, 6.0);
     addLandmarkAnchor('lodge', '侑德心悅（本館）', lxCenter, 13.4, lzCenter);
     addLandmarkAnchor('dining', '餐廳（早餐區）', 0.2, 7.15, -1.0, rightRidgeGroup, 'dining-cook');
@@ -2106,7 +2369,8 @@ export function Campus3DFloorplan({
           {/* Landmark Labels */}
           {[
             { id: 'parking', label: '停車場 P', kind: 'landmark' },
-            { id: 'rear-road', label: '後方車道', kind: 'cook' },
+            { id: 'rear-road', label: '後方斜坡車道', kind: 'cook' },
+            { id: 'rear-parking', label: '後方小平台 P', kind: 'landmark' },
             { id: 'deck', label: '大觀景平台', kind: 'landmark' },
             { id: 'dining', label: '餐廳（早餐區）', kind: 'landmark' },
             { id: 'lodge', label: '侑德心悅（本館）', kind: 'hero' },

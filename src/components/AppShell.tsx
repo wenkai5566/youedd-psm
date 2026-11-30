@@ -22,6 +22,8 @@ interface AppShellProps {
   mode: BackendMode;
   user: StaffUser;
   onSignOut: () => Promise<void>;
+  mobileMenuOpen?: boolean;
+  onMobileMenuOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }
 
@@ -55,9 +57,16 @@ export function AppShell({
   mode,
   user,
   onSignOut,
+  mobileMenuOpen: controlledMenuOpen,
+  onMobileMenuOpenChange,
   children,
 }: AppShellProps) {
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [localMenuOpen, setLocalMenuOpen] = useState(false);
+  const mobileMenuOpen = controlledMenuOpen ?? localMenuOpen;
+  const setMobileMenuOpen = (open: boolean) => {
+    setLocalMenuOpen(open);
+    onMobileMenuOpenChange?.(open);
+  };
 
   return (
     <div className="preno-shell">

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { BookingDetailDrawer } from './components/BookingDetailDrawer';
@@ -12,7 +12,10 @@ import {
   RoomBlockModal,
   type RoomBlockDraftPreset,
 } from './components/RoomBlockModal';
-import { RoomTimelineView } from './components/RoomTimelineView';
+import {
+  RoomTimelineView,
+  type GridDisplayMode,
+} from './components/RoomTimelineView';
 import { SettingsView } from './components/SettingsView';
 import { ToastContainer } from './components/ToastContainer';
 import { TodayOperationsView } from './components/TodayOperationsView';
@@ -23,10 +26,15 @@ import type { AppView, Booking, BookingInput, RoomBlock } from './types/domain';
 
 export default function App() {
   const isDesktop = useMediaQuery('(min-width: 768px)');
+  const defaultHomeView: AppView = isDesktop ? 'timeline' : 'today';
   const [selectedView, setSelectedView] = useState<AppView | null>(null);
-  const activeView: AppView = selectedView ?? (isDesktop ? 'timeline' : 'today');
+  const activeView: AppView = selectedView ?? defaultHomeView;
 
   const [todayDate, setTodayDate] = useState<string>(() => getTodayISO());
+  const [timelineDisplayMode, setTimelineDisplayMode] =
+    useState<GridDisplayMode>('grid');
+  const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [inspectedBookingId, setInspectedBookingId] = useState<string | null>(
     null
@@ -39,6 +47,9 @@ export default function App() {
   const [editingBlock, setEditingBlock] = useState<RoomBlock | null>(null);
   const [blockDraftPreset, setBlockDraftPreset] =
     useState<RoomBlockDraftPreset | null>(null);
+
+  const viewHistoryRef = useRef<AppView[]>([]);
+  const lastBackExitAttemptRef = useRef<number>(0);
 
   const {
     mode,
@@ -67,6 +78,133 @@ export default function App() {
     updateSpecialHolidays,
     resetDemoData,
   } = useGuesthouseData();
+
+  const handleSelectView = useCallback(
+    (nextView: AppView) => {
+      setCalendarSheetOpen(false);
+      setSelectedView((prevSelected) => {
+        const current = prevSelected ?? defaultHomeView;
+        if (current !== nextView) {
+          const stack = viewHistoryRef.current;
+          if (stack[stack.length - 1] !== current) {
+            stack.push(current);
+            if (stack.length > 15) stack.shift();
+          }
+        }
+        return nextView;
+      });
+    },
+    [defaultHomeView]
+  );
+
+  /* Live state ref for deterministic Android PWA hardware Back button handling */
+  const backStateRef = useRef({
+    blockModalOpen,
+    formModalOpen,
+    inspectedBookingId,
+    mobileMenuOpen,
+    calendarSheetOpen,
+    activeView,
+    defaultHomeView,
+    timelineDisplayMode,
+    pushToast,
+  });
+
+  useEffect(() => {
+    backStateRef.current = {
+      blockModalOpen,
+      formModalOpen,
+      inspectedBookingId,
+      mobileMenuOpen,
+      calendarSheetOpen,
+      activeView,
+      defaultHomeView,
+      timelineDisplayMode,
+      pushToast,
+    };
+  }, [
+    blockModalOpen,
+    formModalOpen,
+    inspectedBookingId,
+    mobileMenuOpen,
+    calendarSheetOpen,
+    activeView,
+    defaultHomeView,
+    timelineDisplayMode,
+    pushToast,
+  ]);
+
+  /* Android PWA / Mobile Back Button Handler: closes overlays, steps back views, double-back to exit */
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.history?.pushState) {
+      return undefined;
+    }
+
+    const guardState = { youeddPmsGuard: 'app' };
+    if (!window.history.state?.youeddPmsGuard) {
+      window.history.replaceState({ youeddPmsGuard: 'base' }, '');
+      window.history.pushState(guardState, '');
+    }
+
+    const handlePopState = () => {
+      const s = backStateRef.current;
+
+      if (s.blockModalOpen) {
+        setBlockModalOpen(false);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.formModalOpen) {
+        setFormModalOpen(false);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.inspectedBookingId) {
+        setInspectedBookingId(null);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.mobileMenuOpen) {
+        setMobileMenuOpen(false);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.calendarSheetOpen) {
+        setCalendarSheetOpen(false);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.activeView === 'timeline' && s.timelineDisplayMode !== 'grid') {
+        setTimelineDisplayMode('grid');
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (viewHistoryRef.current.length > 0) {
+        const prev = viewHistoryRef.current.pop()!;
+        setSelectedView(prev);
+        window.history.pushState(guardState, '');
+        return;
+      }
+      if (s.activeView !== s.defaultHomeView) {
+        setSelectedView(s.defaultHomeView);
+        window.history.pushState(guardState, '');
+        return;
+      }
+
+      /* At root home screen with no open overlays: require double-back within 2.2s to exit PWA */
+      const now = Date.now();
+      if (now - lastBackExitAttemptRef.current < 2200) {
+        window.history.back();
+        return;
+      }
+      lastBackExitAttemptRef.current = now;
+      s.pushToast('再按一次返回鍵離開 App', 'info');
+      window.history.pushState(guardState, '');
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, []);
 
   const todayActionCount = useMemo(() => {
     const today = getTodayISO();
@@ -148,13 +286,15 @@ export default function App() {
     <>
       <AppShell
         activeView={activeView}
-        onSelectView={setSelectedView}
+        onSelectView={handleSelectView}
         onCreateBooking={() => openNewBooking()}
         todayActionCount={todayActionCount}
         dirtyRoomCount={dirtyRoomCount}
         mode={mode}
         user={user}
         onSignOut={signOut}
+        mobileMenuOpen={mobileMenuOpen}
+        onMobileMenuOpenChange={setMobileMenuOpen}
       >
         {activeView === 'timeline' && (
           <RoomTimelineView
@@ -163,6 +303,13 @@ export default function App() {
             roomBlocks={roomBlocks}
             specialHolidayDates={specialHolidayDates}
             isDesktop={isDesktop}
+            displayMode={timelineDisplayMode}
+            onDisplayModeChange={(nextMode) => {
+              setCalendarSheetOpen(false);
+              setTimelineDisplayMode(nextMode);
+            }}
+            calendarSheetOpen={calendarSheetOpen}
+            onCalendarSheetOpenChange={setCalendarSheetOpen}
             onCreateBookingAt={(preset) => openNewBooking(preset)}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
             onMoveBooking={handleMoveBooking}

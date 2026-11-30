@@ -197,15 +197,15 @@ export function isHolidayNight(
 }
 
 /**
- * Builds the selectable one-tap pricing options for a room:
- * - Tiered rooms (e.g. Youde cabin / villa): each configured tier + an extra-bed (+1, +$500/night) option
- * - 4-person standard rooms: 2-person (-$500/night), Standard 4-person, +Extra bed (+$500/night)
- * - 2-person / other standard rooms: Standard, +Extra bed (+$500/night)
+ * Builds the selectable base occupancy pricing plans for a room per xinyue.tw:
+ * - Tiered rooms (e.g. 獨棟別墅 8人以下/9~10人, 獨棟木屋 2人/4人, 景觀4人木屋 2人/4人): each official occupancy tier
+ * - Fixed-capacity rooms (A~F 4人套房, A1~E1 2人套房, 景觀四人兩房木屋 4人): single official standard tier
+ * Extra beds / extra guests are handled orthogonally via extraBedCount (+$500/person/night).
  */
 export function getRoomRateOptions(room: Room): RoomRateOption[] {
   if (room.rateTiers && room.rateTiers.length > 0) {
     const sorted = [...room.rateTiers].sort((a, b) => a.maxGuests - b.maxGuests);
-    const tierOptions: RoomRateOption[] = sorted.map((tier, idx) => ({
+    return sorted.map((tier, idx) => ({
       key: `tier_${idx}`,
       label: tier.label.replace('入住', ''),
       guests: tier.maxGuests,
@@ -213,62 +213,55 @@ export function getRoomRateOptions(room: Room): RoomRateOption[] {
       standardRate: tier.standardRate,
       weekendRate: tier.weekendRate,
     }));
-    const topTier = sorted[sorted.length - 1];
-    tierOptions.push({
-      key: 'extra_bed',
-      label: '+加床 (+$500)',
-      guests: topTier.maxGuests + 1,
-      extraBed: true,
-      standardRate: topTier.standardRate + EXTRA_BED_NIGHTLY_FEE,
-      weekendRate: topTier.weekendRate + EXTRA_BED_NIGHTLY_FEE,
-    });
-    return tierOptions;
   }
 
-  const options: RoomRateOption[] = [];
-
-  if (room.standardCapacity === 4) {
-    options.push({
-      key: 'two_person',
-      label: '2人 (-$500)',
-      guests: 2,
+  return [
+    {
+      key: 'standard',
+      label: `${room.standardCapacity}人`,
+      guests: room.standardCapacity,
       extraBed: false,
-      standardRate: Math.max(0, room.standardRate - FOUR_PERSON_TWO_GUEST_DISCOUNT),
-      weekendRate: Math.max(0, room.weekendRate - FOUR_PERSON_TWO_GUEST_DISCOUNT),
-    });
-  }
-
-  options.push({
-    key: 'standard',
-    label: `標準${room.standardCapacity}人`,
-    guests: room.standardCapacity,
-    extraBed: false,
-    standardRate: room.standardRate,
-    weekendRate: room.weekendRate,
-  });
-
-  options.push({
-    key: 'extra_bed',
-    label: '+加床 (+$500)',
-    guests: room.standardCapacity + 1,
-    extraBed: true,
-    standardRate: room.standardRate + EXTRA_BED_NIGHTLY_FEE,
-    weekendRate: room.weekendRate + EXTRA_BED_NIGHTLY_FEE,
-  });
-
-  return options;
+      standardRate: room.standardRate,
+      weekendRate: room.weekendRate,
+    },
+  ];
 }
 
 /**
- * Returns the default pricing option for a newly selected room.
+ * Returns the default base occupancy plan for a newly selected room.
+ * For multi-tier rooms, prefers the tier matching standardCapacity (e.g., 9~10人 for villa, 4人 for 景觀4人木屋, 2人 for 獨棟木屋).
  */
 export function getDefaultRoomRateOption(room: Room): RoomRateOption {
   const options = getRoomRateOptions(room);
-  return options.find((opt) => opt.key === 'standard') || options[0];
+  const matchingStandard = options.find((opt) => opt.guests === room.standardCapacity);
+  return matchingStandard || options.find((opt) => opt.key === 'standard') || options[0];
 }
 
 /**
- * Calculates total stay price for one room under a specific pricing option,
+ * Normalizes a RoomAllocation's extra-bed guest count with backwards compatibility for legacy boolean extraBed.
+ */
+export function getRoomExtraBedCount(
+  alloc: Pick<RoomAllocation, 'extraBed' | 'extraBedCount'>
+): number {
+  if (typeof alloc.extraBedCount === 'number' && Number.isFinite(alloc.extraBedCount)) {
+    return Math.max(0, Math.round(alloc.extraBedCount));
+  }
+  return alloc.extraBed ? 1 : 0;
+}
+
+/**
+ * Formats a concise human-readable occupancy + extra-bed label for display & confirmation messages.
+ */
+export function formatRoomAllocationLabel(
+  baseLabel: string,
+  extraBedCount: number
+): string {
+  const safeCount = Math.max(0, Math.round(extraBedCount));
+  return safeCount > 0 ? `${baseLabel} + 加床${safeCount}人` : baseLabel;
+}
+
+/**
+ * Calculates total stay price for one room under a specific base occupancy option,
  * taking custom special holiday/peak dates into account.
  */
 export function calculateRoomOptionStayPrice(
@@ -292,6 +285,61 @@ export function calculateRoomOptionStayPrice(
 }
 
 /**
+ * Calculates total stay price for one room including multi-person extra-bed fees ($500/person/night).
+ */
+export function calculateRoomAllocationStayPrice(
+  option: Pick<RoomRateOption, 'standardRate' | 'weekendRate'>,
+  extraBedCount: number,
+  checkInDate: string,
+  checkOutDate: string,
+  specialHolidayDates: readonly string[] = []
+): number {
+  const nights = getNightsCount(checkInDate, checkOutDate);
+  if (nights <= 0) {
+    return 0;
+  }
+  const basePrice = calculateRoomOptionStayPrice(
+    option,
+    checkInDate,
+    checkOutDate,
+    specialHolidayDates
+  );
+  const safeExtra = Math.max(0, Math.round(extraBedCount));
+  return basePrice + safeExtra * EXTRA_BED_NIGHTLY_FEE * nights;
+}
+
+const AUTO_EXTRA_BED_NOTE_RE = /\[加床：[^\]]*\]/g;
+
+/**
+ * Synchronizes an auto-managed `[加床：...]` tag inside booking notes without disturbing manual staff notes.
+ */
+export function syncExtraBedNotes(
+  currentNotes: string,
+  allocations: RoomAllocation[],
+  roomMap: Map<string, Room>
+): string {
+  const extraEntries = allocations
+    .map((alloc) => ({
+      code: roomMap.get(alloc.roomId)?.code || alloc.roomId,
+      count: getRoomExtraBedCount(alloc),
+    }))
+    .filter((entry) => entry.count > 0);
+
+  const cleaned = currentNotes
+    .replace(AUTO_EXTRA_BED_NOTE_RE, '')
+    .replace(/^[；;、\s]+|[；;、\s]+$/g, '')
+    .replace(/[；;]{2,}/g, '；')
+    .trim();
+
+  if (extraEntries.length === 0) {
+    return cleaned;
+  }
+
+  const tag = `[加床：${extraEntries.map((e) => `${e.code} +${e.count}人`).join('、')}]`;
+  return cleaned ? `${tag}；${cleaned}` : tag;
+}
+
+/**
  * Builds or updates per-room allocations when room selection or stay dates change.
  */
 export function syncRoomAllocations(
@@ -306,19 +354,24 @@ export function syncRoomAllocations(
   const roomMap = new Map(rooms.map((r) => [r.id, r]));
 
   return roomIds
-    .map((roomId) => {
+    .map((roomId): RoomAllocation | null => {
       const room = roomMap.get(roomId);
       if (!room) {
         return null;
       }
       const prev = prevMap.get(roomId);
       const options = getRoomRateOptions(room);
+      const isLegacyExtraBedKey = prev?.rateOptionKey === 'extra_bed';
       const chosenOption =
-        (prev && options.find((opt) => opt.key === prev.rateOptionKey)) ||
-        getDefaultRoomRateOption(room);
+        (prev && !isLegacyExtraBedKey && options.find((opt) => opt.key === prev.rateOptionKey)) ||
+        (isLegacyExtraBedKey ? options[options.length - 1] : getDefaultRoomRateOption(room));
+      const extraBedCount = prev
+        ? Math.max(getRoomExtraBedCount(prev), isLegacyExtraBedKey ? 1 : 0)
+        : 0;
 
-      const nextOriginal = calculateRoomOptionStayPrice(
+      const nextOriginal = calculateRoomAllocationStayPrice(
         chosenOption,
+        extraBedCount,
         checkInDate,
         checkOutDate,
         specialHolidayDates
@@ -329,9 +382,10 @@ export function syncRoomAllocations(
       return {
         roomId,
         rateOptionKey: chosenOption.key,
-        rateOptionLabel: chosenOption.label,
-        guests: chosenOption.guests,
-        extraBed: chosenOption.extraBed,
+        rateOptionLabel: formatRoomAllocationLabel(chosenOption.label, extraBedCount),
+        guests: chosenOption.guests + extraBedCount,
+        extraBed: extraBedCount > 0,
+        extraBedCount,
         originalPrice: nextOriginal,
         adjustedPrice: hadCustomDiscount ? prev.adjustedPrice : nextOriginal,
       };
@@ -561,15 +615,22 @@ export function normalizeBookingRecord(
     Array.isArray(raw.roomAllocations) && raw.roomAllocations.length > 0
       ? raw.roomAllocations
           .filter((a) => roomIds.includes(a.roomId))
-          .map((a) => ({
-            roomId: a.roomId,
-            rateOptionKey: a.rateOptionKey || 'standard',
-            rateOptionLabel: a.rateOptionLabel || `${a.guests || 2}人`,
-            guests: a.guests || 2,
-            extraBed: Boolean(a.extraBed),
-            originalPrice: a.originalPrice ?? fallbackPerRoom,
-            adjustedPrice: a.adjustedPrice ?? fallbackPerRoom,
-          }))
+          .map((a) => {
+            const extraBedCount = getRoomExtraBedCount({
+              extraBed: Boolean(a.extraBed),
+              extraBedCount: a.extraBedCount,
+            });
+            return {
+              roomId: a.roomId,
+              rateOptionKey: a.rateOptionKey || 'standard',
+              rateOptionLabel: a.rateOptionLabel || `${a.guests || 2}人`,
+              guests: a.guests || 2,
+              extraBed: extraBedCount > 0,
+              extraBedCount,
+              originalPrice: a.originalPrice ?? fallbackPerRoom,
+              adjustedPrice: a.adjustedPrice ?? fallbackPerRoom,
+            };
+          })
       : roomIds.map((roomId) => ({
           roomId,
           rateOptionKey: 'standard',
@@ -582,6 +643,7 @@ export function normalizeBookingRecord(
             )
           ),
           extraBed: false,
+          extraBedCount: 0,
           originalPrice: fallbackPerRoom,
           adjustedPrice: fallbackPerRoom,
         }));
@@ -956,7 +1018,9 @@ export function findConflictForRoomBlock(
 }
 
 const DIETARY_NOTE_PATTERN =
-  /(?:全素|蛋奶素|五辛素|鍋邊素|吃素|素食|素|過敏|不吃|早餐|乳糖|清淡|無糖)/;
+  /(?:全素|蛋奶素|五辛素|鍋邊素|吃素|素食|素|過敏|忌口|不吃|不需早餐|不用早餐|不含早餐|外帶早餐|早餐|乳糖|清淡|無糖)/;
+
+const SKIP_BREAKFAST_PATTERN = /(?:不需早餐|不用早餐|不含早餐)/;
 
 /**
  * Calculates morning breakfast counts for guests waking up on dateISO
@@ -971,6 +1035,7 @@ export function calculateBreakfastSummary(
   let totalAdults = 0;
   let totalChildren = 0;
   let roomCount = 0;
+  let skippedBreakfastRooms = 0;
   const dietaryNotes: BreakfastDietaryNote[] = [];
 
   for (const booking of bookings) {
@@ -978,11 +1043,17 @@ export function calculateBreakfastSummary(
       continue;
     }
     if (booking.checkInDate < dateISO && booking.checkOutDate >= dateISO) {
-      totalAdults += booking.adults;
-      totalChildren += booking.children;
-      roomCount += booking.roomIds.length;
-
       const trimmedNote = booking.notes.trim();
+      const skipsBreakfast = Boolean(trimmedNote && SKIP_BREAKFAST_PATTERN.test(trimmedNote));
+
+      if (skipsBreakfast) {
+        skippedBreakfastRooms += booking.roomIds.length;
+      } else {
+        totalAdults += booking.adults;
+        totalChildren += booking.children;
+        roomCount += booking.roomIds.length;
+      }
+
       if (trimmedNote && DIETARY_NOTE_PATTERN.test(trimmedNote)) {
         const roomCodes = booking.roomIds
           .map((rid) => roomMap.get(rid)?.code || rid)
@@ -1002,6 +1073,7 @@ export function calculateBreakfastSummary(
     totalChildren,
     totalPortions: totalAdults + totalChildren,
     roomCount,
+    skippedBreakfastRooms,
     dietaryNotes,
   };
 }

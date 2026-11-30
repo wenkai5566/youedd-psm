@@ -66,6 +66,7 @@ export interface RoomAllocation {
   rateOptionLabel: string;
   guests: number;
   extraBed: boolean;
+  extraBedCount?: number;
   originalPrice: number;
   adjustedPrice: number;
 }
@@ -162,6 +163,7 @@ export interface BreakfastSummary {
   totalChildren: number;
   totalPortions: number;
   roomCount: number;
+  skippedBreakfastRooms?: number;
   dietaryNotes: BreakfastDietaryNote[];
 }
 

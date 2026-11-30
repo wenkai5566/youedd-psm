@@ -13,6 +13,7 @@ import {
   getTodayISO,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
+import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type { Booking, Room } from '../types/domain';
 
 interface BookingsListViewProps {
@@ -30,6 +31,15 @@ type ListTab =
   | 'paid_in_full'
   | 'cancelled';
 
+const LIST_TAB_ORDER: ListTab[] = [
+  'active',
+  'overdue',
+  'awaiting',
+  'deposit_paid',
+  'paid_in_full',
+  'cancelled',
+];
+
 export function BookingsListView({
   rooms,
   bookings,
@@ -39,6 +49,19 @@ export function BookingsListView({
   const todayISO = getTodayISO();
   const [searchText, setSearchText] = useState('');
   const [activeTab, setActiveTab] = useState<ListTab>('active');
+
+  const listSwipeHandlers = useSwipeGesture({
+    onSwipeLeft: () =>
+      setActiveTab((prev) => {
+        const idx = LIST_TAB_ORDER.indexOf(prev);
+        return LIST_TAB_ORDER[Math.min(LIST_TAB_ORDER.length - 1, idx + 1)];
+      }),
+    onSwipeRight: () =>
+      setActiveTab((prev) => {
+        const idx = LIST_TAB_ORDER.indexOf(prev);
+        return LIST_TAB_ORDER[Math.max(0, idx - 1)];
+      }),
+  });
 
   const roomMap = useMemo(
     () => new Map(rooms.map((r) => [r.id, r])),
@@ -198,7 +221,7 @@ export function BookingsListView({
         ))}
       </div>
 
-      <div className="preno-page-scroll">
+      <div className="preno-page-scroll" {...listSwipeHandlers}>
         {filtered.length === 0 ? (
           <div className="preno-empty">
             <div className="preno-empty-title">找不到符合條件的訂單</div>

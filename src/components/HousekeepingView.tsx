@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { Check, CheckCheck, Sparkles } from 'lucide-react';
 import { BUILDING_LABELS, HOUSEKEEPING_LABELS } from '../constants/labels';
 import { getTodayISO } from '../domain/bookingLogic';
+import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type {
   Booking,
   HousekeepingStatus,
@@ -20,6 +21,7 @@ interface HousekeepingViewProps {
 }
 
 type HkFilter = 'all' | 'dirty' | 'clean';
+const HK_FILTER_ORDER: HkFilter[] = ['all', 'dirty', 'clean'];
 
 export function HousekeepingView({
   rooms,
@@ -29,6 +31,19 @@ export function HousekeepingView({
 }: HousekeepingViewProps) {
   const todayISO = getTodayISO();
   const [filter, setFilter] = useState<HkFilter>('all');
+
+  const hkSwipeHandlers = useSwipeGesture({
+    onSwipeLeft: () =>
+      setFilter((prev) => {
+        const idx = HK_FILTER_ORDER.indexOf(prev);
+        return HK_FILTER_ORDER[Math.min(HK_FILTER_ORDER.length - 1, idx + 1)];
+      }),
+    onSwipeRight: () =>
+      setFilter((prev) => {
+        const idx = HK_FILTER_ORDER.indexOf(prev);
+        return HK_FILTER_ORDER[Math.max(0, idx - 1)];
+      }),
+  });
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
 
@@ -148,12 +163,12 @@ export function HousekeepingView({
       </div>
 
       {filteredRooms.length === 0 ? (
-        <div className="preno-empty">
+        <div className="preno-empty" {...hkSwipeHandlers}>
           <Sparkles size={28} color="var(--brand-teal)" />
           <div className="preno-empty-title">所有房間皆已清潔完成</div>
         </div>
       ) : (
-        <div className="preno-page-scroll">
+        <div className="preno-page-scroll" {...hkSwipeHandlers}>
           {grouped.map((group) => (
             <div key={group.title}>
               <div className="preno-list-section-header">{group.title}</div>

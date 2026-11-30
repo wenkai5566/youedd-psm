@@ -22,6 +22,7 @@ import {
   getTodayISO,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
+import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type { Booking, Room } from '../types/domain';
 import { SmartDateInput } from './SmartDateInput';
 
@@ -35,6 +36,7 @@ interface TodayOperationsViewProps {
 }
 
 type TodayTab = 'arrivals' | 'departures' | 'in_house' | 'deposits';
+const TODAY_TAB_ORDER: TodayTab[] = ['arrivals', 'departures', 'in_house', 'deposits'];
 
 export function TodayOperationsView({
   rooms,
@@ -46,6 +48,24 @@ export function TodayOperationsView({
 }: TodayOperationsViewProps) {
   const todayISO = getTodayISO();
   const [activeTab, setActiveTab] = useState<TodayTab>('arrivals');
+
+  const stepTab = (delta: -1 | 1) => {
+    setActiveTab((prev) => {
+      const idx = TODAY_TAB_ORDER.indexOf(prev);
+      const next = Math.max(0, Math.min(TODAY_TAB_ORDER.length - 1, idx + delta));
+      return TODAY_TAB_ORDER[next];
+    });
+  };
+
+  const dateSwipeHandlers = useSwipeGesture({
+    onSwipeLeft: () => onChangeDate(addDaysISO(selectedDate, 1)),
+    onSwipeRight: () => onChangeDate(addDaysISO(selectedDate, -1)),
+  });
+
+  const listSwipeHandlers = useSwipeGesture({
+    onSwipeLeft: () => stepTab(1),
+    onSwipeRight: () => stepTab(-1),
+  });
 
   const roomMap = useMemo(
     () => new Map(rooms.map((room) => [room.id, room])),
@@ -136,8 +156,8 @@ export function TodayOperationsView({
 
   return (
     <section className="preno-page" aria-label="今日房務">
-      {/* Desktop/Tablet Clean White Top Bar (Mobile uses AppShell dark header + date bar below) */}
-      <div className="preno-topbar preno-today-topbar">
+      {/* Desktop/Tablet Clean White Top Bar (Mobile uses AppShell dark header + swipeable date bar below) */}
+      <div className="preno-topbar preno-today-topbar" {...dateSwipeHandlers}>
         <div className="preno-date-nav">
           <button
             type="button"
@@ -247,10 +267,17 @@ export function TodayOperationsView({
                 {breakfastSummary.totalChildren > 0
                   ? `、孩童 ${breakfastSummary.totalChildren}`
                   : ''}
+                {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
+                  ? `；另 ${breakfastSummary.skippedBreakfastRooms} 房不需早餐`
+                  : ''}
                 ）
               </span>
             ) : (
-              <span className="preno-muted-inline">（無過夜旅客）</span>
+              <span className="preno-muted-inline">
+                {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
+                  ? `（${breakfastSummary.skippedBreakfastRooms} 房皆不需早餐）`
+                  : '（無過夜旅客）'}
+              </span>
             )}
           </span>
         </div>
@@ -276,8 +303,8 @@ export function TodayOperationsView({
         )}
       </div>
 
-      {/* Pure Preno Flat Hairline Guest List (ZERO cards!) */}
-      <div className="preno-page-scroll">
+      {/* Pure Preno Flat Hairline Guest List (ZERO cards! Swipe left/right to switch tabs) */}
+      <div className="preno-page-scroll" {...listSwipeHandlers}>
         {currentList.length === 0 ? (
           <div className="preno-empty">
             <div className="preno-empty-title">此項目目前無訂房紀錄</div>

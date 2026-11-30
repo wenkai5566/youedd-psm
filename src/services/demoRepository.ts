@@ -82,13 +82,25 @@ export function createDemoRepository(): GuesthouseRepository {
       ? new BroadcastChannel(SYNC_CHANNEL_NAME)
       : null;
 
-  const getRooms = (): Room[] =>
-    readJson<Array<Partial<Room> & { id: string }>>(
+  const getRooms = (): Room[] => {
+    const view4Seed = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-cabin-view-4');
+    return readJson<Array<Partial<Room> & { id: string }>>(
       STORAGE_KEY_ROOMS,
       () => INITIAL_XINYUE_ROOMS
     )
-      .map(normalizeRoomRecord)
+      .map((raw) => {
+        const normalized = normalizeRoomRecord(raw);
+        if (
+          normalized.id === 'room-cabin-view-4' &&
+          (!normalized.rateTiers || normalized.rateTiers.length === 0) &&
+          view4Seed?.rateTiers
+        ) {
+          return { ...normalized, rateTiers: view4Seed.rateTiers };
+        }
+        return normalized;
+      })
       .sort(compareRoomsAlphabetically);
+  };
 
   const getBookings = (): Booking[] =>
     readJson<Array<Booking & { roomId?: string }>>(STORAGE_KEY_BOOKINGS, () =>

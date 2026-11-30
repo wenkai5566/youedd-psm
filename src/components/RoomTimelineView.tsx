@@ -44,6 +44,7 @@ import type {
   RoomBlock,
 } from '../types/domain';
 import { useMediaQuery } from '../hooks/useMediaQuery';
+import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
 import { Campus3DFloorplan } from './Campus3DFloorplan';
@@ -51,12 +52,18 @@ import { FloorplanRoomMap } from './FloorplanRoomMap';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
 import { SmartDateInput } from './SmartDateInput';
 
+export type GridDisplayMode = 'grid' | 'calendar' | 'floorplan';
+
 interface RoomTimelineViewProps {
   rooms: Room[];
   bookings: Booking[];
   roomBlocks: RoomBlock[];
   specialHolidayDates: string[];
   isDesktop: boolean;
+  displayMode?: GridDisplayMode;
+  onDisplayModeChange?: (mode: GridDisplayMode) => void;
+  calendarSheetOpen?: boolean;
+  onCalendarSheetOpenChange?: (open: boolean) => void;
   onCreateBookingAt: (preset?: BookingDraftPreset) => void;
   onInspectBooking: (booking: Booking) => void;
   onMoveBooking: (
@@ -73,7 +80,6 @@ interface RoomTimelineViewProps {
   onNotifyError: (message: string) => void;
 }
 
-type GridDisplayMode = 'grid' | 'calendar' | 'floorplan';
 type GanttScale = 'week' | 'fortnight' | 'month';
 type PrenoColorMode = 'status' | 'groups' | 'payments' | 'guests';
 
@@ -140,6 +146,10 @@ export function RoomTimelineView({
   roomBlocks,
   specialHolidayDates,
   isDesktop,
+  displayMode: controlledDisplayMode,
+  onDisplayModeChange,
+  calendarSheetOpen,
+  onCalendarSheetOpenChange,
   onCreateBookingAt,
   onInspectBooking,
   onMoveBooking,
@@ -150,7 +160,12 @@ export function RoomTimelineView({
 }: RoomTimelineViewProps) {
   const todayISO = getTodayISO();
   const isTabletOrDesktop = useMediaQuery('(min-width: 768px)');
-  const [displayMode, setDisplayMode] = useState<GridDisplayMode>('grid');
+  const [localDisplayMode, setLocalDisplayMode] = useState<GridDisplayMode>('grid');
+  const displayMode = controlledDisplayMode ?? localDisplayMode;
+  const setDisplayMode = (mode: GridDisplayMode) => {
+    setLocalDisplayMode(mode);
+    onDisplayModeChange?.(mode);
+  };
   const [selectedScale, setSelectedScale] = useState<GanttScale | null>(null);
   const scale: GanttScale = selectedScale ?? (isDesktop ? 'fortnight' : 'week');
   const [colorMode, setColorMode] = useState<PrenoColorMode>('status');
@@ -641,7 +656,13 @@ export function RoomTimelineView({
       : scale === 'fortnight'
         ? 50
         : 62;
-  const roomColWidthPx = isTabletOrDesktop ? (scale === 'week' && isDesktop ? 176 : 156) : 72;
+  const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
+
+  const floorplanSwipeHandlers = useSwipeGesture({
+    onSwipeLeft: () => shiftDate(1),
+    onSwipeRight: () => shiftDate(-1),
+    disabled: isTabletOrDesktop,
+  });
 
   /* Authentic Half-Day Offset geometry: check-in starts at mid-day (+0.5), check-out ends at mid-day (+0.5) */
   const computeHalfDayBarStyle = (startDateISO: string, endDateISO: string) => {
@@ -921,6 +942,9 @@ export function RoomTimelineView({
           specialHolidayDates={specialHolidayDates}
           todayISO={todayISO}
           anchorDate={anchorDate}
+          isDesktop={isTabletOrDesktop}
+          mobileSheetOpen={calendarSheetOpen}
+          onMobileSheetOpenChange={onCalendarSheetOpenChange}
           onSelectDateChange={setAnchorDate}
           onJumpToFloorplan={(dateISO) => {
             setAnchorDate(dateISO);
@@ -1098,7 +1122,7 @@ export function RoomTimelineView({
         };
 
         return (
-          <div className="preno-floorplan-wrap">
+          <div className="preno-floorplan-wrap" {...floorplanSwipeHandlers}>
             <div
               className={`preno-fp-container ${
                 isTabletOrDesktop ? 'is-campus3d' : ''
@@ -1284,43 +1308,20 @@ export function RoomTimelineView({
 
                     return (
                       <div key={room.id} className="preno-grid-row">
-                        {/* Sticky Left Room Cell (slim 72px on mobile, full with broom on tablet/desktop) */}
+                        {/* Sticky Left Room Cell (Pure Preno slim single-line code + subtle dirty dot) */}
                         <div
                           className="preno-room-cell"
-                          title={`${room.name}（${HOUSEKEEPING_LABELS[room.housekeepingStatus]}）`}
+                          title={`${room.name}｜${room.floorLabel}｜平日 $${room.standardRate.toLocaleString()}｜${HOUSEKEEPING_LABELS[room.housekeepingStatus]}`}
                         >
-                          <div className="preno-room-cell-main">
-                            <span className="preno-room-cell-code">
-                              {room.code}
-                              {!isTabletOrDesktop && isDirty && (
-                                <span
-                                  className="preno-mobile-dirty-dot"
-                                  aria-label="待清掃"
-                                />
-                              )}
-                            </span>
-                            <span className="preno-room-cell-sub tabular-nums">
-                              {room.floorLabel}・${room.standardRate.toLocaleString()}
-                            </span>
-                          </div>
-                          {isTabletOrDesktop && (
-                            <button
-                              type="button"
-                              className={`preno-broom-btn ${
-                                isDirty ? 'is-dirty' : 'is-clean'
-                              }`}
-                              title={`${HOUSEKEEPING_LABELS[room.housekeepingStatus]}（點擊切換）`}
-                              aria-label={`${room.code} ${HOUSEKEEPING_LABELS[room.housekeepingStatus]}，點擊切換`}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void onToggleHousekeeping(
-                                  room.id,
-                                  isDirty ? 'clean' : 'dirty'
-                                );
-                              }}
-                            >
-                              <BroomIcon size={15} />
-                            </button>
+                          <span className="preno-room-cell-code">
+                            {room.code}
+                          </span>
+                          {isDirty && (
+                            <span
+                              className="preno-dirty-dot"
+                              title="待清掃"
+                              aria-label="待清掃"
+                            />
                           )}
                         </div>
 

@@ -7,16 +7,19 @@ import {
 } from '../constants/labels';
 import {
   addDaysISO,
-  calculateRoomOptionStayPrice,
+  calculateRoomAllocationStayPrice,
   findBookingConflict,
   findReturningGuestByPhone,
   findRoomBlockConflictForBooking,
   formatCurrencyTWD,
+  formatRoomAllocationLabel,
   formatShortDateZh,
   formatTaiwanPhone,
   getNightsCount,
+  getRoomExtraBedCount,
   getRoomRateOptions,
   getTodayISO,
+  syncExtraBedNotes,
   syncRoomAllocations,
   validateBookingInput,
 } from '../domain/bookingLogic';
@@ -243,7 +246,8 @@ export function BookingFormModal({
     nextAllocations: RoomAllocation[],
     nextCheckIn = form.checkInDate,
     nextCheckOut = form.checkOutDate,
-    forceResetTotal = false
+    forceResetTotal = false,
+    shouldSyncExtraBedNote = false
   ) => {
     const sumAdjusted = nextAllocations.reduce((s, a) => s + a.adjustedPrice, 0);
     const defaultGuests = nextAllocations.reduce((s, a) => s + a.guests, 0);
@@ -253,6 +257,9 @@ export function BookingFormModal({
         forceResetTotal || !manualTotalOverride ? sumAdjusted : prev.totalAmount;
       const nextDeposit =
         prev.paymentStatus === 'paid_in_full' ? nextTotal : prev.depositPaid;
+      const nextNotes = shouldSyncExtraBedNote
+        ? syncExtraBedNotes(prev.notes, nextAllocations, roomMap)
+        : prev.notes;
       return {
         ...prev,
         roomIds: nextRoomIds,
@@ -264,6 +271,7 @@ export function BookingFormModal({
           : Math.max(1, defaultGuests - prev.children),
         totalAmount: nextTotal,
         depositPaid: nextDeposit,
+        notes: nextNotes,
       };
     });
   };
@@ -292,7 +300,17 @@ export function BookingFormModal({
       form.roomAllocations,
       specialHolidayDates
     );
-    applyAllocationsUpdate(nextRoomIds, nextAllocations);
+    const hadExtraBeds = form.roomAllocations.some(
+      (a) => getRoomExtraBedCount(a) > 0
+    );
+    applyAllocationsUpdate(
+      nextRoomIds,
+      nextAllocations,
+      form.checkInDate,
+      form.checkOutDate,
+      false,
+      hadExtraBeds
+    );
   };
 
   const updateDates = (nextIn: string, nextOut: string) => {
@@ -315,27 +333,102 @@ export function BookingFormModal({
     const option = getRoomRateOptions(room).find((o) => o.key === optionKey);
     if (!option) return;
 
-    const recalculated = calculateRoomOptionStayPrice(
-      option,
+    const nextAllocations = form.roomAllocations.map((alloc) => {
+      if (alloc.roomId !== roomId) return alloc;
+      const extraBedCount = getRoomExtraBedCount(alloc);
+      const recalculated = calculateRoomAllocationStayPrice(
+        option,
+        extraBedCount,
+        form.checkInDate,
+        form.checkOutDate,
+        specialHolidayDates
+      );
+      return {
+        ...alloc,
+        rateOptionKey: option.key,
+        rateOptionLabel: formatRoomAllocationLabel(option.label, extraBedCount),
+        guests: option.guests + extraBedCount,
+        extraBed: extraBedCount > 0,
+        extraBedCount,
+        originalPrice: recalculated,
+        adjustedPrice: recalculated,
+      };
+    });
+    applyAllocationsUpdate(form.roomIds, nextAllocations);
+  };
+
+  const updateRoomExtraBedCount = (roomId: string, extraBedCount: number) => {
+    const room = roomMap.get(roomId);
+    if (!room) return;
+    const safeCount = Math.max(0, Math.round(extraBedCount));
+    const options = getRoomRateOptions(room);
+
+    const nextAllocations = form.roomAllocations.map((alloc) => {
+      if (alloc.roomId !== roomId) return alloc;
+      const option =
+        options.find((o) => o.key === alloc.rateOptionKey) || options[0];
+      const recalculated = calculateRoomAllocationStayPrice(
+        option,
+        safeCount,
+        form.checkInDate,
+        form.checkOutDate,
+        specialHolidayDates
+      );
+      return {
+        ...alloc,
+        rateOptionKey: option.key,
+        rateOptionLabel: formatRoomAllocationLabel(option.label, safeCount),
+        guests: option.guests + safeCount,
+        extraBed: safeCount > 0,
+        extraBedCount: safeCount,
+        originalPrice: recalculated,
+        adjustedPrice: recalculated,
+      };
+    });
+
+    applyAllocationsUpdate(
+      form.roomIds,
+      nextAllocations,
       form.checkInDate,
       form.checkOutDate,
-      specialHolidayDates
+      false,
+      true
     );
+  };
 
-    const nextAllocations = form.roomAllocations.map((alloc) =>
-      alloc.roomId === roomId
-        ? {
-            ...alloc,
-            rateOptionKey: option.key,
-            rateOptionLabel: option.label,
-            guests: option.guests,
-            extraBed: option.extraBed,
-            originalPrice: recalculated,
-            adjustedPrice: recalculated,
-          }
-        : alloc
-    );
-    applyAllocationsUpdate(form.roomIds, nextAllocations);
+  const QUICK_NOTE_CHIPS: Array<{ label: string; text: string; group: 'diet' | 'stay' }> = [
+    { label: '全素', text: '全素', group: 'diet' },
+    { label: '蛋奶素', text: '蛋奶素', group: 'diet' },
+    { label: '不需早餐', text: '不需早餐', group: 'diet' },
+    { label: '早出外帶早餐', text: '早出外帶早餐', group: 'diet' },
+    { label: '忌口/過敏', text: '忌口/過敏：', group: 'diet' },
+    { label: '加被(+$200)', text: '加被(+$200)', group: 'stay' },
+    { label: '嬰兒澡盆', text: '嬰兒澡盆', group: 'stay' },
+    { label: '晚到(18:00後)', text: '晚到(18:00後)', group: 'stay' },
+    { label: '提早寄放行李', text: '提早寄放行李', group: 'stay' },
+    { label: '烹煮區/烤肉', text: '烹煮區/烤肉', group: 'stay' },
+    { label: '國旅卡', text: '國旅卡', group: 'stay' },
+  ];
+
+  const hasQuickNote = (text: string): boolean => form.notes.includes(text);
+
+  const toggleQuickNote = (text: string) => {
+    setForm((prev) => {
+      const current = prev.notes.trim();
+      if (current.includes(text)) {
+        const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        const cleaned = current
+          .replace(new RegExp(`[；;、\\s]*${escaped}[；;、\\s]*`, 'g'), '；')
+          .replace(/^[；;、\s]+|[；;、\s]+$/g, '')
+          .replace(/[；;]{2,}/g, '；')
+          .trim();
+        return { ...prev, notes: cleaned };
+      }
+      return {
+        ...prev,
+        notes: current ? `${current}；${text}` : text,
+      };
+    });
   };
 
   const updateRoomAdjustedPrice = (roomId: string, price: number) => {
@@ -740,33 +833,62 @@ export function BookingFormModal({
                       const room = roomMap.get(alloc.roomId);
                       if (!room) return null;
                       const options = getRoomRateOptions(room);
+                      const extraBedCount = getRoomExtraBedCount(alloc);
+                      const maxExtraSelectable = room.standardCapacity >= 8 ? 6 : 4;
                       const roomDiff = alloc.originalPrice - alloc.adjustedPrice;
 
                       return (
                         <div key={alloc.roomId} className="allocation-row">
                           <div className="allocation-room-info">
                             <span className="room-code-chip">{room.code}</span>
-                            <div>
-                              <div
-                                className="tier-toggle-group"
-                                role="group"
-                                aria-label={`${room.code} 計價方案`}
-                              >
-                                {options.map((opt) => (
-                                  <button
-                                    key={opt.key}
-                                    type="button"
-                                    className={`tier-toggle-btn ${
-                                      alloc.rateOptionKey === opt.key ? 'active' : ''
-                                    }`}
-                                    onClick={() =>
-                                      selectRoomRateOption(room.id, opt.key)
+                            <div className="alloc-controls-col">
+                              <div className="alloc-controls-inline">
+                                {options.length > 1 ? (
+                                  <select
+                                    className="select alloc-compact-select"
+                                    aria-label={`${room.code} 人數方案`}
+                                    value={alloc.rateOptionKey}
+                                    onChange={(e) =>
+                                      selectRoomRateOption(room.id, e.target.value)
                                     }
                                   >
-                                    {opt.label}
-                                  </button>
-                                ))}
+                                    {options.map((opt) => (
+                                      <option key={opt.key} value={opt.key}>
+                                        {opt.label}
+                                      </option>
+                                    ))}
+                                  </select>
+                                ) : (
+                                  <span className="alloc-cap-badge tabular-nums">
+                                    {options[0]?.label || `${room.standardCapacity}人`}房
+                                  </span>
+                                )}
+
+                                <select
+                                  className={`select alloc-compact-select alloc-extrabed-select ${
+                                    extraBedCount > 0 ? 'is-active' : ''
+                                  }`}
+                                  aria-label={`${room.code} 加床人數`}
+                                  value={extraBedCount}
+                                  onChange={(e) =>
+                                    updateRoomExtraBedCount(
+                                      room.id,
+                                      Number(e.target.value)
+                                    )
+                                  }
+                                >
+                                  <option value={0}>不加床</option>
+                                  {Array.from(
+                                    { length: maxExtraSelectable },
+                                    (_, idx) => idx + 1
+                                  ).map((n) => (
+                                    <option key={n} value={n}>
+                                      加床 +{n}人 (+${(n * 500).toLocaleString()}/晚)
+                                    </option>
+                                  ))}
+                                </select>
                               </div>
+
                               {roomDiff > 0 && (
                                 <div
                                   className="tabular-nums"
@@ -1144,19 +1266,39 @@ export function BookingFormModal({
                 </label>
               )}
 
-              <label className="field-group">
-                <span className="field-label">備註（飲食需求／素食將自動標示於今日早餐）</span>
+              <div className="field-group">
+                <label htmlFor="textarea-booking-notes" className="field-label">
+                  <span>備註（飲食／素食／不需早餐將自動連動今日早餐）</span>
+                </label>
+                <div className="quick-note-chips" role="group" aria-label="常用備註快捷標籤">
+                  {QUICK_NOTE_CHIPS.map((chip) => {
+                    const active = hasQuickNote(chip.text);
+                    return (
+                      <button
+                        key={chip.label}
+                        type="button"
+                        className={`quick-note-chip ${
+                          chip.group === 'diet' ? 'is-diet' : 'is-stay'
+                        } ${active ? 'is-active' : ''}`}
+                        onClick={() => toggleQuickNote(chip.text)}
+                      >
+                        {active ? '✓ ' : '+ '}
+                        {chip.label}
+                      </button>
+                    );
+                  })}
+                </div>
                 <textarea
                   id="textarea-booking-notes"
                   className="textarea"
-                  style={{ minHeight: 64 }}
-                  placeholder="抵達時間、素食早餐、過敏、加被等..."
+                  style={{ minHeight: 68 }}
+                  placeholder="點選上方常用標籤快速填入，或自行輸入抵達時間、特殊需求..."
                   value={form.notes}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, notes: e.target.value }))
                   }
                 />
-              </label>
+              </div>
             </div>
           </div>
         </div>

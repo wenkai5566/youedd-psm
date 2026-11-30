@@ -4,6 +4,7 @@ import {
   buildConfirmationMessageZh,
   calculateBreakfastSummary,
   calculateMonthlyStats,
+  calculateRoomAllocationStayPrice,
   calculateRoomOptionStayPrice,
   derivePaymentStatus,
   doDateRangesOverlap,
@@ -19,6 +20,7 @@ import {
   isEmailWhitelisted,
   isHolidayNight,
   parseFlexibleDateInput,
+  syncExtraBedNotes,
   syncRoomAllocations,
   validateBookingInput,
   validateRoomBlockInput,
@@ -115,12 +117,45 @@ describe('bookingLogic room pricing options & special holidays', () => {
     ).toBe(4000);
   });
 
-  it('provides 2-person (-$500), standard 4-person, and +extra bed (+$500)', () => {
+  it('matches official xinyue.tw occupancy plans and multi-person extra beds (+$500/person/night)', () => {
     const roomA = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-a')!;
-    const options = getRoomRateOptions(roomA);
-    expect(calculateRoomOptionStayPrice(options[0], '2026-12-03', '2026-12-05')).toBe(8000);
-    expect(calculateRoomOptionStayPrice(options[1], '2026-12-03', '2026-12-05')).toBe(9000);
-    expect(calculateRoomOptionStayPrice(options[2], '2026-12-03', '2026-12-05')).toBe(10000);
+    const roomAOpts = getRoomRateOptions(roomA);
+    expect(roomAOpts).toHaveLength(1);
+    expect(roomAOpts[0].label).toBe('4人');
+    // 2026-12-03 Thu ($4,000) + 2026-12-04 Fri ($5,000) = $9,000
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 0, '2026-12-03', '2026-12-05')).toBe(9000);
+    // +1 extra bed * 2 nights = +$1,000 -> $10,000; +2 extra beds * 2 nights = +$2,000 -> $11,000
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 1, '2026-12-03', '2026-12-05')).toBe(10000);
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 2, '2026-12-03', '2026-12-05')).toBe(11000);
+
+    const cabin = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-cabin-24')!;
+    const cabinOpts = getRoomRateOptions(cabin);
+    expect(cabinOpts.map((o) => o.label)).toEqual(['2人', '4人']);
+
+    const villa = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-villa-10')!;
+    const villaOpts = getRoomRateOptions(villa);
+    expect(villaOpts.map((o) => o.label)).toEqual(['8人以下', '9~10人']);
+
+    const roomMap = new Map(INITIAL_XINYUE_ROOMS.map((r) => [r.id, r]));
+    const syncedNotes = syncExtraBedNotes(
+      '全素',
+      [
+        {
+          roomId: 'room-a',
+          rateOptionKey: 'standard',
+          rateOptionLabel: '4人 + 加床2人',
+          guests: 6,
+          extraBed: true,
+          extraBedCount: 2,
+          originalPrice: 11000,
+          adjustedPrice: 11000,
+        },
+      ],
+      roomMap
+    );
+    expect(syncedNotes).toBe('[加床：A +2人]；全素');
+    // Removing extra beds cleanly removes only the auto tag while preserving manual notes
+    expect(syncExtraBedNotes(syncedNotes, [], roomMap)).toBe('全素');
   });
 
   it('preserves manual room discounts while syncing allocations', () => {
@@ -336,6 +371,16 @@ describe('bookingLogic room blocks & daily breakfast count', () => {
         children: 0,
         notes: '素食',
       }),
+      // No breakfast requested -> excluded from portion count, still highlighted in notes
+      sampleBooking({
+        id: 'b-nobf',
+        roomIds: ['room-d'],
+        checkInDate: '2026-12-01',
+        checkOutDate: '2026-12-02',
+        adults: 4,
+        children: 0,
+        notes: '不需早餐',
+      }),
       // Cancelled -> excluded
       sampleBooking({
         id: 'b-cancel',
@@ -357,7 +402,9 @@ describe('bookingLogic room blocks & daily breakfast count', () => {
     expect(summary.totalChildren).toBe(2);
     expect(summary.totalPortions).toBe(8);
     expect(summary.roomCount).toBe(3);
-    expect(summary.dietaryNotes).toHaveLength(1);
+    expect(summary.skippedBreakfastRooms).toBe(1);
+    expect(summary.dietaryNotes).toHaveLength(2);
     expect(summary.dietaryNotes[0].roomCodes).toBe('A+A1');
+    expect(summary.dietaryNotes[1].roomCodes).toBe('D');
   });
 });

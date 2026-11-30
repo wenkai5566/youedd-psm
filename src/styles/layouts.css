@@ -1901,6 +1901,15 @@
   font-size: 11.5px;
 }
 
+.campus3d-landmark-tag.is-cook {
+  padding: 1px 6px;
+  font-size: 10px;
+  font-weight: 600;
+  color: #64748b;
+  border-color: #cbd5e1;
+  background-color: rgba(255, 255, 255, 0.82);
+}
+
 .campus3d-room-pin {
   position: absolute;
   top: 0;

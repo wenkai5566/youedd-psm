@@ -653,13 +653,17 @@
 }
 
 .preno-list-section-header {
-  padding: 9px 18px;
-  background-color: var(--bg-canvas);
-  border-bottom: 1px solid var(--border-subtle);
+  padding: 10px 16px;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
   font-size: 12.5px;
   font-weight: 700;
-  color: var(--ink-muted);
+  color: var(--ink-secondary);
   letter-spacing: 0.02em;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .preno-flat-list {
@@ -669,23 +673,30 @@
 }
 
 .preno-flat-row {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  min-height: 64px;
-  padding: 12px 18px;
-  border-bottom: 1px solid var(--border-subtle);
+  min-height: 62px;
+  padding: 12px 16px;
+  border-bottom: 1px solid #edf1f5;
   background-color: var(--bg-surface);
   transition: background-color 110ms var(--ease-out);
+}
+
+.preno-flat-row:last-child {
+  border-bottom: none;
 }
 
 .preno-guest-row {
   cursor: pointer;
 }
 
-.preno-guest-row:hover {
-  background-color: var(--bg-canvas);
+@media (hover: hover) and (pointer: fine) {
+  .preno-guest-row:hover {
+    background-color: #f8fafc;
+  }
 }
 
 .preno-guest-row.is-completed {
@@ -4328,13 +4339,307 @@
   line-height: 1.1;
 }
 
-@container swiss-matrix (max-inline-size: 330px) {
-  .swiss-floor-row {
-    grid-template-columns: 26px minmax(0, 1fr);
-    gap: 5px;
+.swiss-section-meta {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+/* Dense Swiss Room Picker Matrix inside BookingFormModal & RoomBlockModal */
+.swiss-matrix-wrap.is-picker {
+  gap: 10px;
+}
+
+.swiss-matrix-wrap.is-picker .swiss-section {
+  gap: 6px;
+}
+
+.swiss-matrix-wrap.is-picker .swiss-section-title {
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.swiss-matrix-wrap.is-picker .swiss-floor-stack {
+  gap: 5px;
+}
+
+.swiss-matrix-wrap.is-picker .swiss-floor-row {
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 5px;
+}
+
+.swiss-matrix-wrap.is-picker .swiss-floor-tiles {
+  gap: 5px;
+}
+
+.swiss-matrix-wrap.is-picker .swiss-youde-grid {
+  gap: 5px;
+}
+
+.swiss-pick-tile {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 44px;
+  padding: 5px 6px 5px 9px;
+  border-radius: 8px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: var(--ink-primary);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2px;
+  overflow: clip;
+  transition: transform 100ms var(--ease-out), border-color 100ms var(--ease-out), background-color 100ms var(--ease-out);
+}
+
+@media (pointer: coarse) {
+  .swiss-pick-tile {
+    min-block-size: 46px;
+  }
+}
+
+.swiss-pick-tile::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3.5px;
+  background-color: transparent;
+}
+
+.swiss-pick-tile:active:not(:disabled) {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .swiss-pick-tile.tone-vacant:hover:not(:disabled) {
+    border-color: var(--brand-teal);
+    background-color: #f2fcfb;
+  }
+}
+
+.swiss-pick-tile.tone-selected,
+.swiss-pick-tile.tone-selected:hover:not(:disabled),
+.swiss-pick-tile.tone-selected:active:not(:disabled) {
+  background-color: #e6f9f6;
+  border-color: var(--brand-teal);
+  color: var(--ink-primary);
+  box-shadow: inset 0 0 0 1px rgba(0, 184, 169, 0.25);
+}
+
+.swiss-pick-tile.tone-selected::before {
+  background-color: var(--brand-teal);
+}
+
+.swiss-pick-tile.tone-conflicted {
+  background-color: #f1f5f9;
+  border-color: #dce3ec;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.swiss-pick-tile.tone-conflicted::before {
+  background-color: #94a3b8;
+}
+
+.swiss-pick-tile.tone-blocked {
+  background-color: #eef2f6;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    rgba(100, 116, 139, 0.1) 5px,
+    rgba(100, 116, 139, 0.1) 10px
+  );
+  border-color: #cbd5e1;
+  color: #64748b;
+  cursor: not-allowed;
+}
+
+.swiss-pick-tile.tone-blocked::before {
+  background-color: #64748b;
+}
+
+.swiss-pick-tile.tone-conflicted .swiss-room-code,
+.swiss-pick-tile.tone-blocked .swiss-room-code {
+  color: #64748b;
+}
+
+.swiss-pick-check {
+  inline-size: 16px;
+  block-size: 16px;
+  border-radius: 999px;
+  background-color: var(--brand-teal);
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.swiss-pick-state {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #64748b;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.swiss-pick-sub {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swiss-pick-tile.tone-selected .swiss-pick-sub {
+  color: var(--brand-teal-ink);
+  font-weight: 700;
+}
+
+/* Unified Swiss Crisp Page Framing Across Today, Bookings, Floorplan, Housekeeping, Settings */
+.swiss-page-body {
+  padding: 14px 18px 24px;
+  background-color: var(--bg-canvas);
+  scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+.swiss-surface-card {
+  background-color: #ffffff;
+  border: 1px solid #d5dde6;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+  overflow: clip;
+}
+
+.swiss-fp-card,
+.swiss-hk-card {
+  padding: 14px;
+}
+
+.swiss-hk-hint {
+  font-size: 12px;
+  color: var(--ink-muted);
+  margin-bottom: 12px;
+}
+
+.swiss-room-tile.tone-clean {
+  background-color: #ffffff;
+  border-color: #c8ebe6;
+}
+
+.swiss-room-tile.tone-clean::before {
+  background-color: var(--brand-teal);
+}
+
+.swiss-room-tile.tone-clean .swiss-room-status {
+  color: var(--brand-teal-ink);
+}
+
+.swiss-hk-ctx {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+/* Unified 3.5px Left Semantic Accent Bar for Guest List Rows (Today & Bookings) */
+.swiss-accent-row {
+  padding-inline-start: 18px;
+}
+
+.swiss-accent-row::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3.5px;
+  background-color: #cbd5e1;
+}
+
+.swiss-accent-row.dot-blue::before {
+  background-color: #3898ec;
+}
+
+.swiss-accent-row.dot-green::before {
+  background-color: #27b865;
+}
+
+.swiss-accent-row.dot-amber::before {
+  background-color: #f39c12;
+}
+
+.swiss-accent-row.dot-red::before {
+  background-color: #e74c3c;
+}
+
+.swiss-accent-row.dot-gray::before {
+  background-color: #94a3b8;
+}
+
+.swiss-inline-rooms {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.swiss-inline-room-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+/* Align Calendar & Settings cards to exact Swiss Crisp border/radius tokens */
+.preno-cal-main,
+.preno-cal-detail,
+.preno-section-block {
+  border-color: #d5dde6;
+  border-radius: 12px;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.03);
+}
+
+.preno-settings-body {
+  background-color: var(--bg-canvas);
+  scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+@media (max-width: 767px) {
+  .swiss-page-body {
+    padding: 10px 10px 20px;
   }
 
-  .swiss-floor-tiles {
+  .swiss-fp-card,
+  .swiss-hk-card {
+    padding: 12px 10px;
+  }
+
+  .swiss-accent-row {
+    padding-inline-start: 15px;
+  }
+}
+
+@container swiss-matrix (max-inline-size: 330px) {
+  .swiss-floor-row,
+  .swiss-matrix-wrap.is-picker .swiss-floor-row {
+    grid-template-columns: 24px minmax(0, 1fr);
+    gap: 4px;
+  }
+
+  .swiss-floor-tiles,
+  .swiss-matrix-wrap.is-picker .swiss-floor-tiles {
     gap: 4px;
   }
 
@@ -4344,6 +4649,10 @@
 
   .swiss-room-guest {
     font-size: 11px;
+  }
+
+  .swiss-pick-sub {
+    font-size: 10px;
   }
 }
 
@@ -4390,7 +4699,8 @@
   .preno-cal-sheet,
   .preno-cal-sheet-backdrop,
   .preno-cal-occ-fill,
-  .swiss-room-tile {
+  .swiss-room-tile,
+  .swiss-pick-tile {
     animation: none !important;
     transition: none !important;
   }

@@ -1,8 +1,7 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, Check, Lock, RotateCcw, UserCheck, X } from 'lucide-react';
+import { AlertTriangle, RotateCcw, UserCheck, X } from 'lucide-react';
 import {
   BOOKING_STATUS_LABELS,
-  BUILDING_LABELS,
   WEEKDAY_ZH,
 } from '../constants/labels';
 import {
@@ -34,6 +33,7 @@ import type {
 } from '../types/domain';
 import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
+import { SwissRoomPickerMatrix } from './SwissRoomPickerMatrix';
 
 export interface BookingDraftPreset {
   roomIds?: string[];
@@ -629,101 +629,13 @@ export function BookingFormModal({
                   </span>
                 </div>
 
-                {(() => {
-                  const renderPickBtn = (room: Room) => {
-                    const isSelected = form.roomIds.includes(room.id);
-                    const conflict = roomConflictMap.get(room.id);
-                    const isBlocked = conflict?.kind === 'block';
-                    const isDisabled =
-                      Boolean(conflict) &&
-                      !isSelected &&
-                      form.status !== 'cancelled';
-
-                    return (
-                      <button
-                        key={room.id}
-                        type="button"
-                        disabled={isDisabled}
-                        className={`fp-pick-tile ${isSelected ? 'selected' : ''} ${
-                          conflict ? (isBlocked ? 'blocked' : 'conflicted') : ''
-                        }`}
-                        title={
-                          conflict
-                            ? isBlocked
-                              ? conflict.detail
-                              : `已預訂：${conflict.detail}`
-                            : room.name
-                        }
-                        onClick={() => toggleRoomSelection(room.id)}
-                      >
-                        <div className="fp-pick-top">
-                          <span className="fp-pick-code">{room.code}</span>
-                          {isSelected ? (
-                            <Check size={14} />
-                          ) : conflict ? (
-                            <span className="fp-pick-badge">
-                              {isBlocked ? (
-                                <Lock size={10} style={{ verticalAlign: '-1px' }} />
-                              ) : (
-                                '已訂'
-                              )}
-                            </span>
-                          ) : (
-                            <span className="fp-pick-cap tabular-nums">
-                              {room.rateTiers
-                                ? `${room.standardCapacity}~${room.maxCapacity}人`
-                                : `${room.standardCapacity}人`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="fp-pick-rate tabular-nums">
-                          {conflict
-                            ? isBlocked
-                              ? '鎖房'
-                              : '已售'
-                            : room.rateTiers
-                              ? `$${room.standardRate.toLocaleString()} 起`
-                              : `$${room.standardRate.toLocaleString()}`}
-                        </div>
-                      </button>
-                    );
-                  };
-
-                  const xinyueRooms = activeRooms.filter(
-                    (r) => r.building === 'xinyue'
-                  );
-                  const youdeRooms = activeRooms.filter(
-                    (r) => r.building === 'youde'
-                  );
-
-                  return (
-                    <div className="room-btn-picker">
-                      {xinyueRooms.length > 0 && (
-                        <div className="room-btn-group">
-                          <div className="room-btn-group-title">
-                            <span>{BUILDING_LABELS.xinyue}</span>
-                            <span>{xinyueRooms.length} 間</span>
-                          </div>
-                          <div className="room-btn-grid">
-                            {xinyueRooms.map(renderPickBtn)}
-                          </div>
-                        </div>
-                      )}
-
-                      {youdeRooms.length > 0 && (
-                        <div className="room-btn-group">
-                          <div className="room-btn-group-title">
-                            <span>{BUILDING_LABELS.youde}</span>
-                            <span>{youdeRooms.length} 間</span>
-                          </div>
-                          <div className="room-btn-grid is-youde">
-                            {youdeRooms.map(renderPickBtn)}
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
+                <SwissRoomPickerMatrix
+                  rooms={activeRooms}
+                  selectedRoomIds={form.roomIds}
+                  conflictMap={roomConflictMap}
+                  allowSelectConflicted={form.status === 'cancelled'}
+                  onToggleRoom={toggleRoomSelection}
+                />
               </div>
             </div>
 

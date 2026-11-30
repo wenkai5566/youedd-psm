@@ -5,6 +5,10 @@ import {
   HOUSEKEEPING_LABELS,
 } from '../constants/labels';
 import { getDepositTrackingState } from '../domain/bookingLogic';
+import {
+  getShortRoomLabel,
+  groupRoomsBySwissLayout,
+} from '../domain/roomLayout';
 import type { Booking, Room, RoomBlock } from '../types/domain';
 
 interface RoomStatusMatrixProps {
@@ -18,22 +22,6 @@ interface RoomStatusMatrixProps {
   onInspectBooking: (booking: Booking) => void;
   onInspectRoomBlock: (block: RoomBlock) => void;
 }
-
-const XINYUE_FLOOR_ROWS: ReadonlyArray<{
-  floor: string;
-  codes: readonly string[];
-}> = [
-  { floor: '3F', codes: ['E', 'E1', 'F'] },
-  { floor: '2F', codes: ['C', 'C1', 'D', 'D1'] },
-  { floor: '1F', codes: ['A', 'A1', 'B', 'B1'] },
-];
-
-const YOUDE_ORDER = [
-  '獨棟別墅',
-  '獨棟木屋',
-  '景觀四人兩房木屋',
-  '景觀4人木屋',
-] as const;
 
 type MatrixTone =
   | 'vacant'
@@ -71,11 +59,6 @@ function resolveRoomTone(
   return { tone: 'confirmed', statusLabel: BOOKING_STATUS_LABELS.confirmed };
 }
 
-function getShortYoudeLabel(code: string): string {
-  if (code === '景觀四人兩房木屋') return '景觀四人兩房';
-  return code;
-}
-
 /**
  * Option A — Swiss Crisp Room Status Matrix (Preno × Apple HIG):
  * Displays all rooms in a clean, zero-scroll floor-banded matrix with subtle soft fills
@@ -92,31 +75,7 @@ export function RoomStatusMatrix({
   onInspectBooking,
   onInspectRoomBlock,
 }: RoomStatusMatrixProps) {
-  const byCode = new Map(rooms.map((r) => [r.code, r]));
-  const placedIds = new Set<string>();
-
-  const takeRoom = (code: string): Room | undefined => {
-    const found = byCode.get(code);
-    if (found) placedIds.add(found.id);
-    return found;
-  };
-
-  const xinyueRows = XINYUE_FLOOR_ROWS.map((row) => ({
-    floor: row.floor,
-    items: row.codes.map(takeRoom).filter((r): r is Room => Boolean(r)),
-  })).filter((row) => row.items.length > 0);
-
-  const youdePrimary = YOUDE_ORDER.map(takeRoom).filter((r): r is Room =>
-    Boolean(r)
-  );
-
-  const extraXinyue = rooms.filter(
-    (r) => r.building === 'xinyue' && !placedIds.has(r.id)
-  );
-  const extraYoude = rooms.filter(
-    (r) => r.building === 'youde' && !placedIds.has(r.id)
-  );
-  const allYoude = [...youdePrimary, ...extraYoude];
+  const { xinyueRows, extraXinyue, allYoude } = groupRoomsBySwissLayout(rooms);
 
   const renderTile = (room: Room, isYoude = false) => {
     const staying = stayMap.get(room.id);
@@ -124,7 +83,7 @@ export function RoomStatusMatrix({
     const activeBlock = blockMap.get(room.id);
     const isDirty = room.housekeepingStatus === 'dirty';
     const { tone, statusLabel } = resolveRoomTone(staying, activeBlock, todayISO);
-    const displayCode = isYoude ? getShortYoudeLabel(room.code) : room.code;
+    const displayCode = isYoude ? getShortRoomLabel(room) : room.code;
 
     const handleClick = () => {
       if (!staying && activeBlock) {

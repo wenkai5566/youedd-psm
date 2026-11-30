@@ -163,9 +163,12 @@ export function RoomsManagerView({
         { title: BUILDING_LABELS.xinyue, list: xinyueRooms },
         { title: BUILDING_LABELS.youde, list: youdeRooms },
       ].map((section) => (
-        <div key={section.title} className="preno-room-group">
+        <div key={section.title} className="preno-room-group swiss-surface-card">
           <div className="preno-list-section-header">
-            {section.title}（{section.list.length} 間）
+            <span>{section.title}</span>
+            <span className="swiss-section-meta tabular-nums">
+              {section.list.length} 間
+            </span>
           </div>
 
           <div className="preno-flat-list">
@@ -178,7 +181,9 @@ export function RoomsManagerView({
               >
                 <div className="preno-room-mgr-main">
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="preno-room-tag">{room.floorLabel}</span>
+                    <span className="swiss-inline-room-pill tabular-nums">
+                      {room.floorLabel}
+                    </span>
                     <strong style={{ fontSize: 15.5 }}>{room.code}</strong>
                     <span style={{ fontSize: 14, color: 'var(--ink-secondary)' }}>
                       {room.name}

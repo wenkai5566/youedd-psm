@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, Lock, Trash2, X } from 'lucide-react';
-import { BUILDING_LABELS, ROOM_BLOCK_REASON_PRESETS } from '../constants/labels';
+import { ROOM_BLOCK_REASON_PRESETS } from '../constants/labels';
 import {
   addDaysISO,
   findConflictForRoomBlock,
@@ -16,6 +16,10 @@ import type {
 } from '../types/domain';
 import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
+import {
+  SwissRoomPickerMatrix,
+  type RoomPickerConflict,
+} from './SwissRoomPickerMatrix';
 
 export interface RoomBlockDraftPreset {
   roomId?: string;
@@ -84,14 +88,26 @@ export function RoomBlockModal({
     );
   }, [form, nights, bookings, roomBlocks, rooms, editingBlock?.id]);
 
-  const xinyueRooms = useMemo(
-    () => activeRooms.filter((r) => r.building === 'xinyue'),
-    [activeRooms]
-  );
-  const youdeRooms = useMemo(
-    () => activeRooms.filter((r) => r.building === 'youde'),
-    [activeRooms]
-  );
+  const roomConflictMap = useMemo(() => {
+    const map = new Map<string, RoomPickerConflict>();
+    if (nights <= 0) return map;
+    for (const room of activeRooms) {
+      const msg = findConflictForRoomBlock(
+        { ...form, roomId: room.id },
+        bookings,
+        roomBlocks,
+        rooms,
+        editingBlock?.id
+      );
+      if (msg) {
+        map.set(room.id, {
+          kind: msg.includes('鎖房') ? 'block' : 'booking',
+          detail: msg.includes('鎖房') ? '已鎖房' : '已有訂房',
+        });
+      }
+    }
+    return map;
+  }, [activeRooms, bookings, editingBlock?.id, form, nights, roomBlocks, rooms]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -132,7 +148,7 @@ export function RoomBlockModal({
   return (
     <NativeModalDialog
       labelledBy="room-block-modal-title"
-      maxWidth={480}
+      maxWidth={560}
       onClose={onClose}
     >
       <form
@@ -171,40 +187,25 @@ export function RoomBlockModal({
             </div>
           )}
 
-          <label className="field-group">
+          <div className="field-group">
             <span className="field-label">
               <span>
                 選擇客房<span className="field-required">*</span>
               </span>
+              <span style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
+                點選房號即可切換
+              </span>
             </span>
-            <select
-              id="select-block-room"
-              className="select"
-              value={form.roomId}
-              onChange={(e) =>
-                setForm((prev) => ({ ...prev, roomId: e.target.value }))
+            <SwissRoomPickerMatrix
+              rooms={activeRooms}
+              selectedRoomIds={form.roomId ? [form.roomId] : []}
+              conflictMap={roomConflictMap}
+              showRate={false}
+              onToggleRoom={(roomId) =>
+                setForm((prev) => ({ ...prev, roomId }))
               }
-            >
-              {xinyueRooms.length > 0 && (
-                <optgroup label={BUILDING_LABELS.xinyue}>
-                  {xinyueRooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.floorLabel}・{r.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-              {youdeRooms.length > 0 && (
-                <optgroup label={BUILDING_LABELS.youde}>
-                  {youdeRooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {r.name}
-                    </option>
-                  ))}
-                </optgroup>
-              )}
-            </select>
-          </label>
+            />
+          </div>
 
           <div className="form-grid-2">
             <div className="field-group">

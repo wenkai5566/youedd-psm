@@ -1198,7 +1198,7 @@ export function RoomTimelineView({
                 <div className="swipe-stage">
                   <div
                     key={`${anchorDate}-${floorplanSwipe.slideTick}`}
-                    className={floorplanSwipe.slideClassName}
+                    className={`swiss-surface-card swiss-fp-card ${floorplanSwipe.slideClassName}`}
                     style={floorplanSwipe.dragStyle}
                   >
                     <RoomStatusMatrix

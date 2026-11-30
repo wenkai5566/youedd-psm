@@ -1,7 +1,11 @@
 import { useMemo, useState } from 'react';
 import { Check, CheckCheck, Sparkles } from 'lucide-react';
-import { BUILDING_LABELS, HOUSEKEEPING_LABELS } from '../constants/labels';
+import { BUILDING_LABELS } from '../constants/labels';
 import { getTodayISO } from '../domain/bookingLogic';
+import {
+  getShortRoomLabel,
+  groupRoomsBySwissLayout,
+} from '../domain/roomLayout';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type {
   Booking,
@@ -104,18 +108,10 @@ export function HousekeepingView({
     return activeRooms.filter((r) => r.housekeepingStatus === filter);
   }, [activeRooms, filter]);
 
-  const grouped = useMemo(() => {
-    const xinyue = filteredRooms.filter((r) => r.building === 'xinyue');
-    const youde = filteredRooms.filter((r) => r.building === 'youde');
-    const list: Array<{ title: string; items: Room[] }> = [];
-    if (xinyue.length > 0) {
-      list.push({ title: BUILDING_LABELS.xinyue, items: xinyue });
-    }
-    if (youde.length > 0) {
-      list.push({ title: BUILDING_LABELS.youde, items: youde });
-    }
-    return list;
-  }, [filteredRooms]);
+  const { xinyueRows, extraXinyue, allYoude } = useMemo(
+    () => groupRoomsBySwissLayout(filteredRooms),
+    [filteredRooms]
+  );
 
   const handleMarkAllClean = async () => {
     const dirtyRooms = activeRooms.filter(
@@ -124,6 +120,66 @@ export function HousekeepingView({
     for (const r of dirtyRooms) {
       await onToggleHousekeeping(r.id, 'clean');
     }
+  };
+
+  const renderHkTile = (room: Room, isYoude = false) => {
+    const ctx = roomContextMap.get(room.id);
+    const isDirty = room.housekeepingStatus === 'dirty';
+    const isTurnover = Boolean(ctx?.departing && ctx?.arriving);
+
+    let contextShort = '今日空房';
+    if (ctx?.block) {
+      contextShort = `鎖房：${ctx.block.reason}`;
+    } else if (isTurnover) {
+      contextShort = `退→入 ${ctx?.arriving?.guestName ?? ''}`;
+    } else if (ctx?.departing) {
+      contextShort = `退 ${ctx.departing.guestName}`;
+    } else if (ctx?.arriving) {
+      contextShort = `入 ${ctx.arriving.guestName}`;
+    } else if (ctx?.staying) {
+      contextShort = `續住 ${ctx.staying.guestName}`;
+    }
+
+    const toneClass = isDirty
+      ? isTurnover
+        ? 'tone-overdue'
+        : 'tone-awaiting'
+      : 'tone-clean';
+
+    const displayCode = isYoude ? getShortRoomLabel(room) : room.code;
+
+    return (
+      <button
+        key={room.id}
+        type="button"
+        aria-pressed={isDirty}
+        className={`swiss-room-tile swiss-hk-tile ${toneClass} ${isYoude ? 'is-wide' : ''}`}
+        title={`${room.name}｜${isDirty ? '待打掃（點擊標為已清潔）' : '已清潔（點擊標為待打掃）'}｜${contextShort}`}
+        onClick={() =>
+          void onToggleHousekeeping(room.id, isDirty ? 'clean' : 'dirty')
+        }
+      >
+        <div className="swiss-room-top">
+          <strong className="swiss-room-code">{displayCode}</strong>
+          {isDirty ? (
+            <Sparkles
+              size={12}
+              color={isTurnover ? '#dc2626' : '#d97706'}
+              aria-hidden="true"
+            />
+          ) : (
+            <Check size={12} strokeWidth={2.8} color="#009c8e" aria-hidden="true" />
+          )}
+        </div>
+
+        <div className="swiss-room-body">
+          <span className="swiss-room-status">
+            {isDirty ? (isTurnover ? '交接優先' : '待打掃') : '已清潔'}
+          </span>
+          <span className="swiss-room-guest swiss-hk-ctx">{contextShort}</span>
+        </div>
+      </button>
+    );
   };
 
   return (
@@ -171,99 +227,70 @@ export function HousekeepingView({
         ))}
       </div>
 
-      <div className="preno-page-scroll swipe-stage" {...hkSwipe.swipeHandlers}>
+      <div className="preno-page-scroll swiss-page-body swipe-stage" {...hkSwipe.swipeHandlers}>
         <div
           key={`${filter}-${hkSwipe.slideTick}`}
           className={hkSwipe.slideClassName}
           style={hkSwipe.dragStyle}
         >
           {filteredRooms.length === 0 ? (
-            <div className="preno-empty">
+            <div className="preno-empty swiss-surface-card">
               <Sparkles size={28} color="var(--brand-teal)" />
-              <div className="preno-empty-title">所有房間皆已清潔完成</div>
-            </div>
-          ) : (
-            <>
-          {grouped.map((group) => (
-            <div key={group.title}>
-              <div className="preno-list-section-header">{group.title}</div>
-              <div className="preno-flat-list">
-                {group.items.map((room) => {
-                  const ctx = roomContextMap.get(room.id);
-                  const isDirty = room.housekeepingStatus === 'dirty';
-                  const isTurnover = Boolean(ctx?.departing && ctx?.arriving);
-
-                  let statusText = '今日空房';
-                  if (ctx?.block) {
-                    statusText = `鎖房：${ctx.block.reason}`;
-                  } else if (isTurnover) {
-                    statusText = `退：${ctx?.departing?.guestName} → 今日入住：${ctx?.arriving?.guestName}`;
-                  } else if (ctx?.departing) {
-                    statusText = `今日退房：${ctx.departing.guestName}`;
-                  } else if (ctx?.arriving) {
-                    statusText = `今日入住：${ctx.arriving.guestName}`;
-                  } else if (ctx?.staying) {
-                    statusText = `在館續住：${ctx.staying.guestName}`;
-                  }
-
-                  return (
-                    <div key={room.id} className="preno-flat-row preno-hk-row">
-                      <div className="preno-row-left">
-                        <span
-                          className={`preno-status-dot ${
-                            isDirty ? 'dot-amber' : 'dot-teal'
-                          }`}
-                        />
-                        <div className="preno-row-text">
-                          <div className="preno-row-title">
-                            <span className="preno-room-tag">
-                              {room.floorLabel}
-                            </span>
-                            <strong>{room.code}</strong>
-                            <span className="preno-row-muted-inline">
-                              {room.roomType}
-                            </span>
-                            {isTurnover && isDirty && (
-                              <span className="preno-urgent-tag">
-                                今日交接優先
-                              </span>
-                            )}
-                          </div>
-                          <div className="preno-row-sub">{statusText}</div>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        className={`preno-hk-toggle-btn ${
-                          isDirty ? 'is-dirty' : 'is-clean'
-                        }`}
-                        onClick={() =>
-                          void onToggleHousekeeping(
-                            room.id,
-                            isDirty ? 'clean' : 'dirty'
-                          )
-                        }
-                      >
-                        {isDirty ? (
-                          <>
-                            <Sparkles size={15} />
-                            <span>{HOUSEKEEPING_LABELS.dirty}・點此完成</span>
-                          </>
-                        ) : (
-                          <>
-                            <Check size={15} />
-                            <span>{HOUSEKEEPING_LABELS.clean}</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  );
-                })}
+              <div className="preno-empty-title">
+                {filter === 'dirty' ? '所有房間皆已清潔完成' : '目前無符合條件的房間'}
               </div>
             </div>
-          ))}
-            </>
+          ) : (
+            <div className="swiss-surface-card swiss-hk-card">
+              <div className="swiss-hk-hint">
+                點選任一房間卡片即可快速切換「待打掃 ↔ 已清潔」
+              </div>
+
+              <div className="swiss-matrix-wrap">
+                {(xinyueRows.length > 0 || extraXinyue.length > 0) && (
+                  <section className="swiss-section" aria-label={BUILDING_LABELS.xinyue}>
+                    <div className="swiss-section-title">
+                      <span>{BUILDING_LABELS.xinyue}</span>
+                    </div>
+
+                    <div className="swiss-floor-stack">
+                      {xinyueRows.map((row) => (
+                        <div key={row.floor} className="swiss-floor-row">
+                          <span className="swiss-floor-badge tabular-nums">
+                            {row.floor}
+                          </span>
+                          <div
+                            className={`swiss-floor-tiles cols-${Math.min(4, Math.max(3, row.items.length))}`}
+                          >
+                            {row.items.map((room) => renderHkTile(room, false))}
+                          </div>
+                        </div>
+                      ))}
+
+                      {extraXinyue.length > 0 && (
+                        <div className="swiss-floor-row">
+                          <span className="swiss-floor-badge">增</span>
+                          <div className="swiss-floor-tiles cols-4">
+                            {extraXinyue.map((room) => renderHkTile(room, false))}
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </section>
+                )}
+
+                {allYoude.length > 0 && (
+                  <section className="swiss-section" aria-label={BUILDING_LABELS.youde}>
+                    <div className="swiss-section-title">
+                      <span>{BUILDING_LABELS.youde}・獨棟木屋區</span>
+                    </div>
+                    <div className="swiss-youde-grid">
+                      {allYoude.map((room) => renderHkTile(room, true))}
+                    </div>
+                  </section>
+                )}
+              </div>
+            </div>
           )}
         </div>
       </div>

@@ -321,23 +321,22 @@ export function TodayOperationsView({
         )}
       </div>
 
-      {/* Pure Preno Flat Hairline Guest List (ZERO cards! Swipe left/right to switch tabs with slide transition) */}
-      <div className="preno-page-scroll swipe-stage" {...listSwipe.swipeHandlers}>
+      {/* Unified Swiss Crisp Guest List (framed surface card + 3.5px left semantic accent bar) */}
+      <div className="preno-page-scroll swiss-page-body swipe-stage" {...listSwipe.swipeHandlers}>
         <div
           key={`${activeTab}-${selectedDate}-${listSwipe.slideTick}`}
           className={listSwipe.slideClassName}
           style={listSwipe.dragStyle}
         >
         {currentList.length === 0 ? (
-          <div className="preno-empty">
+          <div className="preno-empty swiss-surface-card">
             <div className="preno-empty-title">此項目目前無訂房紀錄</div>
           </div>
         ) : (
-          <div className="preno-flat-list">
+          <div className="preno-flat-list swiss-surface-card">
             {currentList.map((booking) => {
               const roomCodes = booking.roomIds
-                .map((rid) => roomMap.get(rid)?.code || rid)
-                .join(', ');
+                .map((rid) => roomMap.get(rid)?.code || rid);
               const nights = getNightsCount(
                 booking.checkInDate,
                 booking.checkOutDate
@@ -356,7 +355,7 @@ export function TodayOperationsView({
               return (
                 <div
                   key={booking.id}
-                  className={`preno-flat-row preno-guest-row ${
+                  className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)} ${
                     isCompleted ? 'is-completed' : ''
                   }`}
                   role="button"
@@ -370,9 +369,6 @@ export function TodayOperationsView({
                   }}
                 >
                   <div className="preno-row-left">
-                    <span
-                      className={`preno-status-dot ${resolveDotClass(booking)}`}
-                    />
                     <div className="preno-row-text">
                       <div className="preno-row-title">
                         {isReturning && (
@@ -392,8 +388,15 @@ export function TodayOperationsView({
                       </div>
 
                       <div className="preno-row-sub tabular-nums">
+                        <span className="swiss-inline-rooms">
+                          {roomCodes.map((code) => (
+                            <span key={code} className="swiss-inline-room-pill">
+                              {code}
+                            </span>
+                          ))}
+                        </span>
                         <span>
-                          {roomCodes}・{nights}晚・{booking.adults}大
+                          {nights}晚・{booking.adults}大
                           {booking.children > 0 ? `${booking.children}小` : ''}
                         </span>
                         {activeTab === 'deposits' && (

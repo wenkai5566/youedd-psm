@@ -63,6 +63,10 @@ h3 {
   text-wrap: balance;
 }
 
+p {
+  text-wrap: pretty;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }

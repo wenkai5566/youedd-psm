@@ -233,22 +233,22 @@ export function BookingsListView({
         ))}
       </div>
 
-      <div className="preno-page-scroll swipe-stage" {...listSwipe.swipeHandlers}>
+      <div className="preno-page-scroll swiss-page-body swipe-stage" {...listSwipe.swipeHandlers}>
         <div
           key={`${activeTab}-${listSwipe.slideTick}`}
           className={listSwipe.slideClassName}
           style={listSwipe.dragStyle}
         >
         {filtered.length === 0 ? (
-          <div className="preno-empty">
+          <div className="preno-empty swiss-surface-card">
             <div className="preno-empty-title">找不到符合條件的訂單</div>
           </div>
         ) : (
-          <div className="preno-flat-list">
+          <div className="preno-flat-list swiss-surface-card">
             {filtered.map((booking) => {
-              const roomCodes = booking.roomIds
-                .map((rid) => roomMap.get(rid)?.code || rid)
-                .join(', ');
+              const roomCodes = booking.roomIds.map(
+                (rid) => roomMap.get(rid)?.code || rid
+              );
               const nights = getNightsCount(
                 booking.checkInDate,
                 booking.checkOutDate
@@ -263,7 +263,7 @@ export function BookingsListView({
               return (
                 <div
                   key={booking.id}
-                  className="preno-flat-row preno-guest-row"
+                  className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)}`}
                   role="button"
                   tabIndex={0}
                   onClick={() => onInspectBooking(booking)}
@@ -275,9 +275,6 @@ export function BookingsListView({
                   }}
                 >
                   <div className="preno-row-left">
-                    <span
-                      className={`preno-status-dot ${resolveDotClass(booking)}`}
-                    />
                     <div className="preno-row-text">
                       <div className="preno-row-title">
                         {isReturning && (
@@ -302,8 +299,15 @@ export function BookingsListView({
                           {formatShortDateZh(booking.checkOutDate, WEEKDAY_ZH)}（
                           {nights}晚）
                         </span>
+                        <span className="swiss-inline-rooms">
+                          {roomCodes.map((code) => (
+                            <span key={code} className="swiss-inline-room-pill">
+                              {code}
+                            </span>
+                          ))}
+                        </span>
                         <span>
-                          ｜{roomCodes}・{booking.adults}大
+                          {booking.adults}大
                           {booking.children > 0 ? `${booking.children}小` : ''}
                         </span>
                       </div>

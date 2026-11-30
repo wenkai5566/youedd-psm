@@ -172,9 +172,9 @@ const CAMERA_PRESETS: Record<
   CameraPresetId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  overview: { pos: [-16, 21, 25], target: [0.5, 4.2, 1.0] },
-  front: { pos: [0.5, 11.5, 29], target: [0.5, 4.8, 1.0] },
-  lodge: { pos: [-2.5, 14.5, 15.5], target: [5.0, 6.8, -1.0] },
+  overview: { pos: [-14, 23, 30], target: [1.8, 4.2, 1.2] },
+  front: { pos: [1.5, 12.5, 33], target: [1.5, 4.6, 1.2] },
+  lodge: { pos: [-2.0, 14.5, 15.5], target: [5.0, 6.8, -1.0] },
   cabins: { pos: [-11.5, 12.5, 17.5], target: [-2.2, 2.5, 3.2] },
 };
 
@@ -234,56 +234,6 @@ function addArchBox(
   mesh.add(wire);
   parent.add(mesh);
   return mesh;
-}
-
-/**
- * Adds a minimalist architectural bed (mattress + pillow + headboard) in fine wireframe lines.
- */
-function addMinimalBed(
-  parent: THREE.Object3D,
-  x: number,
-  y: number,
-  z: number,
-  rotY = 0,
-  scale = 1
-) {
-  const g = new THREE.Group();
-  g.position.set(x, y, z);
-  g.rotation.y = rotY;
-  g.scale.setScalar(scale);
-
-  // Mattress
-  addArchBox(g, 1.05, 0.24, 1.35, 0, 0.14, 0, {
-    fill: 0xf8fafc,
-    opacity: 0.55,
-    edgeColor: 0x64748b,
-    edgeOpacity: 0.72,
-    renderOrder: 3,
-  });
-  // Pillows
-  addArchBox(g, 0.36, 0.09, 0.24, -0.24, 0.3, -0.46, {
-    fill: 0xffffff,
-    opacity: 0.65,
-    edgeColor: 0x64748b,
-    edgeOpacity: 0.68,
-    renderOrder: 3,
-  });
-  addArchBox(g, 0.36, 0.09, 0.24, 0.24, 0.3, -0.46, {
-    fill: 0xffffff,
-    opacity: 0.65,
-    edgeColor: 0x64748b,
-    edgeOpacity: 0.68,
-    renderOrder: 3,
-  });
-  // Thin headboard
-  addArchBox(g, 1.08, 0.52, 0.07, 0, 0.26, -0.68, {
-    fill: 0xf1f5f9,
-    opacity: 0.65,
-    edgeColor: 0x475569,
-    edgeOpacity: 0.78,
-    renderOrder: 3,
-  });
-  parent.add(g);
 }
 
 /**
@@ -383,29 +333,103 @@ function addPitchedRoof(
 }
 
 /**
- * Adds stepped architectural stairs rising along -Z (or +Z) from y0 to y1.
+ * Outdoor retaining-wall staircase descending along -X from upper terrace (topX, topY) down to lower courtyard (botX, botY).
  */
-function addStaircase(
+function addDescendingRetainingStairs(
   parent: THREE.Object3D,
-  w: number,
-  totalH: number,
-  totalRun: number,
-  steps: number,
-  x: number,
-  baseY: number,
-  startZ: number,
-  directionZ: 1 | -1
+  topX: number,
+  botX: number,
+  topY: number,
+  botY: number,
+  z: number,
+  depth: number,
+  steps: number
 ) {
-  const stepH = totalH / steps;
-  const stepD = totalRun / steps;
+  const dx = (botX - topX) / steps;
+  const dy = (topY - botY) / steps;
+  const stepW = Math.abs(dx);
   for (let i = 0; i < steps; i++) {
-    const sy = baseY + stepH * (i + 0.5);
-    const sz = startZ + directionZ * stepD * (i + 0.5);
-    addArchBox(parent, w, stepH, stepD, x, sy, sz, {
+    const sx = topX + dx * (i + 0.5);
+    const sy = topY - dy * (i + 0.5);
+    addArchBox(parent, stepW, dy, depth, sx, sy, z, {
       fill: 0xf1f5f9,
-      opacity: 0.65,
+      opacity: 0.7,
+      edgeColor: 0x475569,
+      edgeOpacity: 0.8,
+      renderOrder: 3,
+    });
+  }
+  // Sloped handrail line along the outer front edge of the outdoor stairs
+  const railZ = z + depth / 2;
+  const handrailGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(topX, topY + 0.72, railZ),
+    new THREE.Vector3(botX, botY + 0.72, railZ),
+  ]);
+  parent.add(
+    new THREE.Line(
+      handrailGeo,
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.85 })
+    )
+  );
+}
+
+/**
+ * Authentic U-shaped switchback (dog-leg \ / \ /) interior staircase for each story of the main lodge:
+ * - Lower flight rises 0 -> floorH/2 going toward -Z (/)
+ * - Mid-landing at y = floorH/2
+ * - Upper flight turns 180° and rises floorH/2 -> floorH returning toward +Z (\)
+ */
+function addSwitchbackStaircase(
+  parent: THREE.Object3D,
+  centerX: number,
+  totalW: number,
+  baseY: number,
+  floorH: number,
+  frontZ: number,
+  backZ: number
+) {
+  const flightW = totalW * 0.46;
+  const leftX = centerX - totalW * 0.25;
+  const rightX = centerX + totalW * 0.25;
+  const midY = baseY + floorH * 0.5;
+  const landingD = 0.65;
+  const runStartZ = frontZ - 0.15;
+  const runEndZ = backZ + landingD;
+  const halfSteps = 5;
+  const stepH = (floorH * 0.5) / halfSteps;
+  const stepD = Math.abs(runStartZ - runEndZ) / halfSteps;
+
+  // Lower flight (left side): rises going back (+Z -> -Z)
+  for (let i = 0; i < halfSteps; i++) {
+    const sy = baseY + stepH * (i + 0.5);
+    const sz = runStartZ - stepD * (i + 0.5);
+    addArchBox(parent, flightW, stepH, stepD, leftX, sy, sz, {
+      fill: 0xf1f5f9,
+      opacity: 0.68,
       edgeColor: 0x64748b,
-      edgeOpacity: 0.75,
+      edgeOpacity: 0.78,
+      renderOrder: 3,
+    });
+  }
+
+  // Mid-floor switchback landing
+  addArchBox(parent, totalW, 0.1, landingD, centerX, midY, backZ + landingD / 2, {
+    fill: 0xe2e8f0,
+    opacity: 0.72,
+    edgeColor: 0x475569,
+    edgeOpacity: 0.82,
+    renderOrder: 3,
+  });
+
+  // Upper flight (right side): turns 180° and rises coming forward (-Z -> +Z)
+  for (let i = 0; i < halfSteps; i++) {
+    const sy = midY + stepH * (i + 0.5);
+    const sz = runEndZ + stepD * (i + 0.5);
+    addArchBox(parent, flightW, stepH, stepD, rightX, sy, sz, {
+      fill: 0xf1f5f9,
+      opacity: 0.68,
+      edgeColor: 0x64748b,
+      edgeOpacity: 0.78,
       renderOrder: 3,
     });
   }
@@ -590,15 +614,15 @@ export function Campus3DFloorplan({
     controls.update();
 
     /* ==================== 1. ARCHITECTURAL GRID & TERRAIN ==================== */
-    const grid = new THREE.GridHelper(58, 29, 0xdbe3ec, 0xedf2f7);
-    grid.position.set(0, -0.02, 1);
+    const grid = new THREE.GridHelper(68, 34, 0xdbe3ec, 0xedf2f7);
+    grid.position.set(2, -0.02, 1);
     scene.add(grid);
 
     const terrainGroup = new THREE.Group();
     scene.add(terrainGroup);
 
     // Upper hillside terrace platform (Y = 0 .. 3.0, Z = -7.2 .. 3.5)
-    addArchBox(terrainGroup, 38, 3.0, 10.7, -0.5, 1.5, -1.85, {
+    addArchBox(terrainGroup, 44, 3.0, 10.7, 2.5, 1.5, -1.85, {
       fill: 0xfafcfd,
       opacity: 0.72,
       edgeColor: 0xcbd5e1,
@@ -609,7 +633,7 @@ export function Campus3DFloorplan({
     // Subtle retaining wall line along Z = 3.5
     const wallLineGeo = new THREE.BufferGeometry().setFromPoints([
       new THREE.Vector3(-19.5, 3.02, 3.5),
-      new THREE.Vector3(18.5, 3.02, 3.5),
+      new THREE.Vector3(24.5, 3.02, 3.5),
     ]);
     terrainGroup.add(
       new THREE.Line(
@@ -748,10 +772,6 @@ export function Campus3DFloorplan({
       opacity: 0.7,
       edgeColor: 0x64748b,
     });
-    // Interior minimalist beds (villa multi-bed layout)
-    addMinimalBed(villaGroup, vx - 1.45, 3.08, vz - 0.9, 0, 0.95);
-    addMinimalBed(villaGroup, vx - 1.45, 3.08, vz + 0.9, 0, 0.95);
-    addMinimalBed(villaGroup, vx + 1.55, 3.08, vz - 0.7, 0, 0.95);
     addWindowOutline(villaGroup, 1.4, 1.0, vx - 1.3, 3.0 + 1.3, vz + vd / 2 + 0.01);
     addWindowOutline(villaGroup, 1.4, 1.0, vx + 1.4, 3.0 + 1.3, vz + vd / 2 + 0.01);
     registerInteractiveRoom(villaGroup, '獨棟別墅', 'campus', vw, vh, vd, vx, 3.0, vz, 0.65);
@@ -776,8 +796,6 @@ export function Campus3DFloorplan({
       opacity: 0.68,
       edgeColor: 0x64748b,
     });
-    addMinimalBed(cabinGroup, cx - 0.55, 3.08, cz - 0.5, 0, 0.9);
-    addMinimalBed(cabinGroup, cx + 0.65, 3.08, cz - 0.5, 0, 0.9);
     addWindowOutline(cabinGroup, 1.2, 0.95, cx - 0.6, 3.0 + 1.25, cz + cd / 2 + 0.01);
     registerInteractiveRoom(cabinGroup, '獨棟木屋', 'campus', cw, ch, cd, cx, 3.0, cz, 0.68);
 
@@ -830,8 +848,9 @@ export function Campus3DFloorplan({
       });
     }
 
-    // Outdoor Staircase Walkway descending from upper terrace (Y=3.0) to lower terrace (Y=0.0) on left of deck
-    addStaircase(deckGroup, 1.15, 3.0, 4.4, 11, -6.35, 0.0, 3.55, 1);
+    // Authentic Outdoor Staircase running parallel along the retaining wall:
+    // descends from upper terrace left of viewing deck (X=-5.6, Y=3.0) down to lower courtyard (X=-9.8, Y=0.0)
+    addDescendingRetainingStairs(deckGroup, -5.6, -9.8, 3.0, 0.0, 4.2, 1.15, 11);
 
     // Lower Terrace Joined Under-Deck Structure (X: -5.3..6.2, Z: 3.7..7.9, Y: 0.0..2.82)
     // Shared outer shell so 景觀四人兩房木屋 (left) & 景觀4人木屋 (right) look seamlessly joined!
@@ -856,9 +875,6 @@ export function Campus3DFloorplan({
       edgeOpacity: 0.65,
       renderOrder: 2,
     });
-    // Beds inside 景觀四人兩房木屋 (two separate rooms, 1 bed each)
-    addMinimalBed(deckGroup, -3.7, 0.08, 5.5, 0, 0.95);
-    addMinimalBed(deckGroup, -0.5, 0.08, 5.5, 0, 0.95);
     addWindowOutline(deckGroup, 1.6, 1.1, -3.6, 1.5, 7.91);
     addWindowOutline(deckGroup, 1.6, 1.1, -0.5, 1.5, 7.91);
     registerInteractiveRoom(
@@ -874,9 +890,6 @@ export function Campus3DFloorplan({
       0.52
     );
 
-    // Beds inside 景觀4人木屋 (right half, joined under the same viewing deck)
-    addMinimalBed(deckGroup, 2.7, 0.08, 5.5, 0, 0.95);
-    addMinimalBed(deckGroup, 4.5, 0.08, 5.5, 0, 0.95);
     addWindowOutline(deckGroup, 2.2, 1.1, 3.65, 1.5, 7.91);
     registerInteractiveRoom(
       deckGroup,
@@ -890,6 +903,42 @@ export function Campus3DFloorplan({
       5.8,
       0.52
     );
+
+    /* ==================== 5B. 本館右前方小觀景台＋下方未標註建築結構 ==================== */
+    const sideDeckGroup = new THREE.Group();
+    scene.add(sideDeckGroup);
+    const sdx = 10.1;
+    const sdz = 5.95;
+    const sdw = 5.0;
+    const sdd = 3.8;
+    // Upper small viewing deck platform (Y = 2.75, slightly stepped below main terrace)
+    addArchBox(sideDeckGroup, sdw, 0.2, sdd, sdx, 2.75, sdz, {
+      fill: 0xf8fafc,
+      opacity: 0.62,
+      edgeColor: 0x475569,
+      renderOrder: 3,
+    });
+    const sdRailY = 3.48;
+    sideDeckGroup.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(sdx - sdw / 2 + 0.05, sdRailY, sdz - sdd / 2 + 0.05),
+          new THREE.Vector3(sdx - sdw / 2 + 0.05, sdRailY, sdz + sdd / 2 - 0.05),
+          new THREE.Vector3(sdx + sdw / 2 - 0.05, sdRailY, sdz + sdd / 2 - 0.05),
+          new THREE.Vector3(sdx + sdw / 2 - 0.05, sdRailY, sdz - sdd / 2 + 0.05),
+        ]),
+        new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.78 })
+      )
+    );
+    // Subtle lower private building volume underneath (unlabeled & non-interactive for privacy)
+    addArchBox(sideDeckGroup, sdw - 0.3, 2.62, sdd - 0.35, sdx, 1.31, sdz, {
+      fill: 0xf8fafc,
+      opacity: 0.36,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.72,
+      renderOrder: 2,
+    });
+    addWindowOutline(sideDeckGroup, 1.6, 1.0, sdx, 1.4, sdz + (sdd - 0.35) / 2 + 0.01);
 
     /* ==================== 6. 侑德心悅（本館 1F / 2F / 3F + ROOF）==================== */
     // Exact coordinates: X: 0.6..9.4 (width 8.8), Z: -4.4..2.4 (depth 6.8)
@@ -975,21 +1024,14 @@ export function Campus3DFloorplan({
         renderOrder: 2,
       });
 
-      // Central staircase rising inside the stairwell
+      // Authentic U-shaped switchback (\ / \ /) central staircase rising inside the stairwell
       if (roomsSpec.hasStairsUp) {
-        addStaircase(group, 0.76, floorH - 0.1, 2.7, 9, 5.0, 0.1, 1.9, -1);
+        addSwitchbackStaircase(group, 5.0, 0.82, 0.14, floorH - 0.14, 2.25, -0.95);
       }
 
       // Back Rooms (後・樹林)
       if (roomsSpec.backFullCode) {
         // 3F E1 spans ENTIRE back width!
-        addMinimalBed(group, 3.2, 0.14, -2.9, 0, 1.0);
-        addArchBox(group, 1.6, 0.45, 0.55, 6.8, 0.36, -3.5, {
-          fill: 0xf8fafc,
-          opacity: 0.55,
-          edgeColor: 0x94a3b8,
-          renderOrder: 3,
-        });
         addWindowOutline(group, 2.4, 1.15, 3.0, 1.45, lz0 - 0.01);
         addWindowOutline(group, 2.4, 1.15, 7.0, 1.45, lz0 - 0.01);
         registerInteractiveRoom(
@@ -1014,7 +1056,6 @@ export function Campus3DFloorplan({
           renderOrder: 2,
         });
         if (roomsSpec.backLeftCode) {
-          addMinimalBed(group, 2.6, 0.14, -2.9, 0, 0.95);
           addWindowOutline(group, 1.7, 1.1, 2.6, 1.45, lz0 - 0.01);
           registerInteractiveRoom(
             group,
@@ -1030,7 +1071,6 @@ export function Campus3DFloorplan({
           );
         }
         if (roomsSpec.backRightCode) {
-          addMinimalBed(group, 7.2, 0.14, -2.9, 0, 0.95);
           addWindowOutline(group, 1.7, 1.1, 7.2, 1.45, lz0 - 0.01);
           registerInteractiveRoom(
             group,
@@ -1047,9 +1087,7 @@ export function Campus3DFloorplan({
         }
       }
 
-      // Front-Left 4-Person Room (A / C / E) — 2 double beds + panoramic mountain window
-      addMinimalBed(group, 1.75, 0.14, 0.35, 0, 0.95);
-      addMinimalBed(group, 3.35, 0.14, 0.35, 0, 0.95);
+      // Front-Left 4-Person Room (A / C / E)
       addWindowOutline(group, 2.8, 1.35, 2.55, 1.45, lz1 + 0.01);
       registerInteractiveRoom(
         group,
@@ -1064,9 +1102,7 @@ export function Campus3DFloorplan({
         0.55
       );
 
-      // Front-Right 4-Person Room (B / D / F) — 2 double beds + panoramic mountain window
-      addMinimalBed(group, 6.65, 0.14, 0.35, 0, 0.95);
-      addMinimalBed(group, 8.25, 0.14, 0.35, 0, 0.95);
+      // Front-Right 4-Person Room (B / D / F)
       addWindowOutline(group, 2.8, 1.35, 7.45, 1.45, lz1 + 0.01);
       registerInteractiveRoom(
         group,
@@ -1188,39 +1224,85 @@ export function Campus3DFloorplan({
       renderOrder: 4,
     });
 
-    /* ==================== 7. 餐廳（早餐區）— FAR-RIGHT HILLSIDE MULTI-WINDOW PAVILION ==================== */
+    /* ==================== 7. 餐廳（早餐區）— FURTHER OUT ON RIGHT HILLSIDE ==================== */
     const diningGroup = new THREE.Group();
-    diningGroup.position.set(13.9, 3.3, -0.8);
-    diningGroup.rotation.y = -0.1;
+    diningGroup.position.set(18.8, 4.0, -2.0);
+    diningGroup.rotation.y = -0.14;
     scene.add(diningGroup);
-    // Slight hillside plinth under dining hall
-    addArchBox(diningGroup, 5.2, 0.3, 4.4, 0, -0.15, 0, {
+    // Hillside plinth under dining hall
+    addArchBox(diningGroup, 5.6, 1.0, 4.4, 0, -0.5, 0, {
       fill: 0xf8fafc,
-      opacity: 0.68,
+      opacity: 0.65,
       edgeColor: 0x94a3b8,
       renderOrder: 1,
     });
-    addArchBox(diningGroup, 4.8, 2.35, 3.8, 0, 1.18, 0, {
+    addArchBox(diningGroup, 5.2, 2.35, 3.8, 0, 1.18, 0, {
       fill: 0xffffff,
       opacity: 0.42,
       edgeColor: 0x475569,
       renderOrder: 2,
     });
-    addPitchedRoof(diningGroup, 5.3, 4.3, 0.95, 0, 2.35, 0, 0xf1f5f9, 0x475569);
+    addPitchedRoof(diningGroup, 5.7, 4.3, 0.95, 0, 2.35, 0, 0xf1f5f9, 0x475569);
     // Row of panoramic dining windows facing the mountain valley
-    for (const wx of [-1.45, 0, 1.45]) {
-      addWindowOutline(diningGroup, 1.15, 1.15, wx, 1.25, 1.91);
+    for (const wx of [-1.6, 0, 1.6]) {
+      addWindowOutline(diningGroup, 1.25, 1.15, wx, 1.25, 1.91);
     }
-    // 4 minimalist breakfast tables inside
-    for (const tx of [-1.2, 1.1]) {
-      for (const tz of [-0.85, 0.75]) {
-        addArchBox(diningGroup, 1.2, 0.48, 0.68, tx, 0.26, tz, {
-          fill: 0xf8fafc,
-          opacity: 0.6,
-          edgeColor: 0x94a3b8,
-          renderOrder: 3,
-        });
+
+    /* ==================== 7B. 烤肉區（帳棚休憩區）— IN FRONT & BELOW 餐廳 ==================== */
+    const bbqGroup = new THREE.Group();
+    bbqGroup.position.set(18.2, 0.0, 4.5);
+    scene.add(bbqGroup);
+    // Flat minimalist BBQ terrace slab at lower level (Y = 0..0.95)
+    addArchBox(bbqGroup, 6.2, 0.95, 4.2, 0, 0.475, 0, {
+      fill: 0xf8fafc,
+      opacity: 0.65,
+      edgeColor: 0x94a3b8,
+      renderOrder: 1,
+    });
+    // Two minimalist architectural canopy tent wireframes + picnic tables inside
+    for (const bx of [-1.55, 1.55]) {
+      // 4 slender canopy posts
+      for (const px of [-1.1, 1.1]) {
+        for (const pz of [-1.1, 1.1]) {
+          bbqGroup.add(
+            new THREE.Line(
+              new THREE.BufferGeometry().setFromPoints([
+                new THREE.Vector3(bx + px, 0.95, pz),
+                new THREE.Vector3(bx + px, 2.55, pz),
+              ]),
+              new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.75 })
+            )
+          );
+        }
       }
+      // Minimalist pyramid tent canopy roof
+      const canopyGeo = new THREE.ConeGeometry(1.7, 0.85, 4);
+      canopyGeo.rotateY(Math.PI / 4);
+      const canopyMesh = new THREE.Mesh(
+        canopyGeo,
+        new THREE.MeshBasicMaterial({
+          color: 0xeef2f6,
+          transparent: true,
+          opacity: 0.42,
+          depthWrite: false,
+        })
+      );
+      canopyMesh.position.set(bx, 2.98, 0);
+      canopyMesh.renderOrder = 4;
+      canopyMesh.add(
+        new THREE.LineSegments(
+          new THREE.EdgesGeometry(canopyGeo),
+          new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.82 })
+        )
+      );
+      bbqGroup.add(canopyMesh);
+      // Picnic / BBQ table under canopy
+      addArchBox(bbqGroup, 1.35, 0.48, 0.78, bx, 1.2, 0, {
+        fill: 0xffffff,
+        opacity: 0.58,
+        edgeColor: 0x94a3b8,
+        renderOrder: 3,
+      });
     }
 
     /* ==================== 8. LANDMARK CALLOUT ANCHORS ==================== */
@@ -1239,7 +1321,8 @@ export function Campus3DFloorplan({
     };
     addLandmarkAnchor('parking', '停車場 P', -14.7, 3.6, -0.5);
     addLandmarkAnchor('deck', '大觀景平台', 0.45, 4.15, 6.2);
-    addLandmarkAnchor('dining', '餐廳（早餐區）', 13.9, 6.9, -0.8);
+    addLandmarkAnchor('dining', '餐廳（早餐區）', 18.8, 7.6, -2.0);
+    addLandmarkAnchor('bbq', '烤肉區', 18.2, 3.85, 4.5);
     addLandmarkAnchor('lodge', '侑德心悅（本館）', lxCenter, 13.4, lzCenter);
 
     /* ==================== 9. STATUS COLOR SYNC & CAMERA PRESETS ==================== */
@@ -1659,6 +1742,7 @@ export function Campus3DFloorplan({
             { id: 'parking', label: '停車場 P' },
             { id: 'deck', label: '大觀景平台' },
             { id: 'dining', label: '餐廳（早餐區）' },
+            { id: 'bbq', label: '烤肉區' },
             { id: 'lodge', label: '侑德心悅（本館）' },
           ].map((lm) => (
             <div

@@ -4,11 +4,9 @@ import {
   ChevronLeft,
   ChevronRight,
   LayoutGrid,
-  Plus,
-  Sparkles,
   X,
 } from 'lucide-react';
-import { BUILDING_LABELS, WEEKDAY_ZH } from '../constants/labels';
+import { WEEKDAY_ZH } from '../constants/labels';
 import {
   addDaysISO,
   formatDateISO,
@@ -18,6 +16,7 @@ import {
 } from '../domain/bookingLogic';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import type { Booking, Room, RoomBlock } from '../types/domain';
+import { RoomStatusMatrix } from './RoomStatusMatrix';
 
 interface AvailabilityCalendarViewProps {
   rooms: Room[];
@@ -33,6 +32,8 @@ interface AvailabilityCalendarViewProps {
   onJumpToFloorplan: (dateISO: string) => void;
   onJumpToGrid: (dateISO: string) => void;
   onBookRoomOnDate: (room: Room, dateISO: string) => void;
+  onInspectBooking: (booking: Booking) => void;
+  onInspectRoomBlock: (block: RoomBlock) => void;
 }
 
 type CalendarRoomFilter = 'all' | 'xinyue' | 'youde' | 'family4' | 'couple2';
@@ -44,14 +45,6 @@ const FILTER_OPTIONS: { id: CalendarRoomFilter; label: string }[] = [
   { id: 'family4', label: '4人以上' },
   { id: 'couple2', label: '2人房' },
 ];
-
-function getCompactRoomAlias(code: string): string {
-  if (code === '獨棟別墅') return '別墅';
-  if (code === '獨棟木屋') return '獨棟';
-  if (code === '景觀四人兩房木屋') return '兩房';
-  if (code === '景觀4人木屋') return '景4';
-  return code;
-}
 
 function getMonthGridDates(year: number, monthIndex: number): string[] {
   const firstDay = new Date(year, monthIndex, 1);
@@ -69,9 +62,9 @@ function getMonthGridDates(year: number, monthIndex: number): string[] {
 
 /**
  * Pure Native Preno Monthly Availability Calendar:
+ * - Clean cells with vacant badge + micro occupancy bar (Option 1)
  * - Left/right swipe with smooth directional page-slide animation
- * - Compact building-level availability summary (本X 園Y) or exact codes when <= 2 rooms remain
- * - Interactive pull-down-to-dismiss Bottom Sheet on mobile without triggering browser pull-to-refresh
+ * - Tapping a date opens the Option A Swiss 15-room matrix showing ALL rooms (vacant + booked + locked) at once
  */
 export function AvailabilityCalendarView({
   rooms,
@@ -87,6 +80,8 @@ export function AvailabilityCalendarView({
   onJumpToFloorplan,
   onJumpToGrid,
   onBookRoomOnDate,
+  onInspectBooking,
+  onInspectRoomBlock,
 }: AvailabilityCalendarViewProps) {
   const initialParsed = parseDateISO(anchorDate);
   const [viewYear, setViewYear] = useState(initialParsed.getFullYear());
@@ -103,7 +98,7 @@ export function AvailabilityCalendarView({
 
   /* Interactive Bottom Sheet pull-down-to-dismiss state (blocks browser pull-to-refresh) */
   const sheetRef = useRef<HTMLDivElement | null>(null);
-  const sheetListRef = useRef<HTMLDivElement | null>(null);
+  const sheetScrollRef = useRef<HTMLDivElement | null>(null);
   const [sheetDragY, setSheetDragY] = useState(0);
   const [sheetDragging, setSheetDragging] = useState(false);
   const closeSheetRef = useRef(() => setMobileSheetOpen(false));
@@ -144,11 +139,10 @@ export function AvailabilityCalendarView({
     const handleTouchStart = (e: TouchEvent) => {
       if (e.touches.length !== 1) return;
       const target = e.target as HTMLElement | null;
-      const inList = Boolean(target?.closest('.preno-cal-room-list'));
-      const listScrollTop = sheetListRef.current?.scrollTop ?? 0;
+      const inScroll = Boolean(target?.closest('.preno-cal-sheet-body'));
+      const scrollTop = sheetScrollRef.current?.scrollTop ?? 0;
 
-      // Always allow drag on handle/header; inside list only when already scrolled to top
-      canDragSheet = !inList || listScrollTop <= 1;
+      canDragSheet = !inScroll || scrollTop <= 1;
       activePull = false;
       currentDragY = 0;
       startY = e.touches[0].clientY;
@@ -173,7 +167,6 @@ export function AvailabilityCalendarView({
         }
       }
 
-      // Prevent browser pull-to-refresh and overscroll bounce while dismissing sheet
       if (e.cancelable) {
         e.preventDefault();
       }
@@ -269,13 +262,37 @@ export function AvailabilityCalendarView({
     return map;
   }, [bookings, roomBlocks, calendarDates]);
 
-  const selectedDayRooms = useMemo(() => {
-    const unavailable = unavailableMap.get(selectedDate) ?? new Set<string>();
-    const vacant = filteredRooms.filter((r) => !unavailable.has(r.id));
-    const xinyueVacant = vacant.filter((r) => r.building === 'xinyue');
-    const youdeVacant = vacant.filter((r) => r.building === 'youde');
-    return { vacant, xinyueVacant, youdeVacant };
-  }, [filteredRooms, unavailableMap, selectedDate]);
+  /* Full snapshot (staying, departing, blocked) for selectedDate to render ALL rooms in Option A matrix */
+  const selectedDaySnapshot = useMemo(() => {
+    const stayMap = new Map<string, Booking>();
+    const departMap = new Map<string, Booking>();
+    const blockMap = new Map<string, RoomBlock>();
+
+    for (const b of bookings) {
+      if (b.status === 'cancelled') continue;
+      if (b.checkInDate <= selectedDate && b.checkOutDate > selectedDate) {
+        for (const rid of b.roomIds) stayMap.set(rid, b);
+      }
+      if (b.checkOutDate === selectedDate) {
+        for (const rid of b.roomIds) departMap.set(rid, b);
+      }
+    }
+    for (const blk of roomBlocks) {
+      if (blk.startDate <= selectedDate && blk.endDate > selectedDate) {
+        blockMap.set(blk.roomId, blk);
+      }
+    }
+
+    let bookedCount = 0;
+    let blockedCount = 0;
+    for (const room of filteredRooms) {
+      if (stayMap.has(room.id)) bookedCount += 1;
+      else if (blockMap.has(room.id)) blockedCount += 1;
+    }
+    const vacantCount = Math.max(0, filteredRooms.length - bookedCount - blockedCount);
+
+    return { stayMap, departMap, blockMap, bookedCount, blockedCount, vacantCount };
+  }, [bookings, roomBlocks, filteredRooms, selectedDate]);
 
   const selectedIsHoliday = isHolidayNight(selectedDate, specialHolidayDates);
   const selectedIsSpecial = specialHolidayDates.includes(selectedDate);
@@ -340,10 +357,15 @@ export function AvailabilityCalendarView({
             </span>
           </div>
           <div className="preno-cal-detail-sub tabular-nums">
-            符合篩選空房：
-            <strong>
-              {selectedDayRooms.vacant.length} / {filteredRooms.length} 間
+            已訂 <strong>{selectedDaySnapshot.bookedCount}</strong> · 空房{' '}
+            <strong style={{ color: 'var(--brand-teal-ink)' }}>
+              {selectedDaySnapshot.vacantCount}
             </strong>
+            {selectedDaySnapshot.blockedCount > 0 && (
+              <>
+                {' '}· 鎖房 <strong>{selectedDaySnapshot.blockedCount}</strong>
+              </>
+            )}
           </div>
         </div>
         <div className="preno-cal-detail-jumps">
@@ -356,7 +378,7 @@ export function AvailabilityCalendarView({
             }}
           >
             <LayoutGrid size={14} />
-            <span>平面圖</span>
+            <span>平面</span>
           </button>
           <button
             type="button"
@@ -382,64 +404,31 @@ export function AvailabilityCalendarView({
         </div>
       </div>
 
-      {selectedDayRooms.vacant.length === 0 ? (
-        <div className="preno-cal-empty">
-          <Sparkles size={20} style={{ color: 'var(--ink-faint)' }} />
-          <p>這一天符合條件的房型皆已滿房或鎖房</p>
-          <span className="text-muted">可點選其他綠色日期，或切換「全部房型」查看</span>
-        </div>
-      ) : (
-        <div
-          className="preno-cal-room-list"
-          ref={inSheet ? sheetListRef : undefined}
-        >
-          {[
-            { zone: 'xinyue' as const, items: selectedDayRooms.xinyueVacant },
-            { zone: 'youde' as const, items: selectedDayRooms.youdeVacant },
-          ]
-            .filter((g) => g.items.length > 0)
-            .map((group) => (
-              <div key={group.zone} className="preno-cal-group">
-                <div className="preno-cal-group-label">
-                  {BUILDING_LABELS[group.zone]}（{group.items.length} 間空房）
-                </div>
-                {group.items.map((room) => {
-                  const nightlyRate = selectedIsHoliday
-                    ? room.weekendRate
-                    : room.standardRate;
-                  return (
-                    <div key={room.id} className="preno-cal-room-row">
-                      <div className="preno-cal-room-info">
-                        <strong>{room.code}</strong>
-                        <span>
-                          {room.floorLabel}・
-                          {room.rateTiers
-                            ? `${Math.min(...room.rateTiers.map((t) => t.maxGuests))}~${Math.max(...room.rateTiers.map((t) => t.maxGuests))}人`
-                            : `${room.standardCapacity}人`}
-                          ・
-                          <b className="tabular-nums">
-                            ${nightlyRate.toLocaleString()}
-                          </b>
-                        </span>
-                      </div>
-                      <button
-                        type="button"
-                        className="btn btn-primary btn-sm"
-                        onClick={() => {
-                          if (inSheet) setMobileSheetOpen(false);
-                          onBookRoomOnDate(room, selectedDate);
-                        }}
-                      >
-                        <Plus size={14} />
-                        <span>訂房</span>
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-        </div>
-      )}
+      <div
+        className="preno-cal-sheet-body"
+        ref={inSheet ? sheetScrollRef : undefined}
+      >
+        <RoomStatusMatrix
+          rooms={filteredRooms}
+          stayMap={selectedDaySnapshot.stayMap}
+          departMap={selectedDaySnapshot.departMap}
+          blockMap={selectedDaySnapshot.blockMap}
+          todayISO={todayISO}
+          compact
+          onSelectVacant={(room) => {
+            if (inSheet) setMobileSheetOpen(false);
+            onBookRoomOnDate(room, selectedDate);
+          }}
+          onInspectBooking={(booking) => {
+            if (inSheet) setMobileSheetOpen(false);
+            onInspectBooking(booking);
+          }}
+          onInspectRoomBlock={(block) => {
+            if (inSheet) setMobileSheetOpen(false);
+            onInspectRoomBlock(block);
+          }}
+        />
+      </div>
     </>
   );
 
@@ -448,7 +437,7 @@ export function AvailabilityCalendarView({
   return (
     <div className="preno-cal-wrap">
       <div className="preno-cal-layout">
-        {/* Left/Top: Monthly Availability Grid (swipeable left/right with slide transition) */}
+        {/* Left/Top: Monthly Availability Grid (Option 1: clean vacant count + occupancy micro bar) */}
         <section
           className="preno-cal-main"
           aria-label="月曆空房查詢"
@@ -534,28 +523,14 @@ export function AvailabilityCalendarView({
                 const isSpecial = specialHolidayDates.includes(dateISO);
                 const holiday = isHolidayNight(dateISO, specialHolidayDates);
                 const unavailable = unavailableMap.get(dateISO) ?? new Set<string>();
-                const vacantList = filteredRooms.filter((r) => !unavailable.has(r.id));
-                const vacantCount = vacantList.length;
-
-                const xinyueCnt = vacantList.filter(
-                  (r) => r.building === 'xinyue'
+                const totalCount = filteredRooms.length;
+                const vacantCount = filteredRooms.filter(
+                  (r) => !unavailable.has(r.id)
                 ).length;
-                const youdeCnt = vacantList.filter(
-                  (r) => r.building === 'youde'
-                ).length;
-
-                let cellMeta = '';
-                if (vacantCount > 0 && vacantCount <= 2) {
-                  cellMeta = vacantList
-                    .map((r) => getCompactRoomAlias(r.code))
-                    .join('·');
-                } else if (
-                  vacantCount >= 3 &&
-                  filter !== 'xinyue' &&
-                  filter !== 'youde'
-                ) {
-                  cellMeta = `本${xinyueCnt} 園${youdeCnt}`;
-                }
+                const occupiedRatio =
+                  totalCount > 0
+                    ? Math.round(((totalCount - vacantCount) / totalCount) * 100)
+                    : 0;
 
                 const availTone =
                   vacantCount === 0
@@ -588,11 +563,12 @@ export function AvailabilityCalendarView({
                     <div className={`preno-cal-badge tabular-nums ${availTone}`}>
                       {vacantCount === 0 ? '滿房' : `餘${vacantCount}`}
                     </div>
-                    {cellMeta && (
-                      <div className="preno-cal-preview tabular-nums">
-                        {cellMeta}
-                      </div>
-                    )}
+                    <div className="preno-cal-occ-track" aria-hidden="true">
+                      <div
+                        className={`preno-cal-occ-fill ${availTone}`}
+                        style={{ width: `${occupiedRatio}%` }}
+                      />
+                    </div>
                   </button>
                 );
               })}
@@ -613,7 +589,7 @@ export function AvailabilityCalendarView({
               已滿房
             </span>
             <span className="preno-legend-item">
-              <span>本=本館 / 園=侑德園</span>
+              <span>底部色條 = 佔房率</span>
             </span>
             <span className="preno-legend-item">
               <span>★ 特殊假日</span>
@@ -621,21 +597,21 @@ export function AvailabilityCalendarView({
           </div>
         </section>
 
-        {/* Desktop/Tablet: Persistent Right Panel */}
+        {/* Desktop/Tablet: Persistent Right Panel with full 15-room Option A Matrix */}
         {isDesktop && (
-          <aside className="preno-cal-detail" aria-label="選定日期空房明細">
+          <aside className="preno-cal-detail" aria-label="選定日期全房況">
             {renderDetailContent(false)}
           </aside>
         )}
       </div>
 
-      {/* Mobile: Pull-down-to-dismiss Bottom Sheet Modal (blocks browser pull-to-refresh) */}
+      {/* Mobile: Pull-down-to-dismiss Bottom Sheet showing ALL 15 rooms without scrolling */}
       {!isDesktop && mobileSheetOpen && (
         <div
           className="preno-cal-sheet-backdrop"
           role="dialog"
           aria-modal="true"
-          aria-label="選定日期空房明細"
+          aria-label="選定日期全房況"
           style={{
             backgroundColor: `rgba(15, 23, 42, ${backdropAlpha.toFixed(3)})`,
           }}
@@ -652,7 +628,10 @@ export function AvailabilityCalendarView({
                 : undefined
             }
           >
-            <div className="preno-cal-sheet-handle-bar preno-cal-sheet-drag-zone" aria-hidden="true">
+            <div
+              className="preno-cal-sheet-handle-bar preno-cal-sheet-drag-zone"
+              aria-hidden="true"
+            >
               <div className="preno-cal-sheet-handle" />
             </div>
             {renderDetailContent(true)}

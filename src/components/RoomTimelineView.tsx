@@ -47,8 +47,8 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
-import { FloorplanRoomMap } from './FloorplanRoomMap';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
+import { RoomStatusMatrix } from './RoomStatusMatrix';
 import { SmartDateInput } from './SmartDateInput';
 
 const Campus3DFloorplan = lazy(() =>
@@ -969,6 +969,8 @@ export function RoomTimelineView({
               checkOutDate: addDaysISO(dateISO, 1),
             })
           }
+          onInspectBooking={onInspectBooking}
+          onInspectRoomBlock={onInspectRoomBlock}
         />
       ) : displayMode === 'floorplan' ? (() => {
         const renderFlatRoomTile = (room: Room) => {
@@ -1198,9 +1200,21 @@ export function RoomTimelineView({
                     className={floorplanSwipe.slideClassName}
                     style={floorplanSwipe.dragStyle}
                   >
-                    <FloorplanRoomMap
+                    <RoomStatusMatrix
                       rooms={activeRooms}
-                      renderRoom={renderFlatRoomTile}
+                      stayMap={floorplanData.stayMap}
+                      departMap={floorplanData.departMap}
+                      blockMap={floorplanData.blockMap}
+                      todayISO={todayISO}
+                      onSelectVacant={(room) =>
+                        onCreateBookingAt({
+                          roomIds: [room.id],
+                          checkInDate: anchorDate,
+                          checkOutDate: addDaysISO(anchorDate, 1),
+                        })
+                      }
+                      onInspectBooking={onInspectBooking}
+                      onInspectRoomBlock={onInspectRoomBlock}
                     />
                   </div>
                 </div>

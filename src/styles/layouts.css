@@ -3628,7 +3628,7 @@
   width: 100%;
   margin: 0 auto;
   display: grid;
-  grid-template-columns: minmax(0, 1.55fr) minmax(300px, 0.95fr);
+  grid-template-columns: minmax(0, 1.45fr) minmax(320px, 1fr);
   gap: 18px;
   align-items: start;
 }
@@ -4015,12 +4015,336 @@
   background-color: #cbd5e1;
 }
 
-.preno-cal-sheet .preno-cal-room-list {
+.preno-cal-sheet-body {
+  padding: 12px 14px 16px;
   overflow-y: auto;
   flex: 1;
   overscroll-behavior-y: contain;
   touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+}
+
+/* Option 1 Calendar Cell: Clean Micro Occupancy Progress Bar */
+.preno-cal-occ-track {
+  inline-size: 100%;
+  block-size: 3.5px;
+  border-radius: 999px;
+  background-color: #edf1f5;
+  overflow: clip;
+  margin-block-start: auto;
+}
+
+.preno-cal-occ-fill {
+  block-size: 100%;
+  border-radius: 999px;
+  transition: width 180ms var(--ease-out);
+}
+
+.preno-cal-occ-fill.is-open {
+  background-color: #2ecc71;
+}
+
+.preno-cal-occ-fill.is-low {
+  background-color: #f39c12;
+}
+
+.preno-cal-occ-fill.is-full {
+  background-color: #e74c3c;
+}
+
+/* ==================== OPTION A: SWISS CRISP ROOM STATUS MATRIX (PRENO × APPLE HIG) ==================== */
+.swiss-matrix-wrap {
+  container: swiss-matrix / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.swiss-matrix-wrap.is-compact {
+  gap: 11px;
+}
+
+.swiss-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.swiss-section-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+}
+
+.swiss-matrix-wrap.is-compact .swiss-section-title {
+  font-size: 12.5px;
+}
+
+.swiss-floor-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.swiss-floor-row {
+  display: grid;
+  grid-template-columns: 30px minmax(0, 1fr);
+  align-items: stretch;
+  gap: 7px;
+}
+
+.swiss-floor-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 7px;
+  background-color: #f1f5f9;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.swiss-floor-tiles {
+  display: grid;
+  gap: 6px;
+  min-inline-size: 0;
+}
+
+.swiss-floor-tiles.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.swiss-floor-tiles.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.swiss-youde-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+}
+
+.swiss-room-tile {
+  position: relative;
+  min-inline-size: 0;
+  min-block-size: 58px;
+  padding: 6px 7px 6px 9px;
+  border-radius: 9px;
+  border: 1px solid #d5dde6;
+  background-color: #ffffff;
+  color: var(--ink-primary);
+  text-align: left;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 3px;
+  overflow: clip;
+  transition: transform 110ms var(--ease-out), border-color 110ms var(--ease-out), background-color 110ms var(--ease-out);
+}
+
+.swiss-room-tile.is-wide {
+  min-block-size: 54px;
+  padding: 7px 9px 7px 11px;
+}
+
+.swiss-matrix-wrap.is-compact .swiss-room-tile {
+  min-block-size: 52px;
+  padding: 5px 6px 5px 8px;
+}
+
+.swiss-matrix-wrap.is-compact .swiss-room-tile.is-wide {
+  min-block-size: 48px;
+  padding: 6px 8px 6px 10px;
+}
+
+.swiss-room-tile:active {
+  transform: scale(0.98);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .swiss-room-tile:hover {
+    border-color: var(--brand-teal);
+  }
+}
+
+/* Solid 3.5px Left Accent Bar for Occupied/Blocked Rooms */
+.swiss-room-tile::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  inline-size: 3.5px;
+  background-color: transparent;
+}
+
+.swiss-room-tile.tone-vacant {
+  background-color: #ffffff;
+  border-color: #cbd5e1;
+}
+
+.swiss-room-tile.tone-confirmed {
+  background-color: #edf6fe;
+  border-color: #93c5fd;
+}
+.swiss-room-tile.tone-confirmed::before {
+  background-color: #3898ec;
+}
+
+.swiss-room-tile.tone-checked_in {
+  background-color: #e9f9f0;
+  border-color: #86efac;
+}
+.swiss-room-tile.tone-checked_in::before {
+  background-color: #27b865;
+}
+
+.swiss-room-tile.tone-awaiting {
+  background-color: #fef6e7;
+  border-color: #fcd38d;
+}
+.swiss-room-tile.tone-awaiting::before {
+  background-color: #f39c12;
+}
+
+.swiss-room-tile.tone-overdue {
+  background-color: #fdeceb;
+  border-color: #fca5a5;
+}
+.swiss-room-tile.tone-overdue::before {
+  background-color: #e74c3c;
+}
+
+.swiss-room-tile.tone-checked_out {
+  background-color: #f1f5f9;
+  border-color: #cbd5e1;
+}
+.swiss-room-tile.tone-checked_out::before {
+  background-color: #94a3b8;
+}
+
+.swiss-room-tile.tone-blocked {
+  background-color: #eef2f6;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 5px,
+    rgba(100, 116, 139, 0.1) 5px,
+    rgba(100, 116, 139, 0.1) 10px
+  );
+  border-color: #cbd5e1;
+}
+.swiss-room-tile.tone-blocked::before {
+  background-color: #64748b;
+}
+
+.swiss-room-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  min-inline-size: 0;
+}
+
+.swiss-room-code {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.15;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swiss-room-tile.tone-blocked .swiss-room-code {
+  color: #475569;
+}
+
+.swiss-dirty-dot {
+  inline-size: 6px;
+  block-size: 6px;
+  border-radius: 50%;
+  background-color: #f39c12;
+  flex-shrink: 0;
+}
+
+.swiss-room-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-inline-size: 0;
+}
+
+.swiss-room-status {
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1.15;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  white-space: nowrap;
+}
+
+.swiss-room-tile.tone-confirmed .swiss-room-status {
+  color: #1d6fb8;
+}
+.swiss-room-tile.tone-checked_in .swiss-room-status {
+  color: #15803d;
+}
+.swiss-room-tile.tone-awaiting .swiss-room-status {
+  color: #a66506;
+}
+.swiss-room-tile.tone-overdue .swiss-room-status {
+  color: #b82c1e;
+}
+
+.swiss-room-guest {
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.swiss-room-vacant {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #64748b;
+}
+
+.swiss-room-turnover {
+  font-size: 9.5px;
+  font-weight: 700;
+  color: #b45309;
+  line-height: 1.1;
+}
+
+@container swiss-matrix (max-inline-size: 330px) {
+  .swiss-floor-row {
+    grid-template-columns: 26px minmax(0, 1fr);
+    gap: 5px;
+  }
+
+  .swiss-floor-tiles {
+    gap: 4px;
+  }
+
+  .swiss-room-code {
+    font-size: 12.5px;
+  }
+
+  .swiss-room-guest {
+    font-size: 11px;
+  }
 }
 
 /* ==================== MOBILE SWIPE PAGE-SLIDE TRANSITIONS (M3 Shared Axis X / HIG) ==================== */
@@ -4064,7 +4388,9 @@
   .swipe-anim-next,
   .swipe-anim-prev,
   .preno-cal-sheet,
-  .preno-cal-sheet-backdrop {
+  .preno-cal-sheet-backdrop,
+  .preno-cal-occ-fill,
+  .swiss-room-tile {
     animation: none !important;
     transition: none !important;
   }
@@ -4106,9 +4432,9 @@
   }
 
   .preno-cal-cell {
-    min-height: 62px;
-    padding: 4px 2px;
-    gap: 2px;
+    min-height: 58px;
+    padding: 4px 3px 5px;
+    gap: 3px;
   }
 
   .preno-cal-day-num {
@@ -4122,9 +4448,7 @@
     padding: 2px 2px;
   }
 
-  .preno-cal-preview {
-    font-size: 9.5px;
-    text-align: center;
-    letter-spacing: -0.02em;
+  .preno-cal-sheet {
+    max-height: 88dvh;
   }
 }

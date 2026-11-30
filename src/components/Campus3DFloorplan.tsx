@@ -1,4 +1,7 @@
-import { useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Eye, Layers, RotateCcw, Tag } from 'lucide-react';
+import * as THREE from 'three';
+import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { BOOKING_STATUS_LABELS, HOUSEKEEPING_LABELS } from '../constants/labels';
 import { getBalanceDue, getDepositTrackingState } from '../domain/bookingLogic';
 import type {
@@ -25,79 +28,112 @@ interface Campus3DFloorplanProps {
   renderExtraRoom?: (room: Room) => ReactNode;
 }
 
+type FloorViewMode = 'assembled' | 'exploded' | '3F' | '2F' | '1F';
+type CameraPresetId = 'overview' | 'front' | 'lodge' | 'cabins';
+
 interface PaletteStyle {
-  fill: string;
-  edge: string;
-  text: string;
-  isFilled: boolean;
+  hex: number;
+  cssFill: string;
+  cssText: string;
+  opacity: number;
+  isOccupied: boolean;
 }
 
 const BAR_PALETTE: Record<string, PaletteStyle> = {
-  'bar-green': { fill: '#2ECC71', edge: '#21A458', text: '#FFFFFF', isFilled: true },
-  'bar-blue': { fill: '#3898EC', edge: '#2478C2', text: '#FFFFFF', isFilled: true },
-  'bar-amber': { fill: '#F39C12', edge: '#CF8108', text: '#FFFFFF', isFilled: true },
-  'bar-red': { fill: '#E74C3C', edge: '#C0392B', text: '#FFFFFF', isFilled: true },
-  'bar-teal': { fill: '#00B8A9', edge: '#008F83', text: '#FFFFFF', isFilled: true },
-  'bar-gray': { fill: '#CBD5E1', edge: '#94A3B8', text: '#334155', isFilled: true },
-  'bar-muted': { fill: '#E2E8F0', edge: '#94A3B8', text: '#475569', isFilled: true },
-  'bar-group-0': { fill: '#00B8A9', edge: '#008F83', text: '#FFFFFF', isFilled: true },
-  'bar-group-1': { fill: '#3898EC', edge: '#2478C2', text: '#FFFFFF', isFilled: true },
-  'bar-group-2': { fill: '#8B5CF6', edge: '#7044D4', text: '#FFFFFF', isFilled: true },
-  'bar-group-3': { fill: '#EC4899', edge: '#C7337C', text: '#FFFFFF', isFilled: true },
+  'bar-green': {
+    hex: 0x2ecc71,
+    cssFill: '#2ECC71',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-blue': {
+    hex: 0x3898ec,
+    cssFill: '#3898EC',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-amber': {
+    hex: 0xf39c12,
+    cssFill: '#F39C12',
+    cssText: '#FFFFFF',
+    opacity: 0.76,
+    isOccupied: true,
+  },
+  'bar-red': {
+    hex: 0xe74c3c,
+    cssFill: '#E74C3C',
+    cssText: '#FFFFFF',
+    opacity: 0.78,
+    isOccupied: true,
+  },
+  'bar-teal': {
+    hex: 0x00b8a9,
+    cssFill: '#00B8A9',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-gray': {
+    hex: 0xcbd5e1,
+    cssFill: '#CBD5E1',
+    cssText: '#334155',
+    opacity: 0.72,
+    isOccupied: true,
+  },
+  'bar-muted': {
+    hex: 0xe2e8f0,
+    cssFill: '#E2E8F0',
+    cssText: '#475569',
+    opacity: 0.72,
+    isOccupied: true,
+  },
+  'bar-group-0': {
+    hex: 0x00b8a9,
+    cssFill: '#00B8A9',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-group-1': {
+    hex: 0x3898ec,
+    cssFill: '#3898EC',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-group-2': {
+    hex: 0x8b5cf6,
+    cssFill: '#8B5CF6',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
+  'bar-group-3': {
+    hex: 0xec4899,
+    cssFill: '#EC4899',
+    cssText: '#FFFFFF',
+    opacity: 0.74,
+    isOccupied: true,
+  },
 };
 
 const VACANT_STYLE: PaletteStyle = {
-  fill: '#FFFFFF',
-  edge: '#64748B',
-  text: '#25313E',
-  isFilled: false,
+  hex: 0xffffff,
+  cssFill: '#FFFFFF',
+  cssText: '#25313E',
+  opacity: 0.45,
+  isOccupied: false,
 };
 
 const BLOCKED_STYLE: PaletteStyle = {
-  fill: 'url(#campus3d-hatch)',
-  edge: '#64748B',
-  text: '#334155',
-  isFilled: false,
+  hex: 0x94a3b8,
+  cssFill: '#94A3B8',
+  cssText: '#FFFFFF',
+  opacity: 0.62,
+  isOccupied: true,
 };
-
-/* Architectural White-Model (Maquette) Tokens with subtle warm wood-slat accent */
-const MAQUETTE = {
-  ink: '#25313E',
-  inkSoft: '#64748B',
-  inkFaint: '#CBD5E1',
-  guide: '#94A3B8',
-  wallFront: '#F1F5F9',
-  wallSide: '#E2E8F0',
-  roofTop: '#FFFFFF',
-  roofSlope: '#EEF2F6',
-  villaRoof: '#E2EBF4',
-  villaRoofStroke: '#3B6EA5',
-  slatColor: '#9C7A5B',
-  frameAccent: '#334155',
-  shadow: 'rgba(15, 23, 42, 0.08)',
-};
-
-const SCALE = 40;
-const OX = 258;
-const OY = 346;
-
-type Pt = readonly [number, number];
-
-/** Asymmetric 3D axonometric projection: +x right, +y toward mountain view, +z up */
-function iso(x: number, y: number, z = 0): Pt {
-  const sx = OX + (x * 0.96 - y * 0.48) * SCALE;
-  const sy = OY + (x * 0.14 + y * 0.34 - z * 0.92) * SCALE;
-  return [Number(sx.toFixed(1)), Number(sy.toFixed(1))];
-}
-
-function pts(points: Pt[]): string {
-  return points.map((p) => `${p[0]},${p[1]}`).join(' ');
-}
-
-function shortText(text: string, maxLen: number): string {
-  if (text.length <= maxLen) return text;
-  return `${text.slice(0, maxLen - 1)}…`;
-}
 
 const STANDARD_CODES = new Set([
   'E1',
@@ -117,13 +153,271 @@ const STANDARD_CODES = new Set([
   '景觀4人木屋',
 ]);
 
+interface Room3DEntry {
+  code: string;
+  floorKey: '1F' | '2F' | '3F' | 'campus';
+  floorMat: THREE.MeshBasicMaterial;
+  volumeMat: THREE.MeshBasicMaterial;
+  hitMesh: THREE.Mesh;
+  anchorObj: THREE.Object3D;
+}
+
+interface LandmarkEntry {
+  id: string;
+  label: string;
+  anchorObj: THREE.Object3D;
+}
+
+const CAMERA_PRESETS: Record<
+  CameraPresetId,
+  { pos: [number, number, number]; target: [number, number, number] }
+> = {
+  overview: { pos: [-16, 21, 25], target: [0.5, 4.2, 1.0] },
+  front: { pos: [0.5, 11.5, 29], target: [0.5, 4.8, 1.0] },
+  lodge: { pos: [-2.5, 14.5, 15.5], target: [5.0, 6.8, -1.0] },
+  cabins: { pos: [-11.5, 12.5, 17.5], target: [-2.2, 2.5, 3.2] },
+};
+
+function shortText(text: string, maxLen: number): string {
+  if (text.length <= maxLen) return text;
+  return `${text.slice(0, maxLen - 1)}…`;
+}
+
 /**
- * Interactive 3D Architectural White-Model (Maquette) Campus Site Map for Desktop/Tablet:
- * - Upper terrace (left -> right): 獨棟別墅 -> 獨棟木屋 -> 侑德心悅（本館 3F/2F/1F exploded cutaway）
- * - Single minimalist architectural line separating 大觀景平台 from lower terrace
- * - Lower terrace directly beneath 大觀景平台: 景觀四人兩房木屋
- * - Authentic modern Zen flat-roof main lodge with rooftop stairwell tower, parapet wood slats,
- *   2F front-left protruding frame, right vertical louver grille, and E1 spanning the full back of 3F.
+ * Helper to create a translucent architectural CAD cutaway box with crisp dark-slate wireframe edges.
+ */
+function addArchBox(
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  d: number,
+  x: number,
+  y: number,
+  z: number,
+  opts: {
+    fill?: number;
+    opacity?: number;
+    edgeColor?: number;
+    edgeOpacity?: number;
+    renderOrder?: number;
+  } = {}
+): THREE.Mesh {
+  const {
+    fill = 0xffffff,
+    opacity = 0.52,
+    edgeColor = 0x334155,
+    edgeOpacity = 0.85,
+    renderOrder = 2,
+  } = opts;
+
+  const geo = new THREE.BoxGeometry(w, h, d);
+  const mat = new THREE.MeshBasicMaterial({
+    color: fill,
+    transparent: true,
+    opacity,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.position.set(x, y, z);
+  mesh.renderOrder = renderOrder;
+
+  const edges = new THREE.EdgesGeometry(geo);
+  const lineMat = new THREE.LineBasicMaterial({
+    color: edgeColor,
+    transparent: edgeOpacity < 1,
+    opacity: edgeOpacity,
+  });
+  const wire = new THREE.LineSegments(edges, lineMat);
+  mesh.add(wire);
+  parent.add(mesh);
+  return mesh;
+}
+
+/**
+ * Adds a minimalist architectural bed (mattress + pillow + headboard) in fine wireframe lines.
+ */
+function addMinimalBed(
+  parent: THREE.Object3D,
+  x: number,
+  y: number,
+  z: number,
+  rotY = 0,
+  scale = 1
+) {
+  const g = new THREE.Group();
+  g.position.set(x, y, z);
+  g.rotation.y = rotY;
+  g.scale.setScalar(scale);
+
+  // Mattress
+  addArchBox(g, 1.05, 0.24, 1.35, 0, 0.14, 0, {
+    fill: 0xf8fafc,
+    opacity: 0.55,
+    edgeColor: 0x64748b,
+    edgeOpacity: 0.72,
+    renderOrder: 3,
+  });
+  // Pillows
+  addArchBox(g, 0.36, 0.09, 0.24, -0.24, 0.3, -0.46, {
+    fill: 0xffffff,
+    opacity: 0.65,
+    edgeColor: 0x64748b,
+    edgeOpacity: 0.68,
+    renderOrder: 3,
+  });
+  addArchBox(g, 0.36, 0.09, 0.24, 0.24, 0.3, -0.46, {
+    fill: 0xffffff,
+    opacity: 0.65,
+    edgeColor: 0x64748b,
+    edgeOpacity: 0.68,
+    renderOrder: 3,
+  });
+  // Thin headboard
+  addArchBox(g, 1.08, 0.52, 0.07, 0, 0.26, -0.68, {
+    fill: 0xf1f5f9,
+    opacity: 0.65,
+    edgeColor: 0x475569,
+    edgeOpacity: 0.78,
+    renderOrder: 3,
+  });
+  parent.add(g);
+}
+
+/**
+ * Adds a crisp architectural window rectangle on a front/back or side wall.
+ */
+function addWindowOutline(
+  parent: THREE.Object3D,
+  w: number,
+  h: number,
+  x: number,
+  y: number,
+  z: number,
+  rotY = 0
+) {
+  const geo = new THREE.PlaneGeometry(w, h);
+  const edges = new THREE.EdgesGeometry(geo);
+  const line = new THREE.LineSegments(
+    edges,
+    new THREE.LineBasicMaterial({
+      color: 0x475569,
+      transparent: true,
+      opacity: 0.78,
+    })
+  );
+  line.position.set(x, y, z);
+  line.rotation.y = rotY;
+  // Center vertical mullion line
+  const mullionGeo = new THREE.BufferGeometry().setFromPoints([
+    new THREE.Vector3(0, -h / 2, 0),
+    new THREE.Vector3(0, h / 2, 0),
+  ]);
+  line.add(
+    new THREE.LineSegments(
+      mullionGeo,
+      new THREE.LineBasicMaterial({
+        color: 0x64748b,
+        transparent: true,
+        opacity: 0.55,
+      })
+    )
+  );
+  geo.dispose();
+  parent.add(line);
+}
+
+/**
+ * Adds a minimalist pitched gable roof with ridge & eaves wireframe.
+ */
+function addPitchedRoof(
+  parent: THREE.Object3D,
+  w: number,
+  d: number,
+  ridgeH: number,
+  x: number,
+  baseY: number,
+  z: number,
+  roofColor = 0xeef2f6,
+  edgeColor = 0x334155
+) {
+  const hw = w / 2;
+  const hd = d / 2;
+  const shape = new THREE.Shape();
+  shape.moveTo(-hd, 0);
+  shape.lineTo(hd, 0);
+  shape.lineTo(0, ridgeH);
+  shape.closePath();
+
+  const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
+    depth: w,
+    bevelEnabled: false,
+  });
+  // Rotate so ridge runs along X axis
+  extrudeGeo.rotateY(Math.PI / 2);
+  extrudeGeo.translate(-hw, 0, 0);
+
+  const mat = new THREE.MeshBasicMaterial({
+    color: roofColor,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  });
+  const mesh = new THREE.Mesh(extrudeGeo, mat);
+  mesh.position.set(x, baseY, z);
+  mesh.renderOrder = 4;
+
+  const edges = new THREE.EdgesGeometry(extrudeGeo, 15);
+  const wire = new THREE.LineSegments(
+    edges,
+    new THREE.LineBasicMaterial({
+      color: edgeColor,
+      transparent: true,
+      opacity: 0.85,
+    })
+  );
+  mesh.add(wire);
+  parent.add(mesh);
+}
+
+/**
+ * Adds stepped architectural stairs rising along -Z (or +Z) from y0 to y1.
+ */
+function addStaircase(
+  parent: THREE.Object3D,
+  w: number,
+  totalH: number,
+  totalRun: number,
+  steps: number,
+  x: number,
+  baseY: number,
+  startZ: number,
+  directionZ: 1 | -1
+) {
+  const stepH = totalH / steps;
+  const stepD = totalRun / steps;
+  for (let i = 0; i < steps; i++) {
+    const sy = baseY + stepH * (i + 0.5);
+    const sz = startZ + directionZ * stepD * (i + 0.5);
+    addArchBox(parent, w, stepH, stepD, x, sy, sz, {
+      fill: 0xf1f5f9,
+      opacity: 0.65,
+      edgeColor: 0x64748b,
+      edgeOpacity: 0.75,
+      renderOrder: 3,
+    });
+  }
+}
+
+/**
+ * Interactive WebGL 3D Architectural X-Ray Cutaway Campus Model (Three.js):
+ * - Full-campus layout faithfully modeled from https://www.xinyue.tw/:
+ *   Upper Terrace (L->R): 停車場 -> 獨棟別墅 (灰瓦平房) -> 獨棟木屋 -> 侑德心悅本館 (3F/2F/1F) -> 餐廳 (右側山坡)
+ *   Middle Deck: 大觀景平台 + 戶外階梯步道
+ *   Lower Terrace (joined directly beneath 大觀景平台): 景觀四人兩房木屋 (左) + 景觀4人木屋 (右)
+ * - Mouse orbit rotation, wheel zoom, right-drag pan, floor isolation/explode, clickable 3D rooms & callouts.
  */
 export function Campus3DFloorplan({
   rooms,
@@ -138,10 +432,73 @@ export function Campus3DFloorplan({
   onToggleHousekeeping,
   renderExtraRoom,
 }: Campus3DFloorplanProps) {
+  const mountRef = useRef<HTMLDivElement | null>(null);
+  const labelRefs = useRef<Map<string, HTMLButtonElement>>(new Map());
+  const landmarkRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const [floorMode, setFloorMode] = useState<FloorViewMode>('assembled');
+  const [showLabels, setShowLabels] = useState(true);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
 
-  const byCode = new Map(rooms.map((room) => [room.code, room]));
-  const extraRooms = rooms.filter((room) => !STANDARD_CODES.has(room.code));
+  const floorModeRef = useRef<FloorViewMode>(floorMode);
+  const hoveredRoomIdRef = useRef<string | null>(hoveredRoomId);
+
+  const byCode = useMemo(
+    () => new Map(rooms.map((room) => [room.code, room])),
+    [rooms]
+  );
+  const extraRooms = useMemo(
+    () => rooms.filter((room) => !STANDARD_CODES.has(room.code)),
+    [rooms]
+  );
+
+  // Keep latest callbacks & UI state in refs so Three.js event listeners never re-init the WebGL scene
+  const callbacksRef = useRef({
+    rooms,
+    byCode,
+    stayMap,
+    departMap,
+    blockMap,
+    resolveBarColorClass,
+    onSelectVacant,
+    onInspectBooking,
+    onInspectRoomBlock,
+  });
+
+  useEffect(() => {
+    floorModeRef.current = floorMode;
+    hoveredRoomIdRef.current = hoveredRoomId;
+    callbacksRef.current = {
+      rooms,
+      byCode,
+      stayMap,
+      departMap,
+      blockMap,
+      resolveBarColorClass,
+      onSelectVacant,
+      onInspectBooking,
+      onInspectRoomBlock,
+    };
+  }, [
+    floorMode,
+    hoveredRoomId,
+    rooms,
+    byCode,
+    stayMap,
+    departMap,
+    blockMap,
+    resolveBarColorClass,
+    onSelectVacant,
+    onInspectBooking,
+    onInspectRoomBlock,
+  ]);
+
+  // Refs to scene internals for camera presets & live status color updates
+  const sceneApiRef = useRef<{
+    roomEntries: Map<string, Room3DEntry>;
+    applyPreset: (preset: CameraPresetId) => void;
+    updateRoomColors: () => void;
+  } | null>(null);
 
   const getRoomVisual = (room: Room) => {
     const staying = stayMap.get(room.id);
@@ -152,7 +509,7 @@ export function Campus3DFloorplan({
     if (!staying && activeBlock) {
       return {
         style: BLOCKED_STYLE,
-        subtitle: shortText(activeBlock.reason, 5),
+        subtitle: shortText(activeBlock.reason, 4),
         kind: 'blocked' as const,
         staying: undefined,
         departing,
@@ -160,12 +517,11 @@ export function Campus3DFloorplan({
         isDirty,
       };
     }
-
     if (staying) {
       const barCls = resolveBarColorClass(staying);
       return {
         style: BAR_PALETTE[barCls] ?? BAR_PALETTE['bar-blue'],
-        subtitle: shortText(staying.guestName, 5),
+        subtitle: shortText(staying.guestName, 4),
         kind: 'occupied' as const,
         staying,
         departing,
@@ -173,7 +529,6 @@ export function Campus3DFloorplan({
         isDirty,
       };
     }
-
     return {
       style: VACANT_STYLE,
       subtitle: departing ? `退:${shortText(departing.guestName, 3)}` : '空房',
@@ -185,419 +540,960 @@ export function Campus3DFloorplan({
     };
   };
 
-  const handleRoomClick = (room: Room) => {
-    const staying = stayMap.get(room.id);
-    const activeBlock = blockMap.get(room.id);
+  const handleRoomTrigger = (room: Room) => {
+    const { stayMap: sm, blockMap: bm } = callbacksRef.current;
+    const staying = sm.get(room.id);
+    const activeBlock = bm.get(room.id);
     if (staying) {
-      onInspectBooking(staying);
+      callbacksRef.current.onInspectBooking(staying);
     } else if (activeBlock) {
-      onInspectRoomBlock(activeBlock);
+      callbacksRef.current.onInspectRoomBlock(activeBlock);
     } else {
-      onSelectVacant(room);
+      callbacksRef.current.onSelectVacant(room);
     }
   };
 
-  const renderIsoBox = (
-    key: string,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    z0: number,
-    z1: number,
-    colors: { top: string; front: string; side: string },
-    stroke: string,
-    sw = 1.05
-  ) => {
-    const tFL = iso(x0, y1, z1);
-    const tFR = iso(x1, y1, z1);
-    const tBR = iso(x1, y0, z1);
-    const tBL = iso(x0, y0, z1);
-    const bFL = iso(x0, y1, z0);
-    const bFR = iso(x1, y1, z0);
-    const bBR = iso(x1, y0, z0);
-    return (
-      <g key={key}>
-        <polygon
-          points={pts([tFL, tFR, bFR, bFL])}
-          fill={colors.front}
-          stroke={stroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([tFR, tBR, bBR, bFR])}
-          fill={colors.side}
-          stroke={stroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([tBL, tBR, tFR, tFL])}
-          fill={colors.top}
-          stroke={stroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-      </g>
+  /* Build & run Three.js WebGL scene once on mount */
+  useEffect(() => {
+    const container = mountRef.current;
+    if (!container) return;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xffffff);
+
+    const width = container.clientWidth || 960;
+    const height = container.clientHeight || 580;
+
+    const camera = new THREE.PerspectiveCamera(32, width / height, 0.5, 220);
+    camera.position.set(...CAMERA_PRESETS.overview.pos);
+
+    const renderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: false,
+      powerPreference: 'high-performance',
+    });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.setSize(width, height);
+    renderer.domElement.style.display = 'block';
+    renderer.domElement.style.width = '100%';
+    renderer.domElement.style.height = '100%';
+    container.appendChild(renderer.domElement);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.08;
+    controls.target.set(...CAMERA_PRESETS.overview.target);
+    controls.minDistance = 11;
+    controls.maxDistance = 62;
+    controls.maxPolarAngle = Math.PI / 2 - 0.06;
+    controls.minPolarAngle = 0.18;
+    controls.update();
+
+    /* ==================== 1. ARCHITECTURAL GRID & TERRAIN ==================== */
+    const grid = new THREE.GridHelper(58, 29, 0xdbe3ec, 0xedf2f7);
+    grid.position.set(0, -0.02, 1);
+    scene.add(grid);
+
+    const terrainGroup = new THREE.Group();
+    scene.add(terrainGroup);
+
+    // Upper hillside terrace platform (Y = 0 .. 3.0, Z = -7.2 .. 3.5)
+    addArchBox(terrainGroup, 38, 3.0, 10.7, -0.5, 1.5, -1.85, {
+      fill: 0xfafcfd,
+      opacity: 0.72,
+      edgeColor: 0xcbd5e1,
+      edgeOpacity: 0.9,
+      renderOrder: 0,
+    });
+
+    // Subtle retaining wall line along Z = 3.5
+    const wallLineGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-19.5, 3.02, 3.5),
+      new THREE.Vector3(18.5, 3.02, 3.5),
+    ]);
+    terrainGroup.add(
+      new THREE.Line(
+        wallLineGeo,
+        new THREE.LineBasicMaterial({ color: 0x64748b, opacity: 0.7, transparent: true })
+      )
     );
-  };
 
-  const renderRoomPlate = (
-    code: string,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    z: number,
-    h: number,
-    fontSize = 11.5
-  ) => {
-    const room = byCode.get(code);
-    if (!room) return null;
-
-    const vis = getRoomVisual(room);
-    const { fill, edge, text, isFilled } = vis.style;
-    const tFL = iso(x0, y1, z + h);
-    const tFR = iso(x1, y1, z + h);
-    const tBR = iso(x1, y0, z + h);
-    const tBL = iso(x0, y0, z + h);
-    const bFL = iso(x0, y1, z);
-    const bFR = iso(x1, y1, z);
-    const bBR = iso(x1, y0, z);
-    const center = iso((x0 + x1) / 2, (y0 + y1) / 2, z + h);
-    const dirtyDot = iso(x1 - 0.28, y0 + 0.28, z + h);
-    const isHovered = hoveredRoomId === room.id;
-
-    return (
-      <g
-        key={room.id}
-        className={`campus3d-room ${isHovered ? 'is-hovered' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-label={`${room.name} ${vis.subtitle}`}
-        onClick={() => handleRoomClick(room)}
-        onMouseEnter={() => setHoveredRoomId(room.id)}
-        onMouseLeave={() => setHoveredRoomId((prev) => (prev === room.id ? null : prev))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleRoomClick(room);
-          }
-        }}
-      >
-        <polygon
-          points={pts([tFL, tFR, bFR, bFL])}
-          fill={isFilled ? edge : MAQUETTE.wallFront}
-          fillOpacity={isFilled ? 0.85 : 1}
-          stroke={edge}
-          strokeWidth={1}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([tFR, tBR, bBR, bFR])}
-          fill={isFilled ? edge : MAQUETTE.wallSide}
-          fillOpacity={isFilled ? 0.7 : 1}
-          stroke={edge}
-          strokeWidth={1}
-          strokeLinejoin="round"
-        />
-        <polygon
-          className="campus3d-outline"
-          points={pts([tBL, tBR, tFR, tFL])}
-          fill={fill}
-          stroke={isHovered ? '#00B8A9' : edge}
-          strokeWidth={isHovered ? 2.1 : vis.kind === 'vacant' ? 1.35 : 1.25}
-          strokeLinejoin="round"
-        />
-        {vis.isDirty && (
-          <circle
-            cx={dirtyDot[0]}
-            cy={dirtyDot[1]}
-            r={3.8}
-            fill="#F59E0B"
-            stroke="#FFFFFF"
-            strokeWidth={1.3}
-          />
-        )}
-        <text
-          x={center[0]}
-          y={center[1] - 3}
-          textAnchor="middle"
-          fill={text}
-          fontSize={fontSize}
-          fontWeight={700}
-        >
-          {room.code}
-        </text>
-        <text
-          x={center[0]}
-          y={center[1] + 10.5}
-          textAnchor="middle"
-          fill={text}
-          fontSize={fontSize - 1.3}
-          fontWeight={600}
-          opacity={vis.kind === 'vacant' ? 0.72 : 0.96}
-        >
-          {vis.subtitle}
-        </text>
-      </g>
-    );
-  };
-
-  const renderPitchedCabin = (
-    code: string,
-    x0: number,
-    y0: number,
-    x1: number,
-    y1: number,
-    zBase: number,
-    wallH: number,
-    ridgeH: number,
-    isVilla: boolean
-  ) => {
-    const room = byCode.get(code);
-    if (!room) return null;
-
-    const vis = getRoomVisual(room);
-    const { fill, edge, text } = vis.style;
-    const sw = 1.15;
-
-    const sh = [
-      iso(x0 + 0.12, y0 + 0.14, zBase),
-      iso(x1 + 0.18, y0 + 0.14, zBase),
-      iso(x1 + 0.18, y1 + 0.16, zBase),
-      iso(x0 + 0.12, y1 + 0.16, zBase),
+    // Far-left Parking Lot (停車場) minimalist bay markings on upper terrace (X: -17.8..-11.6, Z: -3.8..2.6)
+    const parkingGroup = new THREE.Group();
+    parkingGroup.position.set(0, 3.03, 0);
+    const pPts = [
+      new THREE.Vector3(-17.8, 0, -3.6),
+      new THREE.Vector3(-11.6, 0, -3.6),
+      new THREE.Vector3(-11.6, 0, 2.6),
+      new THREE.Vector3(-17.8, 0, 2.6),
+      new THREE.Vector3(-17.8, 0, -3.6),
     ];
+    parkingGroup.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(pPts),
+        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.85 })
+      )
+    );
+    // 3 internal parking stall divider lines
+    for (let i = 1; i <= 3; i++) {
+      const bz = -3.6 + i * 1.55;
+      parkingGroup.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints([
+            new THREE.Vector3(-17.8, 0, bz),
+            new THREE.Vector3(-14.6, 0, bz),
+          ]),
+          new THREE.LineBasicMaterial({ color: 0xcbd5e1 })
+        )
+      );
+    }
+    scene.add(parkingGroup);
 
-    const tFL = iso(x0, y1, zBase + wallH);
-    const tFR = iso(x1, y1, zBase + wallH);
-    const tBR = iso(x1, y0, zBase + wallH);
-    const bFL = iso(x0, y1, zBase);
-    const bFR = iso(x1, y1, zBase);
-    const bBR = iso(x1, y0, zBase);
+    // Lower valley walkway & subtle mountain railing along Z = 8.9
+    const lowerWalkGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-8.5, 0.03, 9.2),
+      new THREE.Vector3(9.5, 0.03, 9.2),
+    ]);
+    terrainGroup.add(
+      new THREE.Line(
+        lowerWalkGeo,
+        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+      )
+    );
 
-    const ym = (y0 + y1) / 2;
-    const ov = 0.18;
-    const rL = iso(x0 - ov, ym, zBase + wallH + ridgeH);
-    const rR = iso(x1 + ov, ym, zBase + wallH + ridgeH);
-    const eFL = iso(x0 - ov, y1 + ov, zBase + wallH - 0.04);
-    const eFR = iso(x1 + ov, y1 + ov, zBase + wallH - 0.04);
-    const eBL = iso(x0 - ov, y0 - ov, zBase + wallH - 0.04);
-    const eBR = iso(x1 + ov, y0 - ov, zBase + wallH - 0.04);
-    const gablePeak = iso(x1, ym, zBase + wallH + ridgeH * 0.94);
+    /* ==================== 2. ROOM REGISTRY HELPER ==================== */
+    const roomEntries = new Map<string, Room3DEntry>();
+    const hitMeshes: THREE.Mesh[] = [];
 
-    const labelPos = iso((x0 + x1) / 2, y1, zBase + wallH * 0.56);
-    const dirtyDot = iso(x1 - 0.25, y1, zBase + wallH - 0.22);
-    const roofColor = isVilla ? MAQUETTE.villaRoof : MAQUETTE.roofSlope;
-    const roofStroke = isVilla ? MAQUETTE.villaRoofStroke : MAQUETTE.ink;
-    const isHovered = hoveredRoomId === room.id;
+    const registerInteractiveRoom = (
+      parent: THREE.Object3D,
+      code: string,
+      floorKey: '1F' | '2F' | '3F' | 'campus',
+      w: number,
+      h: number,
+      d: number,
+      cx: number,
+      baseY: number,
+      cz: number,
+      labelOffsetY = 0.55
+    ) => {
+      // Status-colored floor plate (glows brightly in Preno color when booked!)
+      const floorGeo = new THREE.BoxGeometry(w - 0.14, 0.14, d - 0.14);
+      const floorMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.5,
+      });
+      const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+      floorMesh.position.set(cx, baseY + 0.08, cz);
+      floorMesh.renderOrder = 1;
+      parent.add(floorMesh);
 
-    return (
-      <g
-        key={room.id}
-        className={`campus3d-room ${isHovered ? 'is-hovered' : ''}`}
-        role="button"
-        tabIndex={0}
-        aria-label={`${room.name} ${vis.subtitle}`}
-        onClick={() => handleRoomClick(room)}
-        onMouseEnter={() => setHoveredRoomId(room.id)}
-        onMouseLeave={() => setHoveredRoomId((prev) => (prev === room.id ? null : prev))}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' || e.key === ' ') {
-            e.preventDefault();
-            handleRoomClick(room);
+      // Subtle translucent interior room volume tint + invisible raycast hit box
+      const volGeo = new THREE.BoxGeometry(w - 0.12, h - 0.12, d - 0.12);
+      const volumeMat = new THREE.MeshBasicMaterial({
+        color: 0xffffff,
+        transparent: true,
+        opacity: 0.06,
+        depthWrite: false,
+      });
+      const hitMesh = new THREE.Mesh(volGeo, volumeMat);
+      hitMesh.position.set(cx, baseY + h / 2, cz);
+      hitMesh.userData = { roomCode: code, floorKey };
+      hitMesh.renderOrder = 2;
+      parent.add(hitMesh);
+      hitMeshes.push(hitMesh);
+
+      // 3D anchor for projected HTML callout label
+      const anchorObj = new THREE.Object3D();
+      anchorObj.position.set(cx, baseY + h * labelOffsetY, cz);
+      parent.add(anchorObj);
+
+      roomEntries.set(code, {
+        code,
+        floorKey,
+        floorMat,
+        volumeMat,
+        hitMesh,
+        anchorObj,
+      });
+    };
+
+    /* ==================== 3. 獨棟別墅 (8~10人) — UPPER LEFT GREY-ROOF BUNGALOW ==================== */
+    const villaGroup = new THREE.Group();
+    scene.add(villaGroup);
+    const vx = -7.8;
+    const vz = -0.9;
+    const vw = 5.4;
+    const vd = 4.6;
+    const vh = 2.45;
+    // Translucent walls & interior divider
+    addArchBox(villaGroup, vw, vh, vd, vx, 3.0 + vh / 2, vz, {
+      fill: 0xffffff,
+      opacity: 0.45,
+      edgeColor: 0x334155,
+    });
+    // Interior living/bedroom partition wall
+    addArchBox(villaGroup, 0.08, vh - 0.1, vd - 0.2, vx + 0.3, 3.0 + vh / 2, vz, {
+      fill: 0xf8fafc,
+      opacity: 0.4,
+      edgeColor: 0x64748b,
+      edgeOpacity: 0.55,
+    });
+    // Grey-slate pitched bungalow roof
+    addPitchedRoof(villaGroup, vw + 0.5, vd + 0.5, 1.35, vx, 3.0 + vh, vz, 0xe2ebf4, 0x3b6ea5);
+    // Front patio deck
+    addArchBox(villaGroup, vw - 0.2, 0.14, 1.35, vx, 3.08, vz + vd / 2 + 0.68, {
+      fill: 0xf8fafc,
+      opacity: 0.7,
+      edgeColor: 0x64748b,
+    });
+    // Interior minimalist beds (villa multi-bed layout)
+    addMinimalBed(villaGroup, vx - 1.45, 3.08, vz - 0.9, 0, 0.95);
+    addMinimalBed(villaGroup, vx - 1.45, 3.08, vz + 0.9, 0, 0.95);
+    addMinimalBed(villaGroup, vx + 1.55, 3.08, vz - 0.7, 0, 0.95);
+    addWindowOutline(villaGroup, 1.4, 1.0, vx - 1.3, 3.0 + 1.3, vz + vd / 2 + 0.01);
+    addWindowOutline(villaGroup, 1.4, 1.0, vx + 1.4, 3.0 + 1.3, vz + vd / 2 + 0.01);
+    registerInteractiveRoom(villaGroup, '獨棟別墅', 'campus', vw, vh, vd, vx, 3.0, vz, 0.65);
+
+    /* ==================== 4. 獨棟木屋 (2~4人) — BETWEEN VILLA & MAIN LODGE ==================== */
+    const cabinGroup = new THREE.Group();
+    scene.add(cabinGroup);
+    const cx = -2.5;
+    const cz = -0.8;
+    const cw = 3.4;
+    const cd = 3.8;
+    const ch = 2.3;
+    addArchBox(cabinGroup, cw, ch, cd, cx, 3.0 + ch / 2, cz, {
+      fill: 0xffffff,
+      opacity: 0.45,
+      edgeColor: 0x334155,
+    });
+    addPitchedRoof(cabinGroup, cw + 0.45, cd + 0.9, 1.45, cx, 3.0 + ch, cz + 0.2, 0xeef2f6, 0x334155);
+    // Front wooden porch
+    addArchBox(cabinGroup, cw, 0.14, 1.1, cx, 3.08, cz + cd / 2 + 0.55, {
+      fill: 0xf8fafc,
+      opacity: 0.68,
+      edgeColor: 0x64748b,
+    });
+    addMinimalBed(cabinGroup, cx - 0.55, 3.08, cz - 0.5, 0, 0.9);
+    addMinimalBed(cabinGroup, cx + 0.65, 3.08, cz - 0.5, 0, 0.9);
+    addWindowOutline(cabinGroup, 1.2, 0.95, cx - 0.6, 3.0 + 1.25, cz + cd / 2 + 0.01);
+    registerInteractiveRoom(cabinGroup, '獨棟木屋', 'campus', cw, ch, cd, cx, 3.0, cz, 0.68);
+
+    /* ==================== 5. 大觀景平台 + 戶外階梯步道 + 下層兩棟連體景觀木屋 ==================== */
+    const deckGroup = new THREE.Group();
+    scene.add(deckGroup);
+
+    // Large elevated viewing deck flush with upper terrace (Y = 3.0, X: -5.6..6.5, Z: 3.5..8.1)
+    addArchBox(deckGroup, 12.1, 0.22, 4.6, 0.45, 2.94, 5.8, {
+      fill: 0xf8fafc,
+      opacity: 0.65,
+      edgeColor: 0x334155,
+      renderOrder: 3,
+    });
+    // Perimeter viewing deck railing lines (height 0.72 above deck)
+    const railY = 3.72;
+    const railGeo = new THREE.BufferGeometry().setFromPoints([
+      new THREE.Vector3(-5.55, railY, 3.6),
+      new THREE.Vector3(-5.55, railY, 8.05),
+      new THREE.Vector3(6.45, railY, 8.05),
+      new THREE.Vector3(6.45, railY, 3.6),
+    ]);
+    deckGroup.add(
+      new THREE.Line(
+        railGeo,
+        new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.8 })
+      )
+    );
+    // Subtle railing corner & mid posts
+    for (const px of [-5.55, -2.55, 0.45, 3.45, 6.45]) {
+      const postGeo = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(px, 3.05, 8.05),
+        new THREE.Vector3(px, railY, 8.05),
+      ]);
+      deckGroup.add(
+        new THREE.Line(
+          postGeo,
+          new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
+        )
+      );
+    }
+    // 3 minimalist picnic tables on the viewing deck
+    for (const tx of [-3.2, 0.45, 4.0]) {
+      addArchBox(deckGroup, 1.15, 0.48, 0.72, tx, 3.29, 6.0, {
+        fill: 0xffffff,
+        opacity: 0.55,
+        edgeColor: 0x94a3b8,
+        edgeOpacity: 0.75,
+        renderOrder: 4,
+      });
+    }
+
+    // Outdoor Staircase Walkway descending from upper terrace (Y=3.0) to lower terrace (Y=0.0) on left of deck
+    addStaircase(deckGroup, 1.15, 3.0, 4.4, 11, -6.35, 0.0, 3.55, 1);
+
+    // Lower Terrace Joined Under-Deck Structure (X: -5.3..6.2, Z: 3.7..7.9, Y: 0.0..2.82)
+    // Shared outer shell so 景觀四人兩房木屋 (left) & 景觀4人木屋 (right) look seamlessly joined!
+    addArchBox(deckGroup, 11.5, 2.82, 4.2, 0.45, 1.41, 5.8, {
+      fill: 0xffffff,
+      opacity: 0.44,
+      edgeColor: 0x334155,
+      renderOrder: 2,
+    });
+    // Dividing wall between 景觀四人兩房木屋 (X: -5.3..1.1) and 景觀4人木屋 (X: 1.1..6.2)
+    addArchBox(deckGroup, 0.1, 2.78, 4.15, 1.1, 1.41, 5.8, {
+      fill: 0xf1f5f9,
+      opacity: 0.65,
+      edgeColor: 0x334155,
+      renderOrder: 2,
+    });
+    // Internal 2-bedroom divider inside 景觀四人兩房木屋
+    addArchBox(deckGroup, 0.08, 2.7, 3.9, -2.1, 1.38, 5.8, {
+      fill: 0xf8fafc,
+      opacity: 0.4,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.65,
+      renderOrder: 2,
+    });
+    // Beds inside 景觀四人兩房木屋 (two separate rooms, 1 bed each)
+    addMinimalBed(deckGroup, -3.7, 0.08, 5.5, 0, 0.95);
+    addMinimalBed(deckGroup, -0.5, 0.08, 5.5, 0, 0.95);
+    addWindowOutline(deckGroup, 1.6, 1.1, -3.6, 1.5, 7.91);
+    addWindowOutline(deckGroup, 1.6, 1.1, -0.5, 1.5, 7.91);
+    registerInteractiveRoom(
+      deckGroup,
+      '景觀四人兩房木屋',
+      'campus',
+      6.4,
+      2.8,
+      4.1,
+      -2.1,
+      0.0,
+      5.8,
+      0.52
+    );
+
+    // Beds inside 景觀4人木屋 (right half, joined under the same viewing deck)
+    addMinimalBed(deckGroup, 2.7, 0.08, 5.5, 0, 0.95);
+    addMinimalBed(deckGroup, 4.5, 0.08, 5.5, 0, 0.95);
+    addWindowOutline(deckGroup, 2.2, 1.1, 3.65, 1.5, 7.91);
+    registerInteractiveRoom(
+      deckGroup,
+      '景觀4人木屋',
+      'campus',
+      5.1,
+      2.8,
+      4.1,
+      3.65,
+      0.0,
+      5.8,
+      0.52
+    );
+
+    /* ==================== 6. 侑德心悅（本館 1F / 2F / 3F + ROOF）==================== */
+    // Exact coordinates: X: 0.6..9.4 (width 8.8), Z: -4.4..2.4 (depth 6.8)
+    // Back half (樹林): Z -4.4..-1.1 (d=3.3); Front half (山景): Z -1.1..2.4 (d=3.5)
+    // Left wing: X 0.6..4.55 (w=3.95); Central stairwell: X 4.55..5.45 (w=0.9); Right wing: X 5.45..9.4 (w=3.95)
+    const lx0 = 0.6;
+    const lx1 = 9.4;
+    const lxCenter = (lx0 + lx1) / 2; // 5.0
+    const lw = lx1 - lx0; // 8.8
+    const lz0 = -4.4;
+    const lz1 = 2.4;
+    const lzCenter = (lz0 + lz1) / 2; // -1.0
+    const ld = lz1 - lz0; // 6.8
+    const floorH = 2.65;
+
+    const floor1Group = new THREE.Group();
+    const floor2Group = new THREE.Group();
+    const floor3Group = new THREE.Group();
+    const roofGroup = new THREE.Group();
+    const baseY1 = 3.0;
+    const baseY2 = baseY1 + floorH;
+    const baseY3 = baseY2 + floorH;
+    const baseYRoof = baseY3 + floorH;
+
+    floor1Group.position.y = baseY1;
+    floor2Group.position.y = baseY2;
+    floor3Group.position.y = baseY3;
+    roofGroup.position.y = baseYRoof;
+
+    scene.add(floor1Group, floor2Group, floor3Group, roofGroup);
+
+    const buildMainLodgeFloor = (
+      group: THREE.Group,
+      floorKey: '1F' | '2F' | '3F',
+      roomsSpec: {
+        backFullCode?: string;
+        backLeftCode?: string;
+        backRightCode?: string;
+        frontLeftCode: string;
+        frontRightCode: string;
+        hasStairsUp: boolean;
+        has2FFrame?: boolean;
+      }
+    ) => {
+      // Floor structural slab
+      addArchBox(group, lw + 0.16, 0.14, ld + 0.16, lxCenter, 0.07, lzCenter, {
+        fill: 0xf8fafc,
+        opacity: 0.72,
+        edgeColor: 0x334155,
+        renderOrder: 1,
+      });
+
+      // Outer translucent walls of this story
+      addArchBox(group, lw, floorH - 0.14, ld, lxCenter, floorH / 2 + 0.05, lzCenter, {
+        fill: 0xffffff,
+        opacity: 0.36,
+        edgeColor: 0x25313e,
+        renderOrder: 2,
+      });
+
+      // Back / Front horizontal divider wall (Z = -1.1)
+      addArchBox(group, lw - 0.1, floorH - 0.2, 0.08, lxCenter, floorH / 2, -1.1, {
+        fill: 0xf8fafc,
+        opacity: 0.42,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.65,
+        renderOrder: 2,
+      });
+
+      // Front Left / Right stairwell walls (X = 4.55 & X = 5.45)
+      addArchBox(group, 0.08, floorH - 0.2, 3.4, 4.55, floorH / 2, 0.65, {
+        fill: 0xf8fafc,
+        opacity: 0.45,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.65,
+        renderOrder: 2,
+      });
+      addArchBox(group, 0.08, floorH - 0.2, 3.4, 5.45, floorH / 2, 0.65, {
+        fill: 0xf8fafc,
+        opacity: 0.45,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.65,
+        renderOrder: 2,
+      });
+
+      // Central staircase rising inside the stairwell
+      if (roomsSpec.hasStairsUp) {
+        addStaircase(group, 0.76, floorH - 0.1, 2.7, 9, 5.0, 0.1, 1.9, -1);
+      }
+
+      // Back Rooms (後・樹林)
+      if (roomsSpec.backFullCode) {
+        // 3F E1 spans ENTIRE back width!
+        addMinimalBed(group, 3.2, 0.14, -2.9, 0, 1.0);
+        addArchBox(group, 1.6, 0.45, 0.55, 6.8, 0.36, -3.5, {
+          fill: 0xf8fafc,
+          opacity: 0.55,
+          edgeColor: 0x94a3b8,
+          renderOrder: 3,
+        });
+        addWindowOutline(group, 2.4, 1.15, 3.0, 1.45, lz0 - 0.01);
+        addWindowOutline(group, 2.4, 1.15, 7.0, 1.45, lz0 - 0.01);
+        registerInteractiveRoom(
+          group,
+          roomsSpec.backFullCode,
+          floorKey,
+          lw - 0.16,
+          floorH - 0.2,
+          3.2,
+          lxCenter,
+          0.12,
+          -2.75,
+          0.55
+        );
+      } else {
+        // Split back rooms (A1/B1 or C1/D1)
+        addArchBox(group, 0.08, floorH - 0.2, 3.2, 5.0, floorH / 2, -2.75, {
+          fill: 0xf8fafc,
+          opacity: 0.45,
+          edgeColor: 0x64748b,
+          edgeOpacity: 0.65,
+          renderOrder: 2,
+        });
+        if (roomsSpec.backLeftCode) {
+          addMinimalBed(group, 2.6, 0.14, -2.9, 0, 0.95);
+          addWindowOutline(group, 1.7, 1.1, 2.6, 1.45, lz0 - 0.01);
+          registerInteractiveRoom(
+            group,
+            roomsSpec.backLeftCode,
+            floorKey,
+            4.25,
+            floorH - 0.2,
+            3.2,
+            2.78,
+            0.12,
+            -2.75,
+            0.55
+          );
+        }
+        if (roomsSpec.backRightCode) {
+          addMinimalBed(group, 7.2, 0.14, -2.9, 0, 0.95);
+          addWindowOutline(group, 1.7, 1.1, 7.2, 1.45, lz0 - 0.01);
+          registerInteractiveRoom(
+            group,
+            roomsSpec.backRightCode,
+            floorKey,
+            4.25,
+            floorH - 0.2,
+            3.2,
+            7.22,
+            0.12,
+            -2.75,
+            0.55
+          );
+        }
+      }
+
+      // Front-Left 4-Person Room (A / C / E) — 2 double beds + panoramic mountain window
+      addMinimalBed(group, 1.75, 0.14, 0.35, 0, 0.95);
+      addMinimalBed(group, 3.35, 0.14, 0.35, 0, 0.95);
+      addWindowOutline(group, 2.8, 1.35, 2.55, 1.45, lz1 + 0.01);
+      registerInteractiveRoom(
+        group,
+        roomsSpec.frontLeftCode,
+        floorKey,
+        3.85,
+        floorH - 0.2,
+        3.4,
+        2.58,
+        0.12,
+        0.65,
+        0.55
+      );
+
+      // Front-Right 4-Person Room (B / D / F) — 2 double beds + panoramic mountain window
+      addMinimalBed(group, 6.65, 0.14, 0.35, 0, 0.95);
+      addMinimalBed(group, 8.25, 0.14, 0.35, 0, 0.95);
+      addWindowOutline(group, 2.8, 1.35, 7.45, 1.45, lz1 + 0.01);
+      registerInteractiveRoom(
+        group,
+        roomsSpec.frontRightCode,
+        floorKey,
+        3.85,
+        floorH - 0.2,
+        3.4,
+        7.42,
+        0.12,
+        0.65,
+        0.55
+      );
+
+      // Authentic 2F Front-Left Protruding Concrete Frame (signature xinyue.tw facade feature!)
+      if (roomsSpec.has2FFrame) {
+        const frameDepth = 0.55;
+        // Top & bottom horizontal box overhang
+        addArchBox(group, 4.35, 0.22, frameDepth, 2.65, floorH - 0.05, lz1 + frameDepth / 2, {
+          fill: 0xe2e8f0,
+          opacity: 0.78,
+          edgeColor: 0x25313e,
+          renderOrder: 4,
+        });
+        addArchBox(group, 4.35, 0.22, frameDepth, 2.65, 0.12, lz1 + frameDepth / 2, {
+          fill: 0xe2e8f0,
+          opacity: 0.78,
+          edgeColor: 0x25313e,
+          renderOrder: 4,
+        });
+        // Left & right vertical cheeks
+        addArchBox(group, 0.22, floorH, frameDepth, 0.58, floorH / 2, lz1 + frameDepth / 2, {
+          fill: 0xe2e8f0,
+          opacity: 0.78,
+          edgeColor: 0x25313e,
+          renderOrder: 4,
+        });
+        addArchBox(group, 0.22, floorH, frameDepth, 4.72, floorH / 2, lz1 + frameDepth / 2, {
+          fill: 0xe2e8f0,
+          opacity: 0.78,
+          edgeColor: 0x25313e,
+          renderOrder: 4,
+        });
+      }
+
+      // Authentic right-edge vertical wood-slat louver lines for this floor
+      for (let s = 0; s < 4; s++) {
+        const sz = lz1 - 0.2 - s * 0.24;
+        const slatGeo = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(lx1 + 0.16, 0, sz),
+          new THREE.Vector3(lx1 + 0.16, floorH, sz),
+        ]);
+        group.add(
+          new THREE.Line(
+            slatGeo,
+            new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.78 })
+          )
+        );
+      }
+    };
+
+    buildMainLodgeFloor(floor1Group, '1F', {
+      backLeftCode: 'A1',
+      backRightCode: 'B1',
+      frontLeftCode: 'A',
+      frontRightCode: 'B',
+      hasStairsUp: true,
+    });
+    buildMainLodgeFloor(floor2Group, '2F', {
+      backLeftCode: 'C1',
+      backRightCode: 'D1',
+      frontLeftCode: 'C',
+      frontRightCode: 'D',
+      hasStairsUp: true,
+      has2FFrame: true,
+    });
+    buildMainLodgeFloor(floor3Group, '3F', {
+      backFullCode: 'E1',
+      frontLeftCode: 'E',
+      frontRightCode: 'F',
+      hasStairsUp: false,
+    });
+
+    // Authentic Modern Zen Flat Roof + Parapet Wood Slats + Central Stairwell Tower (屋突)
+    addArchBox(roofGroup, lw + 0.28, 0.22, ld + 0.28, lxCenter, 0.11, lzCenter, {
+      fill: 0xf8fafc,
+      opacity: 0.65,
+      edgeColor: 0x25313e,
+      renderOrder: 3,
+    });
+    // Parapet front wood slats
+    for (let i = 0; i <= 22; i++) {
+      const sx = lx0 + (lw * i) / 22;
+      const g = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(sx, 0.22, lz1 + 0.12),
+        new THREE.Vector3(sx, 0.68, lz1 + 0.12),
+      ]);
+      roofGroup.add(
+        new THREE.Line(
+          g,
+          new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.78 })
+        )
+      );
+    }
+    roofGroup.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(lx0, 0.68, lz1 + 0.12),
+          new THREE.Vector3(lx1, 0.68, lz1 + 0.12),
+        ]),
+        new THREE.LineBasicMaterial({ color: 0x25313e })
+      )
+    );
+    // Central rooftop stairwell penthouse tower (屋突)
+    addArchBox(roofGroup, 2.2, 1.75, 2.4, lxCenter, 0.22 + 0.875, lzCenter - 0.3, {
+      fill: 0xf1f5f9,
+      opacity: 0.62,
+      edgeColor: 0x25313e,
+      renderOrder: 4,
+    });
+
+    /* ==================== 7. 餐廳（早餐區）— FAR-RIGHT HILLSIDE MULTI-WINDOW PAVILION ==================== */
+    const diningGroup = new THREE.Group();
+    diningGroup.position.set(13.9, 3.3, -0.8);
+    diningGroup.rotation.y = -0.1;
+    scene.add(diningGroup);
+    // Slight hillside plinth under dining hall
+    addArchBox(diningGroup, 5.2, 0.3, 4.4, 0, -0.15, 0, {
+      fill: 0xf8fafc,
+      opacity: 0.68,
+      edgeColor: 0x94a3b8,
+      renderOrder: 1,
+    });
+    addArchBox(diningGroup, 4.8, 2.35, 3.8, 0, 1.18, 0, {
+      fill: 0xffffff,
+      opacity: 0.42,
+      edgeColor: 0x475569,
+      renderOrder: 2,
+    });
+    addPitchedRoof(diningGroup, 5.3, 4.3, 0.95, 0, 2.35, 0, 0xf1f5f9, 0x475569);
+    // Row of panoramic dining windows facing the mountain valley
+    for (const wx of [-1.45, 0, 1.45]) {
+      addWindowOutline(diningGroup, 1.15, 1.15, wx, 1.25, 1.91);
+    }
+    // 4 minimalist breakfast tables inside
+    for (const tx of [-1.2, 1.1]) {
+      for (const tz of [-0.85, 0.75]) {
+        addArchBox(diningGroup, 1.2, 0.48, 0.68, tx, 0.26, tz, {
+          fill: 0xf8fafc,
+          opacity: 0.6,
+          edgeColor: 0x94a3b8,
+          renderOrder: 3,
+        });
+      }
+    }
+
+    /* ==================== 8. LANDMARK CALLOUT ANCHORS ==================== */
+    const landmarks: LandmarkEntry[] = [];
+    const addLandmarkAnchor = (
+      id: string,
+      label: string,
+      x: number,
+      y: number,
+      z: number
+    ) => {
+      const a = new THREE.Object3D();
+      a.position.set(x, y, z);
+      scene.add(a);
+      landmarks.push({ id, label, anchorObj: a });
+    };
+    addLandmarkAnchor('parking', '停車場 P', -14.7, 3.6, -0.5);
+    addLandmarkAnchor('deck', '大觀景平台', 0.45, 4.15, 6.2);
+    addLandmarkAnchor('dining', '餐廳（早餐區）', 13.9, 6.9, -0.8);
+    addLandmarkAnchor('lodge', '侑德心悅（本館）', lxCenter, 13.4, lzCenter);
+
+    /* ==================== 9. STATUS COLOR SYNC & CAMERA PRESETS ==================== */
+    const updateRoomColors = () => {
+      const { byCode: codeMap, stayMap: sm, blockMap: bm, resolveBarColorClass: resolveCls } =
+        callbacksRef.current;
+      const hoveredId = hoveredRoomIdRef.current;
+
+      roomEntries.forEach((entry, code) => {
+        const room = codeMap.get(code);
+        if (!room) return;
+        const staying = sm.get(room.id);
+        const activeBlock = bm.get(room.id);
+        const isHovered = hoveredId === room.id;
+
+        let style = VACANT_STYLE;
+        if (!staying && activeBlock) {
+          style = BLOCKED_STYLE;
+        } else if (staying) {
+          const cls = resolveCls(staying);
+          style = BAR_PALETTE[cls] ?? BAR_PALETTE['bar-blue'];
+        }
+
+        if (isHovered) {
+          entry.floorMat.color.setHex(style.isOccupied ? style.hex : 0x00b8a9);
+          entry.floorMat.opacity = style.isOccupied ? 0.92 : 0.42;
+          entry.volumeMat.color.setHex(0x00b8a9);
+          entry.volumeMat.opacity = 0.22;
+        } else {
+          entry.floorMat.color.setHex(style.hex);
+          entry.floorMat.opacity = style.opacity;
+          entry.volumeMat.color.setHex(style.isOccupied ? style.hex : 0xffffff);
+          entry.volumeMat.opacity = style.isOccupied ? 0.14 : 0.03;
+        }
+      });
+    };
+
+    let camAnim: {
+      startPos: THREE.Vector3;
+      endPos: THREE.Vector3;
+      startTarget: THREE.Vector3;
+      endTarget: THREE.Vector3;
+      progress: number;
+    } | null = null;
+
+    const applyPreset = (presetId: CameraPresetId) => {
+      const p = CAMERA_PRESETS[presetId];
+      camAnim = {
+        startPos: camera.position.clone(),
+        endPos: new THREE.Vector3(...p.pos),
+        startTarget: controls.target.clone(),
+        endTarget: new THREE.Vector3(...p.target),
+        progress: 0,
+      };
+    };
+
+    const cancelCamAnim = () => {
+      camAnim = null;
+    };
+    controls.addEventListener('start', cancelCamAnim);
+
+    sceneApiRef.current = {
+      roomEntries,
+      applyPreset,
+      updateRoomColors,
+    };
+    updateRoomColors();
+
+    /* ==================== 10. POINTER RAYCASTING (ORBIT VS CLICK) ==================== */
+    const raycaster = new THREE.Raycaster();
+    const pointer = new THREE.Vector2();
+    let pointerDownPos: { x: number; y: number } | null = null;
+
+    const getRaycastHitRoom = (clientX: number, clientY: number): Room | null => {
+      const rect = renderer.domElement.getBoundingClientRect();
+      pointer.x = ((clientX - rect.left) / rect.width) * 2 - 1;
+      pointer.y = -((clientY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(pointer, camera);
+
+      const mode = floorModeRef.current;
+      const activeMeshes = hitMeshes.filter((m) => {
+        const fk = m.userData.floorKey as string;
+        if (mode === '1F' && (fk === '2F' || fk === '3F')) return false;
+        if (mode === '2F' && fk === '3F') return false;
+        return true;
+      });
+
+      const hits = raycaster.intersectObjects(activeMeshes, false);
+      if (hits.length === 0) return null;
+      const code = hits[0].object.userData.roomCode as string;
+      return callbacksRef.current.byCode.get(code) ?? null;
+    };
+
+    const onPointerDown = (e: PointerEvent) => {
+      pointerDownPos = { x: e.clientX, y: e.clientY };
+    };
+
+    const onPointerMove = (e: PointerEvent) => {
+      const hitRoom = getRaycastHitRoom(e.clientX, e.clientY);
+      const nextId = hitRoom ? hitRoom.id : null;
+      renderer.domElement.style.cursor = hitRoom ? 'pointer' : 'grab';
+      if (nextId !== hoveredRoomIdRef.current) {
+        hoveredRoomIdRef.current = nextId;
+        setHoveredRoomId(nextId);
+        updateRoomColors();
+      }
+    };
+
+    const onPointerUp = (e: PointerEvent) => {
+      if (!pointerDownPos) return;
+      const dist = Math.hypot(
+        e.clientX - pointerDownPos.x,
+        e.clientY - pointerDownPos.y
+      );
+      pointerDownPos = null;
+      if (dist > 6) return; // User was orbiting/panning, not clicking
+      const hitRoom = getRaycastHitRoom(e.clientX, e.clientY);
+      if (hitRoom) {
+        handleRoomTrigger(hitRoom);
+      }
+    };
+
+    renderer.domElement.addEventListener('pointerdown', onPointerDown);
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('pointerup', onPointerUp);
+
+    /* ==================== 11. RESIZE OBSERVER & ANIMATION LOOP ==================== */
+    const handleResize = () => {
+      const w = container.clientWidth || 960;
+      const h = container.clientHeight || 580;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    };
+    const resizeObserver = new ResizeObserver(handleResize);
+    resizeObserver.observe(container);
+
+    const projVec = new THREE.Vector3();
+    let rafId = 0;
+
+    const animate = () => {
+      rafId = window.requestAnimationFrame(animate);
+
+      // Smooth camera preset transition
+      if (camAnim) {
+        camAnim.progress = Math.min(1, camAnim.progress + 0.055);
+        const ease = 1 - Math.pow(1 - camAnim.progress, 3);
+        camera.position.lerpVectors(camAnim.startPos, camAnim.endPos, ease);
+        controls.target.lerpVectors(camAnim.startTarget, camAnim.endTarget, ease);
+        if (camAnim.progress >= 1) {
+          camAnim = null;
+        }
+      }
+
+      // Smooth floor explode / single-floor slice animation
+      const mode = floorModeRef.current;
+      const explodeGap = mode === 'exploded' ? 2.35 : 0;
+      const targetY2 = baseY2 + explodeGap;
+      const targetY3 = baseY3 + explodeGap * 2;
+      const targetYRoof = baseYRoof + explodeGap * 2.65;
+
+      floor2Group.position.y += (targetY2 - floor2Group.position.y) * 0.14;
+      floor3Group.position.y += (targetY3 - floor3Group.position.y) * 0.14;
+      roofGroup.position.y += (targetYRoof - roofGroup.position.y) * 0.14;
+
+      floor1Group.visible = true;
+      floor2Group.visible = mode !== '1F';
+      floor3Group.visible = mode !== '1F' && mode !== '2F';
+      roofGroup.visible = mode === 'assembled' || mode === 'exploded';
+
+      controls.update();
+      renderer.render(scene, camera);
+
+      // Project 3D room anchors to crisp 2D HTML callout positions
+      const cwPx = container.clientWidth;
+      const chPx = container.clientHeight;
+
+      roomEntries.forEach((entry, code) => {
+        const el = labelRefs.current.get(code);
+        if (!el) return;
+        const hiddenByFloor =
+          (mode === '1F' && (entry.floorKey === '2F' || entry.floorKey === '3F')) ||
+          (mode === '2F' && entry.floorKey === '3F');
+
+        if (hiddenByFloor) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+
+        entry.anchorObj.getWorldPosition(projVec);
+        projVec.project(camera);
+        if (projVec.z > 1) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
+
+        const sx = (projVec.x * 0.5 + 0.5) * cwPx;
+        const sy = (-projVec.y * 0.5 + 0.5) * chPx;
+        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        el.style.opacity = '1';
+        el.style.pointerEvents = 'auto';
+      });
+
+      // Project landmark anchors
+      landmarks.forEach((lm) => {
+        const el = landmarkRefs.current.get(lm.id);
+        if (!el) return;
+        lm.anchorObj.getWorldPosition(projVec);
+        projVec.project(camera);
+        if (projVec.z > 1) {
+          el.style.opacity = '0';
+          return;
+        }
+        const sx = (projVec.x * 0.5 + 0.5) * cwPx;
+        const sy = (-projVec.y * 0.5 + 0.5) * chPx;
+        el.style.transform = `translate3d(${sx.toFixed(1)}px, ${sy.toFixed(1)}px, 0) translate(-50%, -50%)`;
+        el.style.opacity = '1';
+      });
+    };
+
+    animate();
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      resizeObserver.disconnect();
+      controls.removeEventListener('start', cancelCamAnim);
+      controls.dispose();
+      renderer.domElement.removeEventListener('pointerdown', onPointerDown);
+      renderer.domElement.removeEventListener('pointermove', onPointerMove);
+      renderer.domElement.removeEventListener('pointerup', onPointerUp);
+      scene.traverse((obj) => {
+        if (obj instanceof THREE.Mesh || obj instanceof THREE.LineSegments || obj instanceof THREE.Line) {
+          obj.geometry.dispose();
+          if (Array.isArray(obj.material)) {
+            obj.material.forEach((m) => m.dispose());
+          } else {
+            obj.material.dispose();
           }
-        }}
-      >
-        <polygon points={pts(sh)} fill={MAQUETTE.shadow} />
-        <polygon
-          className="campus3d-outline"
-          points={pts([tFL, tFR, bFR, bFL])}
-          fill={fill}
-          stroke={isHovered ? '#00B8A9' : edge}
-          strokeWidth={isHovered ? 2.1 : sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([tFR, tBR, bBR, bFR])}
-          fill={MAQUETTE.wallSide}
-          stroke={MAQUETTE.ink}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([tFR, gablePeak, tBR])}
-          fill={MAQUETTE.wallSide}
-          stroke={MAQUETTE.ink}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([eBL, eBR, rR, rL])}
-          fill={MAQUETTE.roofTop}
-          stroke={roofStroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        <polygon
-          points={pts([rL, rR, eFR, eFL])}
-          fill={roofColor}
-          stroke={roofStroke}
-          strokeWidth={sw}
-          strokeLinejoin="round"
-        />
-        {isVilla ? (
-          [1, 2, 3, 4, 5].map((k) => {
-            const rx = x0 + ((x1 - x0) * k) / 6;
-            const p1 = iso(rx, ym, zBase + wallH + ridgeH);
-            const p2 = iso(rx, y1 + ov, zBase + wallH - 0.04);
-            return (
-              <line
-                key={k}
-                x1={p1[0]}
-                y1={p1[1]}
-                x2={p2[0]}
-                y2={p2[1]}
-                stroke={roofStroke}
-                strokeWidth={0.6}
-                opacity={0.34}
-              />
-            );
-          })
-        ) : (
-          <line
-            x1={iso(x0 + 0.15, y1 + 0.02, zBase + wallH * 0.34)[0]}
-            y1={iso(x0 + 0.15, y1 + 0.02, zBase + wallH * 0.34)[1]}
-            x2={iso(x1 - 0.15, y1 + 0.02, zBase + wallH * 0.34)[0]}
-            y2={iso(x1 - 0.15, y1 + 0.02, zBase + wallH * 0.34)[1]}
-            stroke={MAQUETTE.slatColor}
-            strokeWidth={0.8}
-            opacity={0.45}
-          />
-        )}
-        {vis.isDirty && (
-          <circle
-            cx={dirtyDot[0]}
-            cy={dirtyDot[1]}
-            r={3.8}
-            fill="#F59E0B"
-            stroke="#FFFFFF"
-            strokeWidth={1.3}
-          />
-        )}
-        <text
-          x={labelPos[0]}
-          y={labelPos[1] - 3}
-          textAnchor="middle"
-          fill={text}
-          fontSize={11.5}
-          fontWeight={700}
-        >
-          {room.code}
-        </text>
-        <text
-          x={labelPos[0]}
-          y={labelPos[1] + 10.5}
-          textAnchor="middle"
-          fill={text}
-          fontSize={10.5}
-          fontWeight={600}
-          opacity={vis.kind === 'vacant' ? 0.72 : 0.96}
-        >
-          {vis.subtitle}
-        </text>
-      </g>
-    );
-  };
+        }
+      });
+      renderer.dispose();
+      if (renderer.domElement.parentNode === container) {
+        container.removeChild(renderer.domElement);
+      }
+      sceneApiRef.current = null;
+    };
+  }, []);
 
-  /* Coordinates for viewing deck line, lower cabins, and 3-story exploded lodge */
-  const deckLeft = iso(-0.4, 3.35, 1.9);
-  const deckRight = iso(7.55, 3.35, 1.9);
-  const deckDropL = iso(-0.4, 3.35, 0.0);
-  const deckDropR = iso(7.55, 3.35, 0.0);
-  const deckBackL = iso(-0.4, 2.75, 1.9);
-  const deckLabel = iso(3.45, 3.22, 1.9);
-
-  /* Lower-left: 景觀四人兩房木屋; Lower-right: 景觀4人木屋 */
-  const c2x0 = 0.25;
-  const c2x1 = 4.15;
-  const c2y0 = 3.55;
-  const c2y1 = 5.35;
-  const c2z = 0.0;
-  const c2h = 1.05;
-
-  const c4x0 = 4.55;
-  const c4x1 = 7.45;
-  const c4y0 = 3.55;
-  const c4y1 = 5.35;
-  const c4z = 0.0;
-  const c4h = 1.05;
-
-  const subLowerLabel = iso((c2x0 + c4x1) / 2, c2y1 + 0.55, 0);
-  const upperTag = iso(3.2, 0.2, 4.3);
-
-  const lx0 = 8.1;
-  const lx1 = 14.3;
-  const ly0 = -0.35;
-  const ly1 = 3.25;
-  const lxMidL = 11.05;
-  const lxMidR = 11.35;
-  const lyMidB = 1.32;
-  const lyMidF = 1.58;
-  const z1 = 1.9;
-  const z2 = 4.35;
-  const z3 = 6.8;
-  const zRoof = 9.05;
-  const slabH = 0.24;
-
-  const corners: [number, number][] = [
-    [lx0, ly0],
-    [lx1, ly0],
-    [lx1, ly1],
-    [lx0, ly1],
-  ];
-
-  const renderFloorTray = (z: number, label: string) => {
-    const pad = 0.12;
-    const fTag = iso(lx1 + 0.62, (ly0 + ly1) / 2, z + 0.1);
-    return (
-      <g key={`tray-${label}`}>
-        {renderIsoBox(
-          `tray-box-${label}`,
-          lx0 - pad,
-          ly0 - pad,
-          lx1 + pad,
-          ly1 + pad,
-          z - 0.14,
-          z,
-          { top: '#FFFFFF', front: MAQUETTE.wallFront, side: MAQUETTE.wallSide },
-          MAQUETTE.inkSoft,
-          0.9
-        )}
-        <text
-          x={fTag[0]}
-          y={fTag[1]}
-          textAnchor="start"
-          fill={MAQUETTE.ink}
-          fontSize={11.5}
-          fontWeight={700}
-        >
-          {label}
-        </text>
-      </g>
-    );
-  };
-
-  /* 2F signature front-left protruding concrete frame */
-  const f2BL = iso(lx0 - 0.12, ly1 + 0.14, z2 - 0.14);
-  const f2BR = iso(lxMidL + 0.05, ly1 + 0.14, z2 - 0.14);
-  const f2TR = iso(lxMidL + 0.05, ly1 + 0.14, z2 + 0.78);
-  const f2TL = iso(lx0 - 0.12, ly1 + 0.14, z2 + 0.78);
-
-  const backLbl = iso(lx0 - 0.35, (ly0 + lyMidB) / 2, z3 + 0.2);
-  const frontLbl = iso(lx0 - 0.35, (lyMidF + ly1) / 2, z3 + 0.2);
-  const lodgeTitle = iso((lx0 + lx1) / 2, ly1 + 0.65, z1 - 0.25);
+  /* Re-sync 3D room colors whenever bookings/blocks/hover/color-mode changes */
+  useEffect(() => {
+    sceneApiRef.current?.updateRoomColors();
+  }, [rooms, stayMap, blockMap, hoveredRoomId, resolveBarColorClass]);
 
   const hoveredRoom = hoveredRoomId
     ? rooms.find((r) => r.id === hoveredRoomId) ?? null
@@ -606,9 +1502,88 @@ export function Campus3DFloorplan({
   const hoveredBlock = hoveredRoom ? blockMap.get(hoveredRoom.id) : undefined;
   const hoveredDepart = hoveredRoom ? departMap.get(hoveredRoom.id) : undefined;
 
+  const standardRoomsList = useMemo(
+    () => rooms.filter((r) => STANDARD_CODES.has(r.code)),
+    [rooms]
+  );
+
   return (
-    <div className="campus3d-shell">
-      {/* Compact Live Readout Strip */}
+    <div className="campus3d-shell is-webgl">
+      {/* Top 3D Control Toolbar + Live Hover Readout */}
+      <div className="campus3d-controls-bar">
+        <div className="campus3d-control-group" role="tablist" aria-label="本館樓層透視">
+          <span className="campus3d-ctrl-label">
+            <Layers size={13} />
+            樓層
+          </span>
+          {(
+            [
+              { id: 'assembled', label: '全棟透視' },
+              { id: 'exploded', label: '爆炸展開' },
+              { id: '3F', label: '3F' },
+              { id: '2F', label: '2F' },
+              { id: '1F', label: '1F' },
+            ] as Array<{ id: FloorViewMode; label: string }>
+          ).map((opt) => (
+            <button
+              key={opt.id}
+              type="button"
+              role="tab"
+              aria-selected={floorMode === opt.id}
+              className={`campus3d-ctrl-btn ${floorMode === opt.id ? 'is-active' : ''}`}
+              onClick={() => setFloorMode(opt.id)}
+            >
+              {opt.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="campus3d-control-group" aria-label="3D 視角切換">
+          <span className="campus3d-ctrl-label">
+            <Eye size={13} />
+            視角
+          </span>
+          {(
+            [
+              { id: 'overview', label: '全區鳥瞰' },
+              { id: 'front', label: '正面' },
+              { id: 'lodge', label: '本館' },
+              { id: 'cabins', label: '木屋區' },
+            ] as Array<{ id: CameraPresetId; label: string }>
+          ).map((cam) => (
+            <button
+              key={cam.id}
+              type="button"
+              className="campus3d-ctrl-btn"
+              onClick={() => sceneApiRef.current?.applyPreset(cam.id)}
+            >
+              {cam.label}
+            </button>
+          ))}
+          <button
+            type="button"
+            className={`campus3d-ctrl-btn ${showLabels ? 'is-active-subtle' : ''}`}
+            title="切換顯示房號標籤"
+            onClick={() => setShowLabels((v) => !v)}
+          >
+            <Tag size={12} />
+            標籤
+          </button>
+          <button
+            type="button"
+            className="campus3d-ctrl-btn"
+            title="重置視角與樓層"
+            onClick={() => {
+              setFloorMode('assembled');
+              sceneApiRef.current?.applyPreset('overview');
+            }}
+          >
+            <RotateCcw size={12} />
+          </button>
+        </div>
+      </div>
+
+      {/* Live Room Readout Strip */}
       <div className="campus3d-readout">
         {hoveredRoom ? (
           <>
@@ -663,339 +1638,90 @@ export function Campus3DFloorplan({
           </>
         ) : (
           <div className="campus3d-readout-hint">
-            <span>點擊空房可立即新增訂房，點擊已訂房可檢視明細（橘點表示待清掃）</span>
+            <span>
+              滑鼠左鍵拖曳可 360° 旋轉、滾輪縮放、右鍵平移；點擊房間可直接訂房或檢視明細
+            </span>
           </div>
         )}
       </div>
 
-      {/* True 3D Axonometric Architectural White Maquette SVG */}
-      <div className="campus3d-stage">
-        <svg
-          viewBox="0 0 960 510"
-          className="campus3d-svg"
-          role="img"
-          aria-label="侑德心悅・侑德園 3D 建築園區平面圖"
+      {/* Full-Width Interactive WebGL 3D Canvas + Projected Architectural Callouts */}
+      <div className="campus3d-webgl-stage">
+        <div ref={mountRef} className="campus3d-canvas-host" />
+
+        {/* Projected 3D->2D Crisp Architectural Callout Pins */}
+        <div
+          className={`campus3d-overlay ${showLabels ? '' : 'is-hidden'}`}
+          aria-hidden={!showLabels}
         >
-          <defs>
-            <pattern
-              id="campus3d-hatch"
-              width="6"
-              height="6"
-              patternTransform="rotate(45 0 0)"
-              patternUnits="userSpaceOnUse"
+          {/* Landmark Labels */}
+          {[
+            { id: 'parking', label: '停車場 P' },
+            { id: 'deck', label: '大觀景平台' },
+            { id: 'dining', label: '餐廳（早餐區）' },
+            { id: 'lodge', label: '侑德心悅（本館）' },
+          ].map((lm) => (
+            <div
+              key={lm.id}
+              ref={(el) => {
+                if (el) landmarkRefs.current.set(lm.id, el);
+                else landmarkRefs.current.delete(lm.id);
+              }}
+              className={`campus3d-landmark-tag ${
+                lm.id === 'lodge' ? 'is-hero' : ''
+              }`}
             >
-              <rect width="6" height="6" fill="#F1F5F9" />
-              <line
-                x1="0"
-                y1="0"
-                x2="0"
-                y2="6"
-                stroke="#94A3B8"
-                strokeWidth="1.5"
-              />
-            </pattern>
-          </defs>
+              {lm.label}
+            </div>
+          ))}
 
-          {/* 1. Single-Line Architectural Viewing Deck Edge */}
-          <line
-            x1={deckDropL[0]}
-            y1={deckDropL[1]}
-            x2={deckDropR[0]}
-            y2={deckDropR[1]}
-            stroke={MAQUETTE.inkFaint}
-            strokeWidth={1}
-            strokeDasharray="3 3"
-          />
-          <line
-            x1={deckLeft[0]}
-            y1={deckLeft[1]}
-            x2={deckDropL[0]}
-            y2={deckDropL[1]}
-            stroke={MAQUETTE.inkFaint}
-            strokeWidth={0.9}
-          />
-          <line
-            x1={deckRight[0]}
-            y1={deckRight[1]}
-            x2={deckDropR[0]}
-            y2={deckDropR[1]}
-            stroke={MAQUETTE.inkFaint}
-            strokeWidth={0.9}
-          />
-          <line
-            x1={deckBackL[0]}
-            y1={deckBackL[1]}
-            x2={deckLeft[0]}
-            y2={deckLeft[1]}
-            stroke={MAQUETTE.inkFaint}
-            strokeWidth={0.9}
-          />
-          <line
-            x1={deckLeft[0]}
-            y1={deckLeft[1]}
-            x2={deckRight[0]}
-            y2={deckRight[1]}
-            stroke={MAQUETTE.ink}
-            strokeWidth={1.6}
-            strokeLinecap="round"
-          />
-          <text
-            x={deckLabel[0]}
-            y={deckLabel[1] - 5}
-            textAnchor="middle"
-            fill={MAQUETTE.inkSoft}
-            fontSize={10}
-            fontWeight={600}
-            letterSpacing="1.5"
-          >
-            ── 大觀景平台 ──
-          </text>
-
-          {/* 2. Lower Terrace: 景觀四人兩房木屋 (left) & 景觀4人木屋 (lower-right) */}
-          <polygon
-            points={pts([
-              iso(c2x0 + 0.14, c2y0 + 0.14, 0),
-              iso(c2x1 + 0.16, c2y0 + 0.14, 0),
-              iso(c2x1 + 0.16, c2y1 + 0.16, 0),
-              iso(c2x0 + 0.14, c2y1 + 0.16, 0),
-            ])}
-            fill={MAQUETTE.shadow}
-          />
-          {renderRoomPlate('景觀四人兩房木屋', c2x0, c2y0, c2x1, c2y1, c2z, c2h, 11)}
-          <line
-            x1={iso(c2x0, c2y1, c2z + c2h + 0.06)[0]}
-            y1={iso(c2x0, c2y1, c2z + c2h + 0.06)[1]}
-            x2={iso(c2x1, c2y1, c2z + c2h + 0.06)[0]}
-            y2={iso(c2x1, c2y1, c2z + c2h + 0.06)[1]}
-            stroke={MAQUETTE.ink}
-            strokeWidth={1}
-            opacity={0.45}
-          />
-
-          <polygon
-            points={pts([
-              iso(c4x0 + 0.14, c4y0 + 0.14, 0),
-              iso(c4x1 + 0.16, c4y0 + 0.14, 0),
-              iso(c4x1 + 0.16, c4y1 + 0.16, 0),
-              iso(c4x0 + 0.14, c4y1 + 0.16, 0),
-            ])}
-            fill={MAQUETTE.shadow}
-          />
-          {renderRoomPlate('景觀4人木屋', c4x0, c4y0, c4x1, c4y1, c4z, c4h, 11)}
-          <line
-            x1={iso(c4x0, c4y1, c4z + c4h + 0.06)[0]}
-            y1={iso(c4x0, c4y1, c4z + c4h + 0.06)[1]}
-            x2={iso(c4x1, c4y1, c4z + c4h + 0.06)[0]}
-            y2={iso(c4x1, c4y1, c4z + c4h + 0.06)[1]}
-            stroke={MAQUETTE.ink}
-            strokeWidth={1}
-            opacity={0.45}
-          />
-
-          <text
-            x={subLowerLabel[0]}
-            y={subLowerLabel[1]}
-            textAnchor="middle"
-            fill={MAQUETTE.inkSoft}
-            fontSize={9.5}
-          >
-            下層・觀景台下方
-          </text>
-
-          {/* 3. Upper-Left Terrace: 獨棟別墅 & 獨棟木屋 */}
-          {renderPitchedCabin('獨棟別墅', 0.1, 0.35, 3.05, 2.55, 1.9, 1.15, 0.72, true)}
-          {renderPitchedCabin('獨棟木屋', 3.65, 0.55, 6.25, 2.55, 1.9, 1.05, 0.78, false)}
-          <text
-            x={upperTag[0]}
-            y={upperTag[1]}
-            textAnchor="middle"
-            fill={MAQUETTE.inkSoft}
-            fontSize={10.5}
-            fontWeight={600}
-          >
-            侑德園（上層獨棟區）
-          </text>
-
-          {/* 4. Upper-Right Hero: 侑德心悅（本館）3F/2F/1F Exploded White Maquette */}
-          <polygon
-            points={pts([
-              iso(lx0 + 0.15, ly0 + 0.15, z1),
-              iso(lx1 + 0.22, ly0 + 0.15, z1),
-              iso(lx1 + 0.22, ly1 + 0.2, z1),
-              iso(lx0 + 0.15, ly1 + 0.2, z1),
-            ])}
-            fill={MAQUETTE.shadow}
-          />
-
-          {/* Vertical Dashed Axonometric Alignment Guides */}
-          {corners.map(([cx, cy], idx) => {
-            const pBot = iso(cx, cy, z1);
-            const pTop = iso(cx, cy, zRoof);
+          {/* Interactive Room Callout Pills */}
+          {standardRoomsList.map((room) => {
+            const vis = getRoomVisual(room);
+            const isHovered = hoveredRoomId === room.id;
             return (
-              <line
-                key={idx}
-                x1={pBot[0]}
-                y1={pBot[1]}
-                x2={pTop[0]}
-                y2={pTop[1]}
-                stroke={MAQUETTE.guide}
-                strokeWidth={0.85}
-                strokeDasharray="2.5 3"
-                opacity={0.65}
-              />
+              <button
+                key={room.id}
+                type="button"
+                ref={(el) => {
+                  if (el) labelRefs.current.set(room.code, el);
+                  else labelRefs.current.delete(room.code);
+                }}
+                className={`campus3d-room-pin ${
+                  vis.kind === 'occupied'
+                    ? 'is-occupied'
+                    : vis.kind === 'blocked'
+                      ? 'is-blocked'
+                      : 'is-vacant'
+                } ${isHovered ? 'is-hovered' : ''}`}
+                style={{
+                  backgroundColor: vis.style.cssFill,
+                  color: vis.style.cssText,
+                }}
+                onMouseEnter={() => setHoveredRoomId(room.id)}
+                onMouseLeave={() =>
+                  setHoveredRoomId((prev) => (prev === room.id ? null : prev))
+                }
+                onClick={() => handleRoomTrigger(room)}
+              >
+                <span className="campus3d-pin-code">{room.code}</span>
+                {vis.kind !== 'vacant' && (
+                  <span className="campus3d-pin-guest">{vis.subtitle}</span>
+                )}
+                {vis.isDirty && (
+                  <span className="campus3d-pin-dirty" title="待打掃" />
+                )}
+              </button>
             );
           })}
+        </div>
 
-          {/* 1F */}
-          {renderFloorTray(z1, '1F')}
-          {renderRoomPlate('A1', lx0, ly0, lxMidL, lyMidB, z1, slabH, 11)}
-          {renderRoomPlate('B1', lxMidR, ly0, lx1, lyMidB, z1, slabH, 11)}
-          {renderRoomPlate('A', lx0, lyMidF, lxMidL, ly1, z1, slabH, 11.5)}
-          {renderRoomPlate('B', lxMidR, lyMidF, lx1, ly1, z1, slabH, 11.5)}
-
-          {/* 2F + Signature Front-Left Protruding Frame */}
-          {renderFloorTray(z2, '2F')}
-          {renderRoomPlate('C1', lx0, ly0, lxMidL, lyMidB, z2, slabH, 11)}
-          {renderRoomPlate('D1', lxMidR, ly0, lx1, lyMidB, z2, slabH, 11)}
-          {renderRoomPlate('C', lx0, lyMidF, lxMidL, ly1, z2, slabH, 11.5)}
-          {renderRoomPlate('D', lxMidR, lyMidF, lx1, ly1, z2, slabH, 11.5)}
-          <polyline
-            points={pts([f2TL, f2TR, f2BR, f2BL, f2TL])}
-            fill="none"
-            stroke={MAQUETTE.frameAccent}
-            strokeWidth={2}
-            strokeLinejoin="round"
-            opacity={0.82}
-          />
-
-          {/* 3F: E1 spans full back width; E & F in front (no balcony) */}
-          {renderFloorTray(z3, '3F')}
-          {renderRoomPlate('E1', lx0, ly0, lx1, lyMidB, z3, slabH, 11.5)}
-          {renderRoomPlate('E', lx0, lyMidF, lxMidL, ly1, z3, slabH, 11.5)}
-          {renderRoomPlate('F', lxMidR, lyMidF, lx1, ly1, z3, slabH, 11.5)}
-
-          {/* Authentic Flat Roof + Parapet Wood Slats + Central Stairwell Tower */}
-          {renderIsoBox(
-            'roof-slab',
-            lx0 - 0.12,
-            ly0 - 0.12,
-            lx1 + 0.12,
-            ly1 + 0.12,
-            zRoof,
-            zRoof + 0.22,
-            { top: MAQUETTE.roofTop, front: MAQUETTE.wallFront, side: MAQUETTE.wallSide },
-            MAQUETTE.ink,
-            1.15
-          )}
-          {Array.from({ length: 19 }).map((_, idx) => {
-            const sx = lx0 + ((lx1 - lx0) * idx) / 18;
-            const p1 = iso(sx, ly1 + 0.12, zRoof + 0.22);
-            const p2 = iso(sx, ly1 + 0.12, zRoof + 0.48);
-            return (
-              <line
-                key={`pslat-${idx}`}
-                x1={p1[0]}
-                y1={p1[1]}
-                x2={p2[0]}
-                y2={p2[1]}
-                stroke={MAQUETTE.slatColor}
-                strokeWidth={1.05}
-                opacity={0.78}
-              />
-            );
-          })}
-          <line
-            x1={iso(lx0, ly1 + 0.12, zRoof + 0.48)[0]}
-            y1={iso(lx0, ly1 + 0.12, zRoof + 0.48)[1]}
-            x2={iso(lx1, ly1 + 0.12, zRoof + 0.48)[0]}
-            y2={iso(lx1, ly1 + 0.12, zRoof + 0.48)[1]}
-            stroke={MAQUETTE.ink}
-            strokeWidth={1.1}
-          />
-          {renderIsoBox(
-            'roof-tower',
-            lxMidL - 0.65,
-            ly0 + 0.65,
-            lxMidR + 0.65,
-            ly1 - 0.85,
-            zRoof + 0.22,
-            zRoof + 1.15,
-            { top: MAQUETTE.roofTop, front: MAQUETTE.wallFront, side: MAQUETTE.wallSide },
-            MAQUETTE.ink,
-            1.15
-          )}
-
-          {/* Full-Height Right Vertical Wood-Slat Louver Grille */}
-          {[0, 1, 2, 3].map((s) => {
-            const sy = ly1 - 0.1 - s * 0.22;
-            const p1 = iso(lx1 + 0.16, sy, z1 - 0.14);
-            const p2 = iso(lx1 + 0.16, sy, zRoof + 0.22);
-            return (
-              <line
-                key={`vslat-${s}`}
-                x1={p1[0]}
-                y1={p1[1]}
-                x2={p2[0]}
-                y2={p2[1]}
-                stroke={MAQUETTE.slatColor}
-                strokeWidth={1.1}
-                opacity={0.76}
-              />
-            );
-          })}
-
-          {/* Front/Back Orientation Micro-Labels */}
-          <text
-            x={backLbl[0]}
-            y={backLbl[1]}
-            textAnchor="end"
-            fill={MAQUETTE.inkSoft}
-            fontSize={9.5}
-          >
-            後・樹林
-          </text>
-          <text
-            x={frontLbl[0]}
-            y={frontLbl[1]}
-            textAnchor="end"
-            fill={MAQUETTE.inkSoft}
-            fontSize={9.5}
-          >
-            前・山景
-          </text>
-
-          <text
-            x={lodgeTitle[0]}
-            y={lodgeTitle[1]}
-            textAnchor="middle"
-            fill={MAQUETTE.ink}
-            fontSize={11.5}
-            fontWeight={700}
-          >
-            侑德心悅（本館・3F/2F/1F 全展開）
-          </text>
-
-          {/* Subtle Bottom Mountain Valley Direction Contour */}
-          <path
-            d="M 36 484 Q 280 468 520 482 T 924 476"
-            fill="none"
-            stroke={MAQUETTE.inkFaint}
-            strokeWidth={1}
-          />
-          <text
-            x={480}
-            y={498}
-            textAnchor="middle"
-            fill={MAQUETTE.inkSoft}
-            fontSize={10}
-            letterSpacing="2"
-          >
-            ▼ 拉拉山 180° 山谷雲海方向
-          </text>
-        </svg>
+        <div className="campus3d-compass-hint" aria-hidden="true">
+          ▼ 拉拉山 180° 山谷雲海方向
+        </div>
       </div>
 
-      {/* Extra Custom Rooms (when user adds rooms beyond the 14 standard rooms) */}
+      {/* Extra Custom Rooms */}
       {extraRooms.length > 0 && renderExtraRoom && (
         <div className="campus3d-extra-wrap">
           <div className="campus3d-extra-title">新增自訂房型</div>

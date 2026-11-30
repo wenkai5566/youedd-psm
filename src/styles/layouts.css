@@ -1690,7 +1690,8 @@
 }
 
 .preno-fp-container.is-campus3d {
-  max-width: 980px;
+  max-width: none;
+  gap: 10px;
 }
 
 .preno-fp-summary {
@@ -1711,7 +1712,7 @@
   justify-content: center;
   gap: 14px;
   flex-wrap: wrap;
-  padding-top: 6px;
+  padding-top: 4px;
   font-size: 12.5px;
   color: var(--ink-muted);
 }
@@ -1721,15 +1722,74 @@
   border: 1.5px solid #64748b;
 }
 
-/* --- Desktop/Tablet 3D Architectural White-Model (Maquette) Stage --- */
+/* --- Desktop/Tablet Interactive WebGL 3D Architectural X-Ray Stage --- */
 .campus3d-shell {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+}
+
+.campus3d-controls-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
   gap: 10px;
+  flex-wrap: wrap;
+}
+
+.campus3d-control-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+  padding: 3px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: #ffffff;
+}
+
+.campus3d-ctrl-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 7px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.campus3d-ctrl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 110ms var(--ease-out), color 110ms var(--ease-out);
+}
+
+.campus3d-ctrl-btn:hover {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.campus3d-ctrl-btn.is-active {
+  background-color: var(--rail-bg);
+  color: #ffffff;
+}
+
+.campus3d-ctrl-btn.is-active-subtle {
+  background-color: var(--brand-teal-soft);
+  color: var(--brand-teal-ink);
 }
 
 .campus3d-readout {
-  min-height: 40px;
+  min-height: 38px;
   padding: 6px 12px;
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-sm);
@@ -1784,36 +1844,131 @@
   color: #166534;
 }
 
-.campus3d-stage {
-  border: 1px solid var(--border-subtle);
+.campus3d-webgl-stage {
+  position: relative;
+  width: 100%;
+  height: clamp(540px, calc(100vh - 260px), 840px);
+  border: 1px solid var(--border-strong);
   border-radius: var(--radius-md);
   background-color: #ffffff;
-  padding: 6px 8px 4px;
-  display: flex;
-  justify-content: center;
-}
-
-.campus3d-svg {
-  width: 100%;
-  max-width: 960px;
-  height: auto;
-  display: block;
-}
-
-.campus3d-svg text {
+  overflow: hidden;
   user-select: none;
+}
+
+.campus3d-canvas-host {
+  width: 100%;
+  height: 100%;
+  cursor: grab;
+}
+
+.campus3d-canvas-host:active {
+  cursor: grabbing;
+}
+
+.campus3d-overlay {
+  position: absolute;
+  inset: 0;
   pointer-events: none;
+  overflow: hidden;
+  transition: opacity 150ms var(--ease-out);
 }
 
-.campus3d-room {
+.campus3d-overlay.is-hidden {
+  opacity: 0;
+}
+
+.campus3d-landmark-tag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+  pointer-events: none;
+  will-change: transform;
+}
+
+.campus3d-landmark-tag.is-hero {
+  background-color: rgba(37, 49, 62, 0.9);
+  border-color: #25313e;
+  color: #ffffff;
+  font-size: 11.5px;
+}
+
+.campus3d-room-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1.5px solid #475569;
+  font-size: 11.5px;
+  font-weight: 700;
+  line-height: 1.1;
+  white-space: nowrap;
   cursor: pointer;
-  outline: none;
-  transition: filter 120ms var(--ease-out);
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  will-change: transform;
+  transition: box-shadow 120ms var(--ease-out), border-color 120ms var(--ease-out);
 }
 
-.campus3d-room:hover,
-.campus3d-room:focus-visible {
-  filter: brightness(0.96);
+.campus3d-room-pin.is-occupied {
+  border-color: rgba(15, 23, 42, 0.28);
+}
+
+.campus3d-room-pin.is-vacant {
+  background-color: rgba(255, 255, 255, 0.92) !important;
+  border-color: #64748b;
+}
+
+.campus3d-room-pin.is-hovered,
+.campus3d-room-pin:hover {
+  border-color: #00b8a9;
+  box-shadow: 0 0 0 2px rgba(0, 184, 169, 0.35), 0 4px 10px rgba(15, 23, 42, 0.16);
+  z-index: 5;
+}
+
+.campus3d-pin-code {
+  font-weight: 700;
+}
+
+.campus3d-pin-guest {
+  font-weight: 600;
+  opacity: 0.94;
+}
+
+.campus3d-pin-dirty {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background-color: #f59e0b;
+  border: 1px solid #ffffff;
+  flex-shrink: 0;
+}
+
+.campus3d-compass-hint {
+  position: absolute;
+  bottom: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 3px 12px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.88);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  pointer-events: none;
 }
 
 .campus3d-extra-wrap {

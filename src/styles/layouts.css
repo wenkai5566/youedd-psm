@@ -1943,6 +1943,141 @@
   z-index: 6;
 }
 
+.campus3d-editor-panel {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  width: 268px;
+  background-color: rgba(255, 255, 255, 0.96);
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  box-shadow: 0 10px 28px rgba(37, 49, 62, 0.14);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 12;
+  color: #25313e;
+  font-size: 12px;
+  backdrop-filter: blur(6px);
+}
+
+.campus3d-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid #e2e8f0;
+}
+
+.campus3d-editor-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #25313e;
+}
+
+.campus3d-editor-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  border: 1px solid #cbd5e1;
+  border-radius: 5px;
+  background-color: #ffffff;
+  color: #25313e;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.campus3d-editor-modes {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 4px;
+}
+
+.campus3d-editor-mode-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  border-radius: 5px;
+  border: 1px solid #cbd5e1;
+  background-color: #ffffff;
+  color: #475569;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.campus3d-editor-mode-btn.is-active {
+  background-color: #25313e;
+  border-color: #25313e;
+  color: #ffffff;
+}
+
+.campus3d-editor-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.campus3d-editor-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 6px;
+}
+
+.campus3d-editor-field {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.campus3d-editor-field span {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: #64748b;
+}
+
+.campus3d-editor-field input {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #25313e;
+  background-color: #f8fafc;
+}
+
+.campus3d-editor-field input:focus {
+  outline: none;
+  border-color: #00b8a9;
+  background-color: #ffffff;
+}
+
+.campus3d-editor-actions {
+  display: flex;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid #e2e8f0;
+}
+
+.campus3d-editor-actions button {
+  flex: 1;
+}
+
+.campus3d-editor-hint {
+  font-size: 11px;
+  color: #64748b;
+  line-height: 1.4;
+}
+
 .campus3d-room-pin {
   position: absolute;
   top: 0;

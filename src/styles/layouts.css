@@ -1910,6 +1910,39 @@
   background-color: rgba(255, 255, 255, 0.82);
 }
 
+.campus3d-parking-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.94);
+  border: 1.5px solid #25313e;
+  color: #25313e;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  will-change: transform;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out),
+    color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+.campus3d-parking-pin:hover,
+.campus3d-parking-pin.is-selected {
+  background-color: #00b8a9;
+  border-color: #009c8f;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(0, 184, 169, 0.3), 0 4px 10px rgba(15, 23, 42, 0.16);
+  z-index: 6;
+}
+
 .campus3d-room-pin {
   position: absolute;
   top: 0;

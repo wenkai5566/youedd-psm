@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -69,9 +69,9 @@ function getMonthGridDates(year: number, monthIndex: number): string[] {
 
 /**
  * Pure Native Preno Monthly Availability Calendar:
- * - Supports left/right swipe on mobile to step months
+ * - Left/right swipe with smooth directional page-slide animation
  * - Compact building-level availability summary (本X 園Y) or exact codes when <= 2 rooms remain
- * - Instant Bottom Sheet modal on mobile when tapping any date; persistent side panel on desktop
+ * - Interactive pull-down-to-dismiss Bottom Sheet on mobile without triggering browser pull-to-refresh
  */
 export function AvailabilityCalendarView({
   rooms,
@@ -100,6 +100,116 @@ export function AvailabilityCalendarView({
     setLocalSheetOpen(open);
     onMobileSheetOpenChange?.(open);
   };
+
+  /* Interactive Bottom Sheet pull-down-to-dismiss state (blocks browser pull-to-refresh) */
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const sheetListRef = useRef<HTMLDivElement | null>(null);
+  const [sheetDragY, setSheetDragY] = useState(0);
+  const [sheetDragging, setSheetDragging] = useState(false);
+  const closeSheetRef = useRef(() => setMobileSheetOpen(false));
+  useEffect(() => {
+    closeSheetRef.current = () => {
+      setSheetDragging(false);
+      setSheetDragY(0);
+      setMobileSheetOpen(false);
+    };
+  });
+
+  /* Lock background body scroll while mobile Bottom Sheet is open */
+  useEffect(() => {
+    if (isDesktop || !mobileSheetOpen) {
+      return undefined;
+    }
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isDesktop, mobileSheetOpen]);
+
+  /* Non-passive native touch listeners so downward sheet drag prevents Chrome Android pull-to-refresh */
+  useEffect(() => {
+    const sheetEl = sheetRef.current;
+    if (isDesktop || !mobileSheetOpen || !sheetEl) {
+      return undefined;
+    }
+
+    let startY = 0;
+    let startX = 0;
+    let startTime = 0;
+    let canDragSheet = false;
+    let activePull = false;
+    let currentDragY = 0;
+
+    const handleTouchStart = (e: TouchEvent) => {
+      if (e.touches.length !== 1) return;
+      const target = e.target as HTMLElement | null;
+      const inList = Boolean(target?.closest('.preno-cal-room-list'));
+      const listScrollTop = sheetListRef.current?.scrollTop ?? 0;
+
+      // Always allow drag on handle/header; inside list only when already scrolled to top
+      canDragSheet = !inList || listScrollTop <= 1;
+      activePull = false;
+      currentDragY = 0;
+      startY = e.touches[0].clientY;
+      startX = e.touches[0].clientX;
+      startTime = Date.now();
+    };
+
+    const handleTouchMove = (e: TouchEvent) => {
+      if (!canDragSheet || e.touches.length !== 1) return;
+      const dy = e.touches[0].clientY - startY;
+      const dx = e.touches[0].clientX - startX;
+
+      if (!activePull) {
+        if (dy > 6 && dy > Math.abs(dx) * 1.15) {
+          activePull = true;
+          setSheetDragging(true);
+        } else if (dy < -6 || Math.abs(dx) > 12) {
+          canDragSheet = false;
+          return;
+        } else {
+          return;
+        }
+      }
+
+      // Prevent browser pull-to-refresh and overscroll bounce while dismissing sheet
+      if (e.cancelable) {
+        e.preventDefault();
+      }
+      currentDragY = Math.max(0, Math.min(340, dy));
+      setSheetDragY(currentDragY);
+    };
+
+    const handleTouchEnd = () => {
+      if (!activePull) return;
+      const elapsed = Date.now() - startTime;
+      const shouldDismiss =
+        currentDragY >= 72 || (currentDragY >= 34 && elapsed < 240);
+
+      activePull = false;
+      canDragSheet = false;
+      setSheetDragging(false);
+
+      if (shouldDismiss) {
+        closeSheetRef.current();
+      } else {
+        setSheetDragY(0);
+      }
+    };
+
+    sheetEl.addEventListener('touchstart', handleTouchStart, { passive: true });
+    sheetEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    sheetEl.addEventListener('touchend', handleTouchEnd, { passive: true });
+    sheetEl.addEventListener('touchcancel', handleTouchEnd, { passive: true });
+
+    return () => {
+      sheetEl.removeEventListener('touchstart', handleTouchStart);
+      sheetEl.removeEventListener('touchmove', handleTouchMove);
+      sheetEl.removeEventListener('touchend', handleTouchEnd);
+      sheetEl.removeEventListener('touchcancel', handleTouchEnd);
+    };
+  }, [isDesktop, mobileSheetOpen]);
 
   const filteredRooms = useMemo(() => {
     return rooms.filter((room) => {
@@ -179,6 +289,16 @@ export function AvailabilityCalendarView({
     onSelectDateChange(nextIso);
   };
 
+  const monthSwipe = useSwipeGesture({
+    onSwipeLeft: () => stepMonth(1),
+    onSwipeRight: () => stepMonth(-1),
+  });
+
+  const handleStepMonthButton = (delta: -1 | 1) => {
+    monthSwipe.triggerSlide(delta > 0 ? 'next' : 'prev');
+    stepMonth(delta);
+  };
+
   const jumpToCurrentMonth = () => {
     const t = parseDateISO(todayISO);
     setViewYear(t.getFullYear());
@@ -199,18 +319,15 @@ export function AvailabilityCalendarView({
       setViewMonth(parsed.getMonth());
     }
     if (!isDesktop) {
+      setSheetDragY(0);
+      setSheetDragging(false);
       setMobileSheetOpen(true);
     }
   };
 
-  const monthSwipeHandlers = useSwipeGesture({
-    onSwipeLeft: () => stepMonth(1),
-    onSwipeRight: () => stepMonth(-1),
-  });
-
   const renderDetailContent = (inSheet: boolean) => (
     <>
-      <div className="preno-cal-detail-head">
+      <div className={`preno-cal-detail-head ${inSheet ? 'preno-cal-sheet-drag-zone' : ''}`}>
         <div>
           <div className="preno-cal-detail-date tabular-nums">
             {formatShortDateZh(selectedDate, WEEKDAY_ZH)}
@@ -272,7 +389,10 @@ export function AvailabilityCalendarView({
           <span className="text-muted">可點選其他綠色日期，或切換「全部房型」查看</span>
         </div>
       ) : (
-        <div className="preno-cal-room-list">
+        <div
+          className="preno-cal-room-list"
+          ref={inSheet ? sheetListRef : undefined}
+        >
           {[
             { zone: 'xinyue' as const, items: selectedDayRooms.xinyueVacant },
             { zone: 'youde' as const, items: selectedDayRooms.youdeVacant },
@@ -323,14 +443,16 @@ export function AvailabilityCalendarView({
     </>
   );
 
+  const backdropAlpha = Math.max(0.12, 0.45 * (1 - sheetDragY / 320));
+
   return (
     <div className="preno-cal-wrap">
       <div className="preno-cal-layout">
-        {/* Left/Top: Monthly Availability Grid (swipeable left/right to change month) */}
+        {/* Left/Top: Monthly Availability Grid (swipeable left/right with slide transition) */}
         <section
           className="preno-cal-main"
           aria-label="月曆空房查詢"
-          {...monthSwipeHandlers}
+          {...monthSwipe.swipeHandlers}
         >
           <div className="preno-cal-head">
             <div className="preno-cal-month-nav">
@@ -338,7 +460,7 @@ export function AvailabilityCalendarView({
                 type="button"
                 className="btn-icon"
                 aria-label="上個月"
-                onClick={() => stepMonth(-1)}
+                onClick={() => handleStepMonthButton(-1)}
               >
                 <ChevronLeft size={18} />
               </button>
@@ -349,7 +471,7 @@ export function AvailabilityCalendarView({
                 type="button"
                 className="btn-icon"
                 aria-label="下個月"
-                onClick={() => stepMonth(1)}
+                onClick={() => handleStepMonthButton(1)}
               >
                 <ChevronRight size={18} />
               </button>
@@ -397,78 +519,84 @@ export function AvailabilityCalendarView({
             ))}
           </div>
 
-          {/* 7-Column Calendar Cells */}
-          <div className="preno-cal-grid">
-            {calendarDates.map((dateISO) => {
-              const parsed = parseDateISO(dateISO);
-              const inMonth = parsed.getMonth() === viewMonth;
-              const isToday = dateISO === todayISO;
-              const isSelected = dateISO === selectedDate;
-              const isSpecial = specialHolidayDates.includes(dateISO);
-              const holiday = isHolidayNight(dateISO, specialHolidayDates);
-              const unavailable = unavailableMap.get(dateISO) ?? new Set<string>();
-              const vacantList = filteredRooms.filter((r) => !unavailable.has(r.id));
-              const vacantCount = vacantList.length;
+          {/* 7-Column Calendar Cells with smooth horizontal page-slide transition */}
+          <div className="swipe-stage">
+            <div
+              key={`${viewYear}-${viewMonth}-${monthSwipe.slideTick}`}
+              className={`preno-cal-grid ${monthSwipe.slideClassName}`}
+              style={monthSwipe.dragStyle}
+            >
+              {calendarDates.map((dateISO) => {
+                const parsed = parseDateISO(dateISO);
+                const inMonth = parsed.getMonth() === viewMonth;
+                const isToday = dateISO === todayISO;
+                const isSelected = dateISO === selectedDate;
+                const isSpecial = specialHolidayDates.includes(dateISO);
+                const holiday = isHolidayNight(dateISO, specialHolidayDates);
+                const unavailable = unavailableMap.get(dateISO) ?? new Set<string>();
+                const vacantList = filteredRooms.filter((r) => !unavailable.has(r.id));
+                const vacantCount = vacantList.length;
 
-              const xinyueCnt = vacantList.filter(
-                (r) => r.building === 'xinyue'
-              ).length;
-              const youdeCnt = vacantList.filter(
-                (r) => r.building === 'youde'
-              ).length;
+                const xinyueCnt = vacantList.filter(
+                  (r) => r.building === 'xinyue'
+                ).length;
+                const youdeCnt = vacantList.filter(
+                  (r) => r.building === 'youde'
+                ).length;
 
-              let cellMeta = '';
-              if (vacantCount > 0 && vacantCount <= 2) {
-                cellMeta = vacantList
-                  .map((r) => getCompactRoomAlias(r.code))
-                  .join('·');
-              } else if (
-                vacantCount >= 3 &&
-                filter !== 'xinyue' &&
-                filter !== 'youde'
-              ) {
-                cellMeta = `本${xinyueCnt} 園${youdeCnt}`;
-              }
+                let cellMeta = '';
+                if (vacantCount > 0 && vacantCount <= 2) {
+                  cellMeta = vacantList
+                    .map((r) => getCompactRoomAlias(r.code))
+                    .join('·');
+                } else if (
+                  vacantCount >= 3 &&
+                  filter !== 'xinyue' &&
+                  filter !== 'youde'
+                ) {
+                  cellMeta = `本${xinyueCnt} 園${youdeCnt}`;
+                }
 
-              const availTone =
-                vacantCount === 0
-                  ? 'is-full'
-                  : vacantCount <= 3
-                    ? 'is-low'
-                    : 'is-open';
+                const availTone =
+                  vacantCount === 0
+                    ? 'is-full'
+                    : vacantCount <= 3
+                      ? 'is-low'
+                      : 'is-open';
 
-              return (
-                <button
-                  key={dateISO}
-                  type="button"
-                  className={`preno-cal-cell ${inMonth ? '' : 'is-outside'} ${
-                    holiday ? 'is-holiday' : ''
-                  } ${isToday ? 'is-today' : ''} ${
-                    isSelected ? 'is-selected' : ''
-                  }`}
-                  onClick={() => handleSelectDay(dateISO)}
-                >
-                  <div className="preno-cal-cell-top">
-                    <span className="preno-cal-day-num tabular-nums">
-                      {parsed.getDate()}
-                    </span>
-                    {isSpecial && (
-                      <span className="preno-cal-star" title="特殊假日">
-                        ★
+                return (
+                  <button
+                    key={dateISO}
+                    type="button"
+                    className={`preno-cal-cell ${inMonth ? '' : 'is-outside'} ${
+                      holiday ? 'is-holiday' : ''
+                    } ${isToday ? 'is-today' : ''} ${
+                      isSelected ? 'is-selected' : ''
+                    }`}
+                    onClick={() => handleSelectDay(dateISO)}
+                  >
+                    <div className="preno-cal-cell-top">
+                      <span className="preno-cal-day-num tabular-nums">
+                        {parsed.getDate()}
                       </span>
-                    )}
-                  </div>
-                  <div className={`preno-cal-badge tabular-nums ${availTone}`}>
-                    {vacantCount === 0 ? '滿房' : `餘${vacantCount}`}
-                  </div>
-                  {cellMeta && (
-                    <div className="preno-cal-preview tabular-nums">
-                      {cellMeta}
+                      {isSpecial && (
+                        <span className="preno-cal-star" title="特殊假日">
+                          ★
+                        </span>
+                      )}
                     </div>
-                  )}
-                </button>
-              );
-            })}
+                    <div className={`preno-cal-badge tabular-nums ${availTone}`}>
+                      {vacantCount === 0 ? '滿房' : `餘${vacantCount}`}
+                    </div>
+                    {cellMeta && (
+                      <div className="preno-cal-preview tabular-nums">
+                        {cellMeta}
+                      </div>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           <div className="preno-cal-legend">
@@ -501,19 +629,32 @@ export function AvailabilityCalendarView({
         )}
       </div>
 
-      {/* Mobile: Instant Bottom Sheet Modal when tapping a date */}
+      {/* Mobile: Pull-down-to-dismiss Bottom Sheet Modal (blocks browser pull-to-refresh) */}
       {!isDesktop && mobileSheetOpen && (
         <div
           className="preno-cal-sheet-backdrop"
           role="dialog"
           aria-modal="true"
           aria-label="選定日期空房明細"
+          style={{
+            backgroundColor: `rgba(15, 23, 42, ${backdropAlpha.toFixed(3)})`,
+          }}
           onClick={(e) => {
             if (e.target === e.currentTarget) setMobileSheetOpen(false);
           }}
         >
-          <div className="preno-cal-sheet">
-            <div className="preno-cal-sheet-handle" aria-hidden="true" />
+          <div
+            ref={sheetRef}
+            className={`preno-cal-sheet ${sheetDragging ? 'is-dragging' : ''}`}
+            style={
+              sheetDragY > 0
+                ? { transform: `translate3d(0, ${sheetDragY}px, 0)` }
+                : undefined
+            }
+          >
+            <div className="preno-cal-sheet-handle-bar preno-cal-sheet-drag-zone" aria-hidden="true">
+              <div className="preno-cal-sheet-handle" />
+            </div>
             {renderDetailContent(true)}
           </div>
         </div>

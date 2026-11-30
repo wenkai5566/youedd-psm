@@ -50,7 +50,7 @@ export function BookingsListView({
   const [searchText, setSearchText] = useState('');
   const [activeTab, setActiveTab] = useState<ListTab>('active');
 
-  const listSwipeHandlers = useSwipeGesture({
+  const listSwipe = useSwipeGesture({
     onSwipeLeft: () =>
       setActiveTab((prev) => {
         const idx = LIST_TAB_ORDER.indexOf(prev);
@@ -62,6 +62,15 @@ export function BookingsListView({
         return LIST_TAB_ORDER[Math.max(0, idx - 1)];
       }),
   });
+
+  const handleSelectTab = (nextTab: ListTab) => {
+    const curIdx = LIST_TAB_ORDER.indexOf(activeTab);
+    const nextIdx = LIST_TAB_ORDER.indexOf(nextTab);
+    if (nextIdx !== curIdx) {
+      listSwipe.triggerSlide(nextIdx > curIdx ? 'next' : 'prev');
+    }
+    setActiveTab(nextTab);
+  };
 
   const roomMap = useMemo(
     () => new Map(rooms.map((r) => [r.id, r])),
@@ -207,7 +216,7 @@ export function BookingsListView({
             role="tab"
             aria-selected={activeTab === tab.id}
             className={`preno-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => handleSelectTab(tab.id)}
           >
             <span>{tab.label}</span>
             <span
@@ -221,7 +230,12 @@ export function BookingsListView({
         ))}
       </div>
 
-      <div className="preno-page-scroll" {...listSwipeHandlers}>
+      <div className="preno-page-scroll swipe-stage" {...listSwipe.swipeHandlers}>
+        <div
+          key={`${activeTab}-${listSwipe.slideTick}`}
+          className={listSwipe.slideClassName}
+          style={listSwipe.dragStyle}
+        >
         {filtered.length === 0 ? (
           <div className="preno-empty">
             <div className="preno-empty-title">找不到符合條件的訂單</div>
@@ -338,6 +352,7 @@ export function BookingsListView({
             })}
           </div>
         )}
+        </div>
       </div>
     </section>
   );

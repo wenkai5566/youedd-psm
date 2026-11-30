@@ -658,7 +658,7 @@ export function RoomTimelineView({
         : 62;
   const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
 
-  const floorplanSwipeHandlers = useSwipeGesture({
+  const floorplanSwipe = useSwipeGesture({
     onSwipeLeft: () => shiftDate(1),
     onSwipeRight: () => shiftDate(-1),
     disabled: isTabletOrDesktop,
@@ -1122,7 +1122,10 @@ export function RoomTimelineView({
         };
 
         return (
-          <div className="preno-floorplan-wrap" {...floorplanSwipeHandlers}>
+          <div
+            className="preno-floorplan-wrap"
+            {...floorplanSwipe.swipeHandlers}
+          >
             <div
               className={`preno-fp-container ${
                 isTabletOrDesktop ? 'is-campus3d' : ''
@@ -1173,10 +1176,18 @@ export function RoomTimelineView({
                   renderExtraRoom={renderFlatRoomTile}
                 />
               ) : (
-                <FloorplanRoomMap
-                  rooms={activeRooms}
-                  renderRoom={renderFlatRoomTile}
-                />
+                <div className="swipe-stage">
+                  <div
+                    key={`${anchorDate}-${floorplanSwipe.slideTick}`}
+                    className={floorplanSwipe.slideClassName}
+                    style={floorplanSwipe.dragStyle}
+                  >
+                    <FloorplanRoomMap
+                      rooms={activeRooms}
+                      renderRoom={renderFlatRoomTile}
+                    />
+                  </div>
+                </div>
               )}
 
               <div className="preno-fp-legend">

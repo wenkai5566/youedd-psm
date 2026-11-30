@@ -32,7 +32,7 @@ export function HousekeepingView({
   const todayISO = getTodayISO();
   const [filter, setFilter] = useState<HkFilter>('all');
 
-  const hkSwipeHandlers = useSwipeGesture({
+  const hkSwipe = useSwipeGesture({
     onSwipeLeft: () =>
       setFilter((prev) => {
         const idx = HK_FILTER_ORDER.indexOf(prev);
@@ -44,6 +44,15 @@ export function HousekeepingView({
         return HK_FILTER_ORDER[Math.max(0, idx - 1)];
       }),
   });
+
+  const handleSelectFilter = (nextFilter: HkFilter) => {
+    const curIdx = HK_FILTER_ORDER.indexOf(filter);
+    const nextIdx = HK_FILTER_ORDER.indexOf(nextFilter);
+    if (nextIdx !== curIdx) {
+      hkSwipe.triggerSlide(nextIdx > curIdx ? 'next' : 'prev');
+    }
+    setFilter(nextFilter);
+  };
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
 
@@ -154,7 +163,7 @@ export function HousekeepingView({
             role="tab"
             aria-selected={filter === tab.id}
             className={`preno-tab-btn ${filter === tab.id ? 'active' : ''}`}
-            onClick={() => setFilter(tab.id)}
+            onClick={() => handleSelectFilter(tab.id)}
           >
             <span>{tab.label}</span>
             <span className="preno-tab-count tabular-nums">{tab.count}</span>
@@ -162,13 +171,19 @@ export function HousekeepingView({
         ))}
       </div>
 
-      {filteredRooms.length === 0 ? (
-        <div className="preno-empty" {...hkSwipeHandlers}>
-          <Sparkles size={28} color="var(--brand-teal)" />
-          <div className="preno-empty-title">所有房間皆已清潔完成</div>
-        </div>
-      ) : (
-        <div className="preno-page-scroll" {...hkSwipeHandlers}>
+      <div className="preno-page-scroll swipe-stage" {...hkSwipe.swipeHandlers}>
+        <div
+          key={`${filter}-${hkSwipe.slideTick}`}
+          className={hkSwipe.slideClassName}
+          style={hkSwipe.dragStyle}
+        >
+          {filteredRooms.length === 0 ? (
+            <div className="preno-empty">
+              <Sparkles size={28} color="var(--brand-teal)" />
+              <div className="preno-empty-title">所有房間皆已清潔完成</div>
+            </div>
+          ) : (
+            <>
           {grouped.map((group) => (
             <div key={group.title}>
               <div className="preno-list-section-header">{group.title}</div>
@@ -248,8 +263,10 @@ export function HousekeepingView({
               </div>
             </div>
           ))}
+            </>
+          )}
         </div>
-      )}
+      </div>
     </section>
   );
 }

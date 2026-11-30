@@ -9,6 +9,7 @@ body {
   margin: 0;
   padding: 0;
   min-height: 100%;
+  overscroll-behavior-y: contain;
   background-color: var(--bg-surface);
   color: var(--ink-primary);
   font-family: var(--font-sans);

@@ -3960,7 +3960,7 @@
   color: var(--ink-secondary);
 }
 
-/* Mobile Bottom Sheet Popup for Selected Calendar Date */
+/* Mobile Bottom Sheet Popup for Selected Calendar Date (interactive drag-down dismiss, zero pull-to-refresh) */
 .preno-cal-sheet-backdrop {
   position: fixed;
   inset: 0;
@@ -3969,6 +3969,8 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
+  overscroll-behavior: contain;
+  touch-action: none;
   animation: cal-fade-in 140ms var(--ease-out);
 }
 
@@ -3981,23 +3983,90 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  animation: cal-sheet-up 180ms var(--ease-out);
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: cal-sheet-up 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.preno-cal-sheet.is-dragging {
+  transition: none;
+}
+
+.preno-cal-sheet-drag-zone {
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.preno-cal-sheet-handle-bar {
+  padding: 10px 0 4px;
+  display: flex;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: grab;
 }
 
 .preno-cal-sheet-handle {
-  width: 38px;
+  width: 40px;
   height: 4px;
   border-radius: 999px;
   background-color: #cbd5e1;
-  margin: 9px auto 2px;
-  flex-shrink: 0;
 }
 
 .preno-cal-sheet .preno-cal-room-list {
   overflow-y: auto;
   flex: 1;
+  overscroll-behavior-y: contain;
+  touch-action: pan-y;
   -webkit-overflow-scrolling: touch;
+}
+
+/* ==================== MOBILE SWIPE PAGE-SLIDE TRANSITIONS (M3 Shared Axis X / HIG) ==================== */
+.swipe-stage {
+  overflow-x: hidden;
+}
+
+.swipe-anim-next {
+  animation: swipe-enter-next 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+.swipe-anim-prev {
+  animation: swipe-enter-prev 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  will-change: transform, opacity;
+}
+
+@keyframes swipe-enter-next {
+  from {
+    opacity: 0.35;
+    transform: translate3d(34px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes swipe-enter-prev {
+  from {
+    opacity: 0.35;
+    transform: translate3d(-34px, 0, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .swipe-anim-next,
+  .swipe-anim-prev,
+  .preno-cal-sheet,
+  .preno-cal-sheet-backdrop {
+    animation: none !important;
+    transition: none !important;
+  }
 }
 
 @keyframes cal-fade-in {

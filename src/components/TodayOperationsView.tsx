@@ -57,15 +57,24 @@ export function TodayOperationsView({
     });
   };
 
-  const dateSwipeHandlers = useSwipeGesture({
+  const dateSwipe = useSwipeGesture({
     onSwipeLeft: () => onChangeDate(addDaysISO(selectedDate, 1)),
     onSwipeRight: () => onChangeDate(addDaysISO(selectedDate, -1)),
   });
 
-  const listSwipeHandlers = useSwipeGesture({
+  const listSwipe = useSwipeGesture({
     onSwipeLeft: () => stepTab(1),
     onSwipeRight: () => stepTab(-1),
   });
+
+  const handleSelectTab = (nextTab: TodayTab) => {
+    const curIdx = TODAY_TAB_ORDER.indexOf(activeTab);
+    const nextIdx = TODAY_TAB_ORDER.indexOf(nextTab);
+    if (nextIdx !== curIdx) {
+      listSwipe.triggerSlide(nextIdx > curIdx ? 'next' : 'prev');
+    }
+    setActiveTab(nextTab);
+  };
 
   const roomMap = useMemo(
     () => new Map(rooms.map((room) => [room.id, room])),
@@ -157,18 +166,24 @@ export function TodayOperationsView({
   return (
     <section className="preno-page" aria-label="今日房務">
       {/* Desktop/Tablet Clean White Top Bar (Mobile uses AppShell dark header + swipeable date bar below) */}
-      <div className="preno-topbar preno-today-topbar" {...dateSwipeHandlers}>
+      <div className="preno-topbar preno-today-topbar" {...dateSwipe.swipeHandlers}>
         <div className="preno-date-nav">
           <button
             type="button"
             className="btn btn-ghost btn-icon"
             aria-label="前一天"
-            onClick={() => onChangeDate(addDaysISO(selectedDate, -1))}
+            onClick={() => {
+              dateSwipe.triggerSlide('prev');
+              onChangeDate(addDaysISO(selectedDate, -1));
+            }}
           >
             <ChevronLeft size={19} />
           </button>
 
-          <span className="preno-date-heading tabular-nums">
+          <span
+            key={`${selectedDate}-${dateSwipe.slideTick}`}
+            className={`preno-date-heading tabular-nums ${dateSwipe.slideClassName}`}
+          >
             {formatShortDateZh(selectedDate, WEEKDAY_ZH)}
             {isToday ? ' 今天' : ''}
           </span>
@@ -177,7 +192,10 @@ export function TodayOperationsView({
             type="button"
             className="btn btn-ghost btn-icon"
             aria-label="後一天"
-            onClick={() => onChangeDate(addDaysISO(selectedDate, 1))}
+            onClick={() => {
+              dateSwipe.triggerSlide('next');
+              onChangeDate(addDaysISO(selectedDate, 1));
+            }}
           >
             <ChevronRight size={19} />
           </button>
@@ -240,7 +258,7 @@ export function TodayOperationsView({
             role="tab"
             aria-selected={activeTab === tab.id}
             className={`preno-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => setActiveTab(tab.id)}
+            onClick={() => handleSelectTab(tab.id)}
           >
             <span>{tab.label}</span>
             <span
@@ -303,8 +321,13 @@ export function TodayOperationsView({
         )}
       </div>
 
-      {/* Pure Preno Flat Hairline Guest List (ZERO cards! Swipe left/right to switch tabs) */}
-      <div className="preno-page-scroll" {...listSwipeHandlers}>
+      {/* Pure Preno Flat Hairline Guest List (ZERO cards! Swipe left/right to switch tabs with slide transition) */}
+      <div className="preno-page-scroll swipe-stage" {...listSwipe.swipeHandlers}>
+        <div
+          key={`${activeTab}-${selectedDate}-${listSwipe.slideTick}`}
+          className={listSwipe.slideClassName}
+          style={listSwipe.dragStyle}
+        >
         {currentList.length === 0 ? (
           <div className="preno-empty">
             <div className="preno-empty-title">此項目目前無訂房紀錄</div>
@@ -424,6 +447,7 @@ export function TodayOperationsView({
             })}
           </div>
         )}
+        </div>
       </div>
     </section>
   );

@@ -29,9 +29,11 @@ export function AuthGate({
           <img
             src="./icons/icon-192.png"
             alt={APP_BRAND.title}
+            width={56}
+            height={56}
             className="auth-emblem"
           />
-          <p className="auth-subtitle">正在驗證登入狀態...</p>
+          <p className="auth-subtitle">正在驗證登入狀態…</p>
         </div>
       </main>
     );
@@ -46,6 +48,8 @@ export function AuthGate({
             <img
               src="./icons/icon-192.png"
               alt={APP_BRAND.title}
+              width={56}
+              height={56}
               className="auth-emblem"
             />
             <h1 id="access-denied-title" className="auth-title">
@@ -91,6 +95,8 @@ export function AuthGate({
           <img
             src="./icons/icon-192.png"
             alt={APP_BRAND.title}
+            width={56}
+            height={56}
             className="auth-emblem"
           />
           <div>

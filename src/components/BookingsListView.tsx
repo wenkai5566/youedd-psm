@@ -170,9 +170,12 @@ export function BookingsListView({
           <Search size={16} className="preno-search-icon" />
           <input
             id="input-bookings-search"
+            name="bookingsSearch"
             type="search"
+            autoComplete="off"
+            aria-label="搜尋旅客姓名、電話、房號或後四碼"
             className="input preno-search-input"
-            placeholder="搜尋旅客姓名、電話、房號或後四碼..."
+            placeholder="搜尋旅客姓名、電話、房號或後四碼…"
             value={searchText}
             onChange={(e) => setSearchText(e.target.value)}
           />

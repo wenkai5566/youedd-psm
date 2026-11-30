@@ -330,7 +330,7 @@ export function RoomBlockModal({
               disabled={submitting || Boolean(liveConflict)}
             >
               {submitting
-                ? '儲存中...'
+                ? '儲存中…'
                 : editingBlock
                   ? '更新鎖房'
                   : '確認鎖房'}

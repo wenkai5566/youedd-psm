@@ -765,9 +765,12 @@ export function RoomTimelineView({
             <Search size={15} className="preno-search-icon" />
             <input
               id="input-grid-search"
-              type="text"
+              name="gridGuestSearch"
+              type="search"
+              autoComplete="off"
+              aria-label="搜尋旅客或電話"
               className="input preno-search-input preno-search-sm"
-              placeholder="搜尋旅客或電話..."
+              placeholder="搜尋旅客或電話…"
               value={searchQuery}
               onFocus={() => setSearchFocused(true)}
               onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
@@ -1756,7 +1759,7 @@ export function RoomTimelineView({
                 disabled={movingBusy}
                 onClick={() => void confirmPendingMove()}
               >
-                {movingBusy ? '移動中...' : '確定移動'}
+                {movingBusy ? '移動中…' : '確定移動'}
               </button>
             </div>
           </div>

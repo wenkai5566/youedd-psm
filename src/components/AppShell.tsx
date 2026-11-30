@@ -81,6 +81,8 @@ export function AppShell({
           <img
             src="./icons/icon-192.png"
             alt={APP_BRAND.title}
+            width={36}
+            height={36}
             className="preno-rail-logo"
           />
         </button>
@@ -219,6 +221,8 @@ export function AppShell({
                 <img
                   src="./icons/icon-192.png"
                   alt={APP_BRAND.title}
+                  width={36}
+                  height={36}
                   className="preno-rail-logo"
                 />
                 <div>

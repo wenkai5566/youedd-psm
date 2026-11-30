@@ -202,8 +202,28 @@ export default function App() {
       window.history.pushState(guardState, '');
     };
 
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      const s = backStateRef.current;
+      if (s.blockModalOpen) {
+        setBlockModalOpen(false);
+      } else if (s.formModalOpen) {
+        setFormModalOpen(false);
+      } else if (s.inspectedBookingId) {
+        setInspectedBookingId(null);
+      } else if (s.mobileMenuOpen) {
+        setMobileMenuOpen(false);
+      } else if (s.calendarSheetOpen) {
+        setCalendarSheetOpen(false);
+      }
+    };
+
     window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
   const todayActionCount = useMemo(() => {

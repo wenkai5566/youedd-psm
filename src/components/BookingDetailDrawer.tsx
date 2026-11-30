@@ -318,10 +318,13 @@ export function BookingDetailDrawer({
                   <div className="quick-deposit-inputs">
                     <input
                       id="input-quick-deposit-amount"
+                      name="quickDepositAmount"
                       type="number"
                       min={1}
                       step={1}
                       inputMode="numeric"
+                      autoComplete="off"
+                      aria-label="補登訂金金額"
                       className="input tabular-nums"
                       placeholder={`金額（如 ${suggestedHalfDeposit}）`}
                       value={depositInput}
@@ -329,8 +332,12 @@ export function BookingDetailDrawer({
                     />
                     <input
                       id="input-quick-deposit-last4"
+                      name="quickDepositLast4"
                       type="text"
                       maxLength={8}
+                      autoComplete="off"
+                      spellCheck={false}
+                      aria-label="匯款帳號後四碼"
                       className="input tabular-nums"
                       placeholder="後四碼"
                       value={lastFourInput}
@@ -346,7 +353,7 @@ export function BookingDetailDrawer({
                   >
                     <CreditCard size={15} />
                     {recording
-                      ? '登記中...'
+                      ? '登記中…'
                       : `補登訂金 ${formatCurrencyTWD(
                           Number(depositInput || suggestedHalfDeposit)
                         )}`}

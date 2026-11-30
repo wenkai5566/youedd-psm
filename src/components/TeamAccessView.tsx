@@ -129,9 +129,13 @@ export function TeamAccessView({
         >
           <input
             id="input-add-staff-email"
+            name="staffEmail"
             type="email"
+            autoComplete="email"
+            spellCheck={false}
+            aria-label="新增團隊成員 Google Email"
             className="input"
-            placeholder="輸入團隊成員 Google Email..."
+            placeholder="輸入團隊成員 Google Email…"
             value={newEmail}
             disabled={busy}
             onChange={(e) => setNewEmail(e.target.value)}

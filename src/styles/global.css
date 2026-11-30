@@ -20,12 +20,28 @@ body {
 }
 
 button,
+a,
+input,
+select,
+textarea,
+[role='button'] {
+  touch-action: manipulation;
+}
+
+button,
 input,
 select,
 textarea {
   font-family: inherit;
   font-size: inherit;
   color: inherit;
+}
+
+button:focus-visible,
+a:focus-visible,
+[role='button']:focus-visible {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: 2px;
 }
 
 a {
@@ -39,6 +55,12 @@ h3,
 h4,
 p {
   margin: 0;
+}
+
+h1,
+h2,
+h3 {
+  text-wrap: balance;
 }
 
 .tabular-nums {
@@ -242,12 +264,12 @@ p {
   line-height: 1.5;
 }
 
-.input:focus,
-.select:focus,
-.textarea:focus {
+.input:focus-visible,
+.select:focus-visible,
+.textarea:focus-visible {
   outline: none;
   border-color: var(--brand-teal);
-  box-shadow: 0 0 0 3px rgba(0, 184, 169, 0.16);
+  box-shadow: 0 0 0 3px rgba(0, 184, 169, 0.22);
 }
 
 .form-grid-2 {
@@ -286,6 +308,7 @@ p {
   align-items: center;
   justify-content: center;
   padding: 16px;
+  overscroll-behavior: contain;
   animation: fadeIn 140ms var(--ease-out);
 }
 
@@ -299,6 +322,7 @@ p {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   animation: slideUp 160ms var(--ease-out);
 }
 
@@ -309,6 +333,7 @@ p {
   background-color: rgba(15, 23, 42, 0.34);
   display: flex;
   justify-content: flex-end;
+  overscroll-behavior: contain;
   animation: fadeIn 140ms var(--ease-out);
 }
 
@@ -325,6 +350,7 @@ p {
   display: flex;
   flex-direction: column;
   overflow: hidden;
+  overscroll-behavior: contain;
   animation: slideInRight 190ms var(--ease-out);
 }
 
@@ -343,6 +369,7 @@ p {
 .drawer-body {
   flex: 1;
   overflow-y: auto;
+  overscroll-behavior: contain;
   padding: 20px 22px;
   display: flex;
   flex-direction: column;
@@ -460,6 +487,17 @@ p {
   }
   to {
     transform: translateX(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .overlay-backdrop,
+  .modal-card,
+  .drawer-backdrop,
+  .drawer-panel,
+  .toast-item {
+    animation: none !important;
+    transition: none !important;
   }
 }
 

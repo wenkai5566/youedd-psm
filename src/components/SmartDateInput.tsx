@@ -59,6 +59,8 @@ export function SmartDateInput({
         id={id}
         type="text"
         inputMode="numeric"
+        autoComplete="off"
+        spellCheck={false}
         className="input smart-date-text tabular-nums"
         placeholder="YYYY-MM-DD 或 YYYYMMDD"
         aria-label={ariaLabel}

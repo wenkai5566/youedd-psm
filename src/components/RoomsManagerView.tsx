@@ -549,7 +549,7 @@ export function RoomsManagerView({
                 取消
               </button>
               <button type="submit" className="btn btn-primary" disabled={saving}>
-                {saving ? '儲存中...' : '儲存'}
+                {saving ? '儲存中…' : '儲存'}
               </button>
             </div>
           </form>

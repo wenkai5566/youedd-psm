@@ -742,7 +742,9 @@ export function BookingFormModal({
                   </span>
                   <input
                     id="input-guest-name"
+                    name="guestName"
                     type="text"
+                    autoComplete="off"
                     className="input"
                     placeholder="姓名"
                     value={form.guestName}
@@ -761,8 +763,11 @@ export function BookingFormModal({
                   </span>
                   <input
                     id="input-guest-phone"
+                    name="guestPhone"
                     type="tel"
                     inputMode="tel"
+                    autoComplete="off"
+                    spellCheck={false}
                     className="input tabular-nums"
                     placeholder="直接輸入數字（自動排版）"
                     value={form.guestPhone}
@@ -991,15 +996,17 @@ export function BookingFormModal({
 
                     <div className="total-price-editor">
                       <div style={{ textAlign: 'right' }}>
-                        <div
+                        <label
+                          htmlFor="input-total-amount"
                           style={{
                             fontSize: 12.5,
                             fontWeight: 700,
                             color: 'var(--ink-secondary)',
+                            display: 'block',
                           }}
                         >
                           實收總額
-                        </div>
+                        </label>
                         {originalSubtotal > 0 && totalDiscount > 0 && (
                           <div
                             className="tabular-nums"
@@ -1015,10 +1022,12 @@ export function BookingFormModal({
                       </div>
                       <input
                         id="input-total-amount"
+                        name="totalAmount"
                         type="number"
                         min={0}
                         step={1}
                         inputMode="numeric"
+                        aria-label="實收總額"
                         className="input total-amount-input tabular-nums"
                         value={form.totalAmount}
                         onChange={(e) => {
@@ -1177,8 +1186,11 @@ export function BookingFormModal({
                         <span className="field-label">帳號後四碼</span>
                         <input
                           id="input-transfer-last4"
+                          name="transferLastFour"
                           type="text"
                           maxLength={8}
+                          autoComplete="off"
+                          spellCheck={false}
                           className="input tabular-nums"
                           placeholder="選填"
                           value={form.transferLastFour || ''}
@@ -1224,8 +1236,12 @@ export function BookingFormModal({
                         全額已結清 {formatCurrencyTWD(form.totalAmount)}
                       </div>
                       <input
+                        name="transferLastFour"
                         type="text"
                         maxLength={12}
+                        autoComplete="off"
+                        spellCheck={false}
+                        aria-label="後四碼或付款方式"
                         className="input tabular-nums"
                         placeholder="後四碼 / 付款方式（選填）"
                         value={form.transferLastFour || ''}
@@ -1290,9 +1306,10 @@ export function BookingFormModal({
                 </div>
                 <textarea
                   id="textarea-booking-notes"
+                  name="notes"
                   className="textarea"
                   style={{ minHeight: 68 }}
-                  placeholder="點選上方常用標籤快速填入，或自行輸入抵達時間、特殊需求..."
+                  placeholder="點選上方常用標籤快速填入，或自行輸入抵達時間、特殊需求…"
                   value={form.notes}
                   onChange={(e) =>
                     setForm((prev) => ({ ...prev, notes: e.target.value }))
@@ -1323,7 +1340,7 @@ export function BookingFormModal({
             }
           >
             {submitting
-              ? '儲存中...'
+              ? '儲存中…'
               : editingBooking
                 ? '儲存變更'
                 : `確認訂房（${form.roomIds.length} 間）`}

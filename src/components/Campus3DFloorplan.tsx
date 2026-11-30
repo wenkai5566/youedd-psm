@@ -93,7 +93,7 @@ interface ParkingSpotMeta {
   cameraTarget: [number, number, number];
 }
 
-const LAYOUT_STORAGE_KEY = 'youedd-psm-3d-layout-v2';
+const LAYOUT_STORAGE_KEY = 'youedd-psm-3d-layout-v3';
 const APPEARANCE_STORAGE_KEY = 'youedd-psm-3d-appearance-v2';
 
 const DEFAULT_APPEARANCE: AppearanceConfig = {
@@ -917,7 +917,8 @@ function addPitchedRoof(
 }
 
 /**
- * Outdoor retaining-wall staircase descending cleanly along local X from (topX, topY) down to (botX, botY).
+ * SOLID grounded outdoor retaining-wall staircase descending along local X from (topX, topY) down to (botX, botY).
+ * Every step extends solidly down to botY (ZERO hollow floating steps!).
  */
 function addDescendingRetainingStairs(
   parent: THREE.Object3D,
@@ -927,19 +928,23 @@ function addDescendingRetainingStairs(
   botY: number,
   z: number,
   depth: number,
-  steps: number
+  steps: number,
+  registry?: MaterialRegistry
 ) {
   const dx = (botX - topX) / steps;
   const dy = (topY - botY) / steps;
   const stepW = Math.abs(dx);
   for (let i = 0; i < steps; i++) {
     const sx = topX + dx * (i + 0.5);
-    const sy = topY - dy * (i + 0.5);
-    addArchBox(parent, stepW, dy, depth, sx, sy, z, {
-      fill: 0xffffff,
-      edgeColor: 0x94a3b8,
-      edgeOpacity: 0.5,
+    const stepTop = topY - dy * i;
+    const h = Math.max(0.08, stepTop - botY);
+    addArchBox(parent, stepW + 0.01, h, depth, sx, botY + h / 2, z, {
+      fill: 0xf9fbfb,
+      edgeColor: 0x748596,
+      edgeOpacity: 0.55,
       solid: true,
+      registry,
+      role: 'wall',
     });
   }
   const railZ = z + depth / 2;
@@ -949,14 +954,14 @@ function addDescendingRetainingStairs(
         new THREE.Vector3(topX, topY + 0.68, railZ),
         new THREE.Vector3(botX, botY + 0.68, railZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.65 })
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.68 })
     )
   );
 }
 
 /**
- * Forward-facing outdoor staircase descending along local +Z (e.g., right side of small viewing deck
- * descending forward down to the same Y=0.0 plane as the lower dining pergola).
+ * SOLID grounded forward-facing outdoor staircase descending along local +Z
+ * with a flush top landing block welded into the adjacent deck and solid grounded steps down to botY.
  */
 function addForwardDescendingStairs(
   parent: THREE.Object3D,
@@ -965,19 +970,35 @@ function addForwardDescendingStairs(
   botZ: number,
   topY: number,
   botY: number,
-  steps = 10
+  steps = 10,
+  registry?: MaterialRegistry
 ) {
+  // Flush top landing block connecting seamlessly into the deck at topZ
+  const landingD = 0.55;
+  const fullH = Math.max(0.1, topY - botY);
+  addArchBox(parent, width, fullH, landingD, 0, botY + fullH / 2, topZ - landingD / 2, {
+    fill: 0xf9fbfb,
+    edgeColor: 0x748596,
+    edgeOpacity: 0.58,
+    solid: true,
+    registry,
+    role: 'wall',
+  });
+
   const dz = (botZ - topZ) / steps;
   const dy = (topY - botY) / steps;
   const stepD = Math.abs(dz);
   for (let i = 0; i < steps; i++) {
     const sz = topZ + dz * (i + 0.5);
-    const sy = topY - dy * (i + 0.5);
-    addArchBox(parent, width, dy, stepD, 0, sy, sz, {
-      fill: 0xffffff,
-      edgeColor: 0x94a3b8,
-      edgeOpacity: 0.52,
+    const stepTop = topY - dy * i;
+    const h = Math.max(0.08, stepTop - botY);
+    addArchBox(parent, width, h, stepD + 0.01, 0, botY + h / 2, sz, {
+      fill: 0xf9fbfb,
+      edgeColor: 0x748596,
+      edgeOpacity: 0.55,
       solid: true,
+      registry,
+      role: 'wall',
     });
   }
   const railMat = new THREE.LineBasicMaterial({
@@ -989,6 +1010,7 @@ function addForwardDescendingStairs(
     parent.add(
       new THREE.Line(
         new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(dx, topY + 0.68, topZ - landingD),
           new THREE.Vector3(dx, topY + 0.68, topZ),
           new THREE.Vector3(dx, botY + 0.68, botZ),
         ]),
@@ -999,7 +1021,8 @@ function addForwardDescendingStairs(
 }
 
 /**
- * Terrain-hugging natural hillside stepped path (climbing beside Main Lodge all the way to 3F top parking!).
+ * SOLID grounded natural hillside stepped path resting on a closed pure-white sloped embankment
+ * extending down to baseBottomY (climbing smoothly beside Main Lodge all the way into the 3F top parking pad!).
  */
 function addHillsideSlopeSteps(
   parent: THREE.Object3D,
@@ -1010,8 +1033,46 @@ function addHillsideSlopeSteps(
   startY: number,
   endY: number,
   steps: number,
+  baseBottomY = -3.0,
   registry?: MaterialRegistry
 ) {
+  const hw = (width + 0.36) / 2;
+  // Solid sloped white wedge embankment underneath the stairs down to baseBottomY
+  const sideShape = new THREE.Shape();
+  sideShape.moveTo(startZ, baseBottomY);
+  sideShape.lineTo(startZ, startY);
+  sideShape.lineTo(endZ, endY);
+  sideShape.lineTo(endZ, baseBottomY);
+  sideShape.closePath();
+
+  const wedgeGeo = new THREE.ExtrudeGeometry(sideShape, {
+    depth: hw * 2,
+    bevelEnabled: false,
+  });
+  // ExtrudeGeometry shape (x=Z, y=Y), depth along +Z -> rotateY(-PI/2) maps shape.x -> +Z, extrude +Z -> -X
+  wedgeGeo.rotateY(-Math.PI / 2);
+  wedgeGeo.translate(x + hw, 0, 0);
+
+  const wallMat = new THREE.MeshBasicMaterial({
+    color: 0xf9fbfb,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
+  });
+  if (registry) registry.wallMats.push(wallMat);
+  const wedgeMesh = new THREE.Mesh(wedgeGeo, wallMat);
+  wedgeMesh.renderOrder = 0;
+  parent.add(wedgeMesh);
+
+  const wedgeEdgeMat = new THREE.LineBasicMaterial({
+    color: 0x748596,
+    transparent: true,
+    opacity: 0.68,
+  });
+  if (registry) registry.terrainEdgeMats.push(wedgeEdgeMat);
+  wedgeMesh.add(new THREE.LineSegments(new THREE.EdgesGeometry(wedgeGeo, 20), wedgeEdgeMat));
+
+  // Warm sand-apricot ramp surface on top of the solid wedge
   const run = Math.abs(endZ - startZ);
   const rise = endY - startY;
   const slopeLen = Math.hypot(run, rise);
@@ -1025,10 +1086,10 @@ function addHillsideSlopeSteps(
   });
   if (registry) registry.roadMats.push(rampMat);
   const slopePlane = new THREE.Mesh(
-    new THREE.PlaneGeometry(width + 0.4, slopeLen),
+    new THREE.PlaneGeometry(width + 0.24, slopeLen),
     rampMat
   );
-  slopePlane.position.set(x, (startY + endY) / 2 - 0.04, (startZ + endZ) / 2);
+  slopePlane.position.set(x, (startY + endY) / 2 + 0.02, (startZ + endZ) / 2);
   slopePlane.rotation.x = -Math.PI / 2 + angle;
   slopePlane.renderOrder = 0;
   parent.add(slopePlane);
@@ -1038,7 +1099,7 @@ function addHillsideSlopeSteps(
   const treadPts: number[] = [];
   for (let i = 1; i <= steps; i++) {
     const sz = startZ + dz * i;
-    const sy = startY + dy * i + 0.025;
+    const sy = startY + dy * i + 0.04;
     treadPts.push(x - width / 2, sy, sz, x + width / 2, sy, sz);
   }
   const treadGeo = new THREE.BufferGeometry();
@@ -1056,7 +1117,7 @@ function addHillsideSlopeSteps(
         new THREE.Vector3(x + width / 2 + 0.06, startY + 0.62, startZ),
         new THREE.Vector3(x + width / 2 + 0.06, endY + 0.62, endZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.6 })
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.65 })
     )
   );
 }
@@ -1599,23 +1660,23 @@ export function Campus3DFloorplan({
       return out;
     };
 
-    /* ==================== 1. TERRAIN: DUAL LAYER ('soft' THIN PLANES vs. 'full' SOLID WALLS) ==================== */
-    // NO bulky outer rear mountain backdrop — ultra-clean compact campus footprint!
+    /* ==================== 1. WATERTIGHT TERRAIN: DUAL LAYER ('full' SOLID WHITE vs. 'soft' THIN PLANES) ==================== */
+    const BASE_Y = -1.62;
     const terrainThinGroup = new THREE.Group();
     const terrainFullGroup = new THREE.Group();
     scene.add(terrainThinGroup, terrainFullGroup);
 
-    // 1A. Continuous Access Road: starts STRICTLY at Entrance Signboard -> rises smoothly to Y=0.0 right alongside
-    // the flat lower-left parking yard (ZERO wedge gap!) -> left hairpin -> BEHIND 10-car upper lot!
+    // 1A. Continuous Access Road: starts STRICTLY at Entrance Signboard -> hugs lower retaining wall -> rises to Y=0.0
+    // seamlessly alongside lower-left flat parking yard -> climbs left hairpin -> passes BEHIND 10-car upper lot!
     const accessRoadWidth = 2.3;
     const accessRoadCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(8.5, -1.4, 10.65),
+      new THREE.Vector3(8.5, -1.42, 10.65),
       new THREE.Vector3(1.2, -1.35, 11.25),
-      new THREE.Vector3(-7.4, -0.7, 10.0),
-      new THREE.Vector3(-14.8, 0.0, 7.2), // seamlessly meets flat lower-left open parking yard at Y = 0.0!
+      new THREE.Vector3(-7.4, -0.72, 10.0),
+      new THREE.Vector3(-14.8, 0.0, 7.2),
       new THREE.Vector3(-20.8, 1.45, 2.2),
       new THREE.Vector3(-21.0, 2.98, -3.5),
-      new THREE.Vector3(-16.2, 3.04, -5.8),
+      new THREE.Vector3(-16.2, 3.02, -5.8),
       new THREE.Vector3(-11.4, 3.45, -7.2),
     ]);
 
@@ -1628,73 +1689,87 @@ export function Campus3DFloorplan({
       new THREE.Vector3(14.4, 8.25, -9.8),
     ]);
 
-    // Lower Terrace Shape (Y = 0.0): extends FLAT all the way left to meet the road cleanly (ZERO gap/wedge!)
-    // AND extends seamlessly right on the SAME flat Y=0.0 plane to the lower room under small deck & dining pergola!
-    const roadEdgeSamples = sampleRoadEdges(accessRoadCurve, accessRoadWidth - 0.14, 48);
+    // Sample EXACT inner edge of accessRoadCurve (64 segs) so ALL terraces & parking pads hug the road with 0.00 gap!
+    const roadSegs = 64;
+    const roadInner = sampleRoadEdges(accessRoadCurve, accessRoadWidth - 0.2, roadSegs).rightTop;
+
+    // 1B. Lower Terrace Shape (Y = 0.0, solidly grounded to BASE_Y = -1.62):
+    // Traces roadInner[46..0] cleanly from upper-left hairpin crest all the way down to Signboard (ZERO wedge/gap!)
     const lowerShape = new THREE.Shape();
-    lowerShape.moveTo(-21.2, 10.4);
-    for (let i = 34; i >= 0; i--) {
-      const p = roadEdgeSamples.rightTop[i];
+    lowerShape.moveTo(roadInner[64].x, -roadInner[64].z);
+    for (let i = 63; i >= 0; i--) {
+      const p = roadInner[i];
       lowerShape.lineTo(p.x, -p.z);
     }
-    lowerShape.quadraticCurveTo(16.5, -8.5, 25.6, 1.5);
-    lowerShape.lineTo(24.4, 10.4);
+    lowerShape.quadraticCurveTo(16.5, -8.5, 25.8, 1.5);
+    lowerShape.lineTo(24.6, 11.8);
+    lowerShape.lineTo(roadInner[64].x, 11.8);
     lowerShape.closePath();
 
-    // Upper Terrace Shape (Y = 3.0): 10-car Parking -> Villa -> Cabin -> Main Lodge
+    // 1C. Upper Terrace Shape (Y = 3.0, solidly grounded to BASE_Y = -1.62):
+    // Traces roadInner[64..42] directly around the upper-left parking & hairpin crest (ZERO wedge between road & wall!)
     const upperShape = new THREE.Shape();
-    upperShape.moveTo(-20.2, 4.2);
-    upperShape.quadraticCurveTo(-18.6, -3.5, -8.4, -3.5);
+    upperShape.moveTo(roadInner[64].x, -roadInner[64].z);
+    for (let i = 63; i >= 41; i--) {
+      const p = roadInner[i];
+      upperShape.lineTo(p.x, -p.z);
+    }
+    upperShape.quadraticCurveTo(-18.2, -3.5, -8.4, -3.5);
     upperShape.lineTo(11.0, -3.5);
-    upperShape.quadraticCurveTo(14.2, -3.2, 16.4, 2.5);
-    upperShape.lineTo(16.4, 10.2);
-    upperShape.lineTo(-20.2, 10.2);
+    upperShape.quadraticCurveTo(14.8, -3.2, 16.4, 2.2);
+    upperShape.lineTo(16.4, 10.6);
+    upperShape.lineTo(roadInner[64].x, 10.6);
     upperShape.closePath();
 
-    // Main 10-car Parking Pad Shape
+    // 1D. Main 10-Car Upper Parking Pad Shape (flush on Y = 3.02, seamlessly tracing roadInner[60..42]!)
     const mainParkingPadShape = new THREE.Shape();
-    mainParkingPadShape.moveTo(-19.6, 3.6);
-    mainParkingPadShape.quadraticCurveTo(-18.2, -2.8, -11.4, -2.9);
-    mainParkingPadShape.lineTo(-11.4, 3.6);
+    mainParkingPadShape.moveTo(-11.3, 6.2);
+    for (let i = 62; i >= 41; i--) {
+      const p = roadInner[i];
+      mainParkingPadShape.lineTo(p.x, -p.z);
+    }
+    mainParkingPadShape.quadraticCurveTo(-18.0, -3.3, -11.3, -3.3);
     mainParkingPadShape.closePath();
 
-    // Rear 2F Pedestrian Walkway Shape (Y = 5.65, strictly IN FRONT OF rear vehicle road!)
+    // 1E. Rear 2F Pedestrian Walkway Shape (Y = 5.65, grounded to BASE_Y = -1.62)
+    // Includes a smooth left-rear connector apron merging into rearDrivewayCurve near X=-0.8 (no abrupt cliff!)
     const rearWalkwayShape = new THREE.Shape();
-    rearWalkwayShape.moveTo(0.2, 6.2);
-    rearWalkwayShape.lineTo(10.6, 6.2);
-    rearWalkwayShape.lineTo(10.6, 8.6);
-    rearWalkwayShape.lineTo(0.2, 8.6);
+    rearWalkwayShape.moveTo(-0.8, 8.8); // connects smoothly into rear driveway at Y≈5.45
+    rearWalkwayShape.lineTo(0.4, 6.2);
+    rearWalkwayShape.lineTo(10.8, 6.2);
+    rearWalkwayShape.lineTo(10.8, 8.9);
+    rearWalkwayShape.lineTo(-0.8, 8.9);
     rearWalkwayShape.closePath();
 
-    // Build BOTH 'soft' (thin airy layers — DEFAULT!) and 'full' (full solid white retaining walls)
+    // Build BOTH 'soft' (thin airy layers) and 'full' (solid white retaining walls grounded to BASE_Y = -1.62)
     const populateTerrainVariant = (target: THREE.Group, isThin: boolean) => {
-      addSlopedRoad(target, accessRoadCurve, accessRoadWidth, -1.65, {
+      addSlopedRoad(target, accessRoadCurve, accessRoadWidth, BASE_Y, {
         thinOnly: isThin,
         segs: 72,
         registry: matRegistry,
       });
-      addSlopedRoad(target, rearDrivewayCurve, 2.15, 3.0, {
+      addSlopedRoad(target, rearDrivewayCurve, 2.15, BASE_Y, {
         thinOnly: isThin,
         segs: 56,
         registry: matRegistry,
       });
 
-      addContourSlab(target, lowerShape, isThin ? 0.14 : 1.62, isThin ? -0.14 : -1.62, {
+      addContourSlab(target, lowerShape, isThin ? 0.14 : -BASE_Y, isThin ? -0.14 : BASE_Y, {
         topRole: 'grass',
         registry: matRegistry,
       });
-      addContourSlab(target, upperShape, isThin ? 0.14 : 3.0, isThin ? 2.86 : 0.0, {
+      addContourSlab(target, upperShape, isThin ? 0.14 : 3.0 - BASE_Y, isThin ? 2.86 : BASE_Y, {
         topRole: 'grass',
         registry: matRegistry,
       });
       addContourSlab(target, mainParkingPadShape, 0.06, 2.98, {
         topRole: 'road',
-        topColor: 0xf5ece0,
+        topColor: 0xf4e3ca,
         registry: matRegistry,
       });
-      addContourSlab(target, rearWalkwayShape, isThin ? 0.14 : 2.65, isThin ? 5.51 : 3.0, {
+      addContourSlab(target, rearWalkwayShape, isThin ? 0.14 : 5.65 - BASE_Y, isThin ? 5.51 : BASE_Y, {
         topRole: 'road',
-        topColor: 0xf5ece0,
+        topColor: 0xf4e3ca,
         registry: matRegistry,
       });
 
@@ -1710,8 +1785,8 @@ export function Campus3DFloorplan({
         target.add(
           new THREE.Line(
             new THREE.BufferGeometry().setFromPoints([
-              new THREE.Vector3(px, 3.06, 0.3),
-              new THREE.Vector3(px + 0.18, 3.06, 2.2),
+              new THREE.Vector3(px, 3.06, 0.4),
+              new THREE.Vector3(px + 0.18, 3.06, 2.3),
             ]),
             lineMat
           )
@@ -1731,8 +1806,8 @@ export function Campus3DFloorplan({
       target.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(0.3, 6.38, -6.24),
-            new THREE.Vector3(10.4, 6.38, -6.24),
+            new THREE.Vector3(0.4, 6.38, -6.24),
+            new THREE.Vector3(10.6, 6.38, -6.24),
           ]),
           new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 })
         )
@@ -1850,7 +1925,7 @@ export function Campus3DFloorplan({
       });
     };
 
-    /* ==================== 3. EDITABLE OBJECTS (LOCAL-ORIGIN PIVOTS) ==================== */
+    /* ==================== 3. EDITABLE OBJECTS (WATERTIGHT & GROUNDED!) ==================== */
 
     // 3.1 入口招牌 — mounted FLUSH directly against the front face of the lower retaining wall!
     const signboardGroup = createEditableGroup('signboard', '入口招牌', 7.4, -1.32, 9.52, -7);
@@ -1870,41 +1945,53 @@ export function Campus3DFloorplan({
       addLandmarkAnchor('signboard', '入口招牌', 0, 1.65, 0.1, signboardGroup);
     }
 
-    // 3.2 下層停車場（景觀四人兩房木屋外整個平緩空地延伸至道路 — 前後停 2 台車！）
+    // 3.2 下層停車場（自訂吻合弧線造型：直接貼齊上山道路內側弧線與上層擋土牆，0 懸空、0 夾角！）
+    const pLowerCx = -11.2;
+    const pLowerCz = 6.2;
     const parkingLowerGroup = createEditableGroup(
       'parking-lower',
       '下層停車場（2車）',
-      -10.4,
+      pLowerCx,
       0.0,
-      7.1,
+      pLowerCz,
       0
     );
     {
-      addArchBox(parkingLowerGroup, 4.6, 0.05, 3.6, 0, 0.025, 0, {
-        fill: 0xf5ece0,
-        edgeColor: 0xcbd5e1,
-        edgeOpacity: 0.72,
-        solid: true,
+      const lowerParkShape = new THREE.Shape();
+      // Back-right corner right outside viewing-deck stairs & left doorway patio
+      lowerParkShape.moveTo(-8.2 - pLowerCx, -(3.7 - pLowerCz));
+      lowerParkShape.lineTo(-8.2 - pLowerCx, -(roadInner[19].z - pLowerCz));
+      // Trace EXACT inner road edge from X≈-8.2 sweeping left to X≈-15.6 where road meets Y=0.0!
+      for (let i = 20; i <= 33; i++) {
+        const p = roadInner[i];
+        lowerParkShape.lineTo(p.x - pLowerCx, -(p.z - pLowerCz));
+      }
+      // Sweep back to upper retaining wall at Z=3.7
+      lowerParkShape.lineTo(-16.2 - pLowerCx, -(3.7 - pLowerCz));
+      lowerParkShape.closePath();
+
+      addContourSlab(parkingLowerGroup, lowerParkShape, 0.05, 0.0, {
+        topRole: 'road',
+        topColor: 0xf4e3ca,
         registry: matRegistry,
-        role: 'road',
       });
       // Tandem 2-car stall divider line
       parkingLowerGroup.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(-1.8, 0.06, 0),
-            new THREE.Vector3(1.8, 0.06, 0),
+            new THREE.Vector3(-0.6, 0.07, 0.2),
+            new THREE.Vector3(2.2, 0.07, 0.2),
           ]),
           new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.7 })
         )
       );
-      addParkingAnchor('parking-lower', 0, 0.95, 0, parkingLowerGroup);
+      addParkingAnchor('parking-lower', 0.4, 0.95, 0.4, parkingLowerGroup);
     }
 
     // Main 10-car upper parking anchor
     addParkingAnchor('parking-main', -15.2, 3.65, -0.2, scene);
 
-    // 3.3 後方高處小平台停車場（2台車 — 約 3F 高度）
+    // 3.3 後方高處小平台停車場（2台車 — 約 3F 高度，實心純白基座一路落地至 BASE_Y = -1.62，絕不懸空！）
     const parkingRearGroup = createEditableGroup(
       'parking-rear',
       '後方高處停車場（2車）',
@@ -1913,6 +2000,9 @@ export function Campus3DFloorplan({
       -9.8,
       0
     );
+    const parkingRearFull = new THREE.Group();
+    const parkingRearThin = new THREE.Group();
+    parkingRearGroup.add(parkingRearFull, parkingRearThin);
     {
       const topPadShape = new THREE.Shape();
       topPadShape.moveTo(-2.8, -2.0);
@@ -1922,11 +2012,20 @@ export function Campus3DFloorplan({
       topPadShape.quadraticCurveTo(2.8, 2.0, 1.8, 2.0);
       topPadShape.lineTo(-2.8, 2.0);
       topPadShape.closePath();
-      addContourSlab(parkingRearGroup, topPadShape, 0.16, -0.16, {
+      // Full solid base extending down to BASE_Y (-1.62 -> local -9.87)
+      addContourSlab(parkingRearFull, topPadShape, 8.25 - BASE_Y, -(8.25 - BASE_Y), {
         topRole: 'road',
-        topColor: 0xf5ece0,
+        topColor: 0xf4e3ca,
         registry: matRegistry,
       });
+      // Thin slab variant for 'soft' thin terrain mode
+      addContourSlab(parkingRearThin, topPadShape, 0.16, -0.16, {
+        topRole: 'road',
+        topColor: 0xf4e3ca,
+        registry: matRegistry,
+      });
+      parkingRearThin.visible = false;
+
       for (const px of [-1.0, 1.0]) {
         parkingRearGroup.add(
           new THREE.Line(
@@ -2096,7 +2195,7 @@ export function Campus3DFloorplan({
       addLandmarkAnchor('cook-lower-r', '烹煮區', 6.85, 1.2, 0.35, deckGroup, 'lower-cabins');
     }
 
-    // 3.7 大觀景台樓梯
+    // 3.7 大觀景台樓梯（實心落地至 Y=0.0，頂端齊平大觀景台）
     const deckStairsGroup = createEditableGroup(
       'deck-stairs',
       '大觀景台樓梯',
@@ -2105,7 +2204,7 @@ export function Campus3DFloorplan({
       3.95,
       0
     );
-    addDescendingRetainingStairs(deckStairsGroup, 1.75, -1.75, 3.0, 0.0, 0, 1.1, 10);
+    addDescendingRetainingStairs(deckStairsGroup, 1.75, -1.75, 3.0, 0.0, 0, 1.1, 10, matRegistry);
 
     // 3.8 本館右前方小觀景台＋下方大面積落地觀景窗（未標註私密空間）
     const sideDeckGroup = createEditableGroup(
@@ -2155,7 +2254,7 @@ export function Campus3DFloorplan({
       );
     }
 
-    // 3.9 小觀景台右側樓梯（朝畫面正前方下樓，下到小觀景台下方房間右側空地，與餐廳下方同為 Y=0.0 平面！）
+    // 3.9 小觀景台右側樓梯（實心落地＋頂端齊平平台，朝正前方下樓至 Y=0.0 與餐廳下方同平面！）
     const sideDeckStairsGroup = createEditableGroup(
       'side-deck-stairs',
       '小觀景台右側樓梯',
@@ -2164,26 +2263,37 @@ export function Campus3DFloorplan({
       4.7,
       21
     );
-    addForwardDescendingStairs(sideDeckStairsGroup, 1.05, -1.5, 1.7, 2.75, 0.0, 10);
+    addForwardDescendingStairs(sideDeckStairsGroup, 1.05, -1.25, 1.75, 2.75, 0.0, 10, matRegistry);
 
-    // 3.10 本館右側山坡階梯（一路爬升直達最上方 3F 高處平台停車場 Y=8.25！）
+    // 3.10 本館右側山坡階梯（實心斜坡基座落地，從本館右側 Y=3.0 順坡爬升無縫接進後方高處停車場前緣 Y=8.25！）
     const hillsideStepsGroup = createEditableGroup(
       'hillside-steps',
       '本館右側山坡階梯',
-      10.65,
+      12.4,
       3.0,
       -3.2,
-      0
+      -20.6
     );
-    addHillsideSlopeSteps(hillsideStepsGroup, 0, 0.95, 4.8, -4.8, 0, 5.25, 18, matRegistry);
+    addHillsideSlopeSteps(
+      hillsideStepsGroup,
+      0,
+      1.0,
+      5.12,
+      -5.12,
+      0,
+      5.25,
+      18,
+      -3.0,
+      matRegistry
+    );
 
-    // 3.11 本館右側尖頂帳棚烹煮區
+    // 3.11 本館右側尖頂帳棚烹煮區（位於斜坡階梯右前方空地，零穿模）
     const tentCookGroup = createEditableGroup(
       'tent-cook',
       '右側尖頂帳棚烹煮區',
-      12.45,
+      13.15,
       3.0,
-      -0.3,
+      0.85,
       0
     );
     buildPyramidTentLocal(tentCookGroup, 2.1);
@@ -2509,7 +2619,7 @@ export function Campus3DFloorplan({
       addLandmarkAnchor('lodge', '侑德心悅（本館）', 0, 10.4, 0, lodgeGroup);
     }
 
-    // 3.14 餐廳（早餐區）＋ 下方烹煮區（下方烹煮區與小觀景台下方房間右側為同一 Y=0.0 平面！）
+    // 3.14 餐廳（早餐區）＋ 左側延伸上層台地（銜接長緩樓梯頂端！）＋ 下方烹煮區（同 Y=0.0 平面！）
     const rightRidgeGroup = createEditableGroup(
       'dining-zone',
       '餐廳＋下方烹煮區',
@@ -2519,31 +2629,36 @@ export function Campus3DFloorplan({
       38
     );
     {
-      addArchBox(rightRidgeGroup, 8.6, 3.6, 3.8, 0.1, 1.8, -1.2, {
-        fill: 0xffffff,
-        edgeColor: 0xcbd5e1,
-        edgeOpacity: 0.65,
-        solid: true,
+      // Unified solid retaining terrace under Dining Hall + Left Terrace Extension (X: -8.8 .. +4.4, down to BASE_Y!)
+      const diningTerraceShape = new THREE.Shape();
+      diningTerraceShape.moveTo(-8.8, -0.7); // local Z = +0.7
+      diningTerraceShape.lineTo(4.4, -0.7);
+      diningTerraceShape.lineTo(4.4, 3.1); // local Z = -3.1
+      diningTerraceShape.lineTo(-8.8, 3.1);
+      diningTerraceShape.closePath();
+      addContourSlab(rightRidgeGroup, diningTerraceShape, 3.6 - BASE_Y, BASE_Y, {
+        topRole: 'grass',
         registry: matRegistry,
-        role: 'wall',
       });
+
+      // 餐廳（早餐區）
       addArchBox(rightRidgeGroup, 7.2, 2.35, 3.4, 0.2, 3.6 + 1.175, -1.0, {
         fill: 0xffffff,
         opacity: 0.44,
-        edgeColor: 0x1e293b,
+        edgeColor: 0x25313e,
         renderOrder: 2,
         registry: matRegistry,
         role: 'building',
       });
-      addPitchedRoof(rightRidgeGroup, 7.6, 3.9, 0.9, 0.2, 3.6 + 2.35, -1.0, 0xf1f5f9, 0x1e293b, matRegistry);
+      addPitchedRoof(rightRidgeGroup, 7.6, 3.9, 0.9, 0.2, 3.6 + 2.35, -1.0, 0xf1f5f9, 0x25313e, matRegistry);
       for (const wx of [-2.0, -0.5, 1.0, 2.5]) {
         addWindowOutline(rightRidgeGroup, 1.25, 1.1, wx, 3.6 + 1.25, 0.71);
       }
 
       // 下方烹煮區（平整落地在 Y=0.0，與小觀景台右側下樓空地為同一平面！）
       addArchBox(rightRidgeGroup, 7.6, 0.08, 3.0, 0.2, 0.04, 2.55, {
-        fill: 0xf5ece0,
-        edgeColor: 0xcbd5e1,
+        fill: 0xf4e3ca,
+        edgeColor: 0x748596,
         edgeOpacity: 0.65,
         solid: true,
         registry: matRegistry,
@@ -2581,30 +2696,30 @@ export function Campus3DFloorplan({
       addLandmarkAnchor('cook-main', '烹煮區', 0.2, 3.3, 2.6, rightRidgeGroup, 'dining-cook');
     }
 
-    // 3.15 餐廳下方長緩樓梯（大幅左移：最右端下樓終點剛好對齊烹煮區最左側 Y=0.0！）
+    // 3.15 餐廳下方長緩樓梯（實心落地至 Y=0.0；高處左端無縫接餐廳左側台地 Y=3.6、低處右端對齊烹煮區最左側 Y=0.0！）
     const diningStairsGroup = createEditableGroup(
       'dining-stairs',
       '餐廳下方長緩樓梯',
-      17.0,
+      17.3,
       0.0,
-      2.75,
+      2.67,
       38
     );
-    addDescendingRetainingStairs(diningStairsGroup, -2.75, 2.75, 3.6, 0.0, 0, 0.95, 16);
+    addDescendingRetainingStairs(diningStairsGroup, -2.55, 2.55, 3.6, 0.0, 0, 1.0, 15, matRegistry);
 
-    // 3.16 霧感建築模型樹（只點綴本館與餐廳林帶，不加多餘後方雜樹！）
+    // 3.16 霧感建築模型樹（每棵樹幹精準落地在實際台地高度 Y=3.0 或 Y=0.0，絕不浮空！）
     const groveTreesGroup = createEditableGroup(
       'trees-grove',
       '本館與餐廳間樹林',
-      15.1,
-      2.0,
+      15.0,
+      0.0,
       0.0,
       0
     );
-    addFrostedCedarTree(groveTreesGroup, -1.3, 1.0, -3.2, 5.6, 1.4, matRegistry);
-    addFrostedCedarTree(groveTreesGroup, 0.5, 1.0, -1.6, 6.0, 1.5, matRegistry);
-    addFrostedCedarTree(groveTreesGroup, -0.3, -0.4, 2.0, 5.2, 1.35, matRegistry);
-    addFrostedRoundTree(groveTreesGroup, 1.3, -0.8, 4.0, 4.2, 1.4, matRegistry);
+    addFrostedCedarTree(groveTreesGroup, -1.2, 3.0, -3.2, 5.6, 1.4, matRegistry);
+    addFrostedCedarTree(groveTreesGroup, 0.2, 3.0, -1.4, 6.0, 1.5, matRegistry);
+    addFrostedCedarTree(groveTreesGroup, -0.2, 0.0, 1.8, 5.4, 1.35, matRegistry);
+    addFrostedRoundTree(groveTreesGroup, 1.4, 0.0, 3.8, 4.4, 1.4, matRegistry);
 
     // Static walkway/road facility callouts
     addLandmarkAnchor('rear-walkway', '人行步道', 4.8, 6.45, -6.9, scene);
@@ -2798,6 +2913,8 @@ export function Campus3DFloorplan({
     const setTerrainModeInScene = (mode: TerrainMode) => {
       terrainThinGroup.visible = mode === 'soft';
       terrainFullGroup.visible = mode === 'full';
+      parkingRearFull.visible = mode === 'full';
+      parkingRearThin.visible = mode !== 'full';
     };
 
     const cancelCamAnim = () => {

@@ -2078,6 +2078,104 @@
   line-height: 1.4;
 }
 
+.campus3d-editor-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 4px;
+  background-color: #f1f5f9;
+  padding: 3px;
+  border-radius: 6px;
+}
+
+.campus3d-editor-tab {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  border: 0;
+  border-radius: 4px;
+  background-color: transparent;
+  color: #64748b;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.campus3d-editor-tab.is-active {
+  background-color: #ffffff;
+  color: #25313e;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.08);
+}
+
+.campus3d-color-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.campus3d-color-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.campus3d-color-row span {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.campus3d-color-input-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.campus3d-color-hex {
+  font-size: 10.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  color: #64748b;
+  text-transform: uppercase;
+}
+
+.campus3d-color-row input[type='color'] {
+  width: 28px;
+  height: 24px;
+  padding: 1px;
+  border: 1px solid #cbd5e1;
+  border-radius: 4px;
+  background-color: #ffffff;
+  cursor: pointer;
+}
+
+.campus3d-slider-row {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.campus3d-slider-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: #334155;
+}
+
+.campus3d-slider-head code {
+  font-size: 10.5px;
+  color: #64748b;
+}
+
+.campus3d-slider-row input[type='range'] {
+  width: 100%;
+  accent-color: #00b8a9;
+  cursor: pointer;
+}
+
 .campus3d-room-pin {
   position: absolute;
   top: 0;

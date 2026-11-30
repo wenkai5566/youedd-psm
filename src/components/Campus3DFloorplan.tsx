@@ -3,8 +3,11 @@ import {
   Check,
   Copy,
   Crosshair,
+  Layers,
+  MapPin,
   Maximize2,
   Move,
+  Palette,
   ParkingSquare,
   RotateCcw,
   RotateCw,
@@ -53,6 +56,8 @@ type HighlightZoneId =
 
 type ParkingSpotId = 'parking-lower' | 'parking-main' | 'parking-rear';
 type TransformMode = 'translate' | 'rotate' | 'scale';
+type TerrainMode = 'soft' | 'full' | 'hidden';
+type EditorTab = 'transform' | 'appearance';
 
 interface SavedTransform {
   x: number;
@@ -60,6 +65,17 @@ interface SavedTransform {
   z: number;
   rotY: number; // degrees
   scale: number;
+}
+
+interface AppearanceConfig {
+  grassColor: string;
+  roadColor: string;
+  wallColor: string;
+  buildingEdgeColor: string;
+  treeColor: string;
+  buildingOpacity: number;
+  terrainEdgeOpacity: number;
+  treeOpacity: number;
 }
 
 interface EditableObjectMeta {
@@ -77,31 +93,43 @@ interface ParkingSpotMeta {
   cameraTarget: [number, number, number];
 }
 
-const LAYOUT_STORAGE_KEY = 'youedd-psm-3d-layout-v1';
+const LAYOUT_STORAGE_KEY = 'youedd-psm-3d-layout-v2';
+const APPEARANCE_STORAGE_KEY = 'youedd-psm-3d-appearance-v1';
+
+const DEFAULT_APPEARANCE: AppearanceConfig = {
+  grassColor: '#EEF7F0',
+  roadColor: '#F5ECE0',
+  wallColor: '#FFFFFF',
+  buildingEdgeColor: '#1E293B',
+  treeColor: '#C6E3CB',
+  buildingOpacity: 0.42,
+  terrainEdgeOpacity: 0.58,
+  treeOpacity: 0.56,
+};
 
 const PARKING_SPOTS: ParkingSpotMeta[] = [
   {
     id: 'parking-lower',
     title: '景觀木屋前停車場',
     capacity: 2,
-    detail: '景觀四人兩房木屋階梯下來正前方至道路之間（前後停放 2 台車）',
-    cameraPos: [-12.5, 11.0, 19.5],
-    cameraTarget: [-9.2, 0.8, 7.6],
+    detail: '景觀四人兩房木屋階梯下方平緩空地延伸至道路（前後停放 2 台車）',
+    cameraPos: [-12.5, 10.5, 18.5],
+    cameraTarget: [-9.8, 0.8, 7.2],
   },
   {
     id: 'parking-main',
     title: '上層大停車場',
     capacity: 10,
     detail: '園區上層左側主停車場（獨棟別墅旁，空間寬敞）',
-    cameraPos: [-22.5, 14.5, 16.5],
+    cameraPos: [-21.5, 13.5, 15.5],
     cameraTarget: [-15.0, 3.2, -0.4],
   },
   {
     id: 'parking-rear',
     title: '後方高處小平台停車場',
     capacity: 2,
-    detail: '後方斜坡車道最上方小平台（約 3F 高度）',
-    cameraPos: [10.0, 18.5, 9.5],
+    detail: '後方斜坡車道最上方小平台（約 3F 高度，本館右側樓梯亦可直達）',
+    cameraPos: [10.0, 17.5, 9.0],
     cameraTarget: [16.5, 8.2, -9.6],
   },
 ];
@@ -116,6 +144,7 @@ const EDITABLE_CATALOG: Array<{ id: string; label: string }> = [
   { id: 'deck-cabins', label: '大觀景平台＋下層木屋' },
   { id: 'deck-stairs', label: '大觀景台樓梯' },
   { id: 'side-deck', label: '右前方小觀景台' },
+  { id: 'side-deck-stairs', label: '小觀景台右側樓梯' },
   { id: 'tent-cook', label: '右側尖頂帳棚烹煮區' },
   { id: 'hillside-steps', label: '本館右側山坡階梯' },
   { id: 'rear-bridges', label: '後方 2F/3F 空橋與 3F 鋼梯' },
@@ -143,6 +172,25 @@ function saveTransforms(map: Record<string, SavedTransform>) {
   }
 }
 
+function loadSavedAppearance(): AppearanceConfig {
+  try {
+    const raw = window.localStorage.getItem(APPEARANCE_STORAGE_KEY);
+    if (!raw) return { ...DEFAULT_APPEARANCE };
+    const parsed = JSON.parse(raw) as Partial<AppearanceConfig>;
+    return { ...DEFAULT_APPEARANCE, ...parsed };
+  } catch {
+    return { ...DEFAULT_APPEARANCE };
+  }
+}
+
+function saveAppearance(cfg: AppearanceConfig) {
+  try {
+    window.localStorage.setItem(APPEARANCE_STORAGE_KEY, JSON.stringify(cfg));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -160,77 +208,77 @@ const BAR_PALETTE: Record<string, PaletteStyle> = {
     hex: 0x2ecc71,
     cssFill: '#2ECC71',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-blue': {
     hex: 0x3898ec,
     cssFill: '#3898EC',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-amber': {
     hex: 0xf39c12,
     cssFill: '#F39C12',
     cssText: '#FFFFFF',
-    opacity: 0.8,
+    opacity: 0.86,
     isOccupied: true,
   },
   'bar-red': {
     hex: 0xe74c3c,
     cssFill: '#E74C3C',
     cssText: '#FFFFFF',
-    opacity: 0.82,
+    opacity: 0.86,
     isOccupied: true,
   },
   'bar-teal': {
     hex: 0x00b8a9,
     cssFill: '#00B8A9',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-gray': {
     hex: 0xcbd5e1,
     cssFill: '#CBD5E1',
     cssText: '#334155',
-    opacity: 0.74,
+    opacity: 0.78,
     isOccupied: true,
   },
   'bar-muted': {
     hex: 0xe2e8f0,
     cssFill: '#E2E8F0',
     cssText: '#475569',
-    opacity: 0.74,
+    opacity: 0.78,
     isOccupied: true,
   },
   'bar-group-0': {
     hex: 0x00b8a9,
     cssFill: '#00B8A9',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-group-1': {
     hex: 0x3898ec,
     cssFill: '#3898EC',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-group-2': {
     hex: 0x8b5cf6,
     cssFill: '#8B5CF6',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
   'bar-group-3': {
     hex: 0xec4899,
     cssFill: '#EC4899',
     cssText: '#FFFFFF',
-    opacity: 0.78,
+    opacity: 0.84,
     isOccupied: true,
   },
 };
@@ -239,7 +287,7 @@ const VACANT_STYLE: PaletteStyle = {
   hex: 0xffffff,
   cssFill: '#FFFFFF',
   cssText: '#25313E',
-  opacity: 0.45,
+  opacity: 0.52,
   isOccupied: false,
 };
 
@@ -247,7 +295,7 @@ const BLOCKED_STYLE: PaletteStyle = {
   hex: 0x94a3b8,
   cssFill: '#94A3B8',
   cssText: '#FFFFFF',
-  opacity: 0.64,
+  opacity: 0.68,
   isOccupied: true,
 };
 
@@ -286,17 +334,24 @@ interface LandmarkEntry {
   anchorObj: THREE.Object3D;
 }
 
+// Zoomed-in closer framing (Option D) so the 15-room campus buildings fill ~70% of the viewport!
 const ZONE_CAMERA_PRESETS: Record<
   HighlightZoneId,
   { pos: [number, number, number]; target: [number, number, number] }
 > = {
-  all: { pos: [-13.5, 27.5, 35.5], target: [2.0, 3.8, -0.5] },
-  'lodge-3F': { pos: [-2.0, 17.5, 14.5], target: [5.0, 9.5, -1.0] },
-  'lodge-2F': { pos: [-2.5, 14.2, 15.0], target: [5.0, 6.8, -1.0] },
-  'lodge-1F': { pos: [-2.5, 11.5, 15.8], target: [5.0, 4.3, -0.8] },
-  'upper-cabins': { pos: [-14.0, 13.5, 16.0], target: [-5.5, 3.8, 0.2] },
-  'lower-cabins': { pos: [-8.0, 11.5, 20.5], target: [0.5, 2.0, 6.0] },
-  'dining-cook': { pos: [14.0, 14.5, 17.5], target: [20.0, 3.4, -1.0] },
+  all: { pos: [-10.5, 22.0, 29.0], target: [2.2, 3.8, 0.2] },
+  'lodge-3F': { pos: [-1.5, 16.5, 13.5], target: [5.0, 9.5, -1.0] },
+  'lodge-2F': { pos: [-2.0, 13.5, 14.0], target: [5.0, 6.8, -1.0] },
+  'lodge-1F': { pos: [-2.0, 11.0, 14.8], target: [5.0, 4.3, -0.8] },
+  'upper-cabins': { pos: [-13.5, 12.5, 15.0], target: [-5.5, 3.8, 0.2] },
+  'lower-cabins': { pos: [-7.5, 10.8, 19.0], target: [0.5, 2.0, 6.0] },
+  'dining-cook': { pos: [13.5, 13.5, 16.5], target: [19.5, 2.8, 0.0] },
+};
+
+const TERRAIN_MODE_LABELS: Record<TerrainMode, string> = {
+  soft: '地形: 極淡',
+  full: '地形: 完整',
+  hidden: '地形: 隱藏',
 };
 
 function shortText(text: string, maxLen: number): string {
@@ -304,9 +359,18 @@ function shortText(text: string, maxLen: number): string {
   return `${text.slice(0, maxLen - 1)}…`;
 }
 
+interface MaterialRegistry {
+  grassMats: THREE.MeshLambertMaterial[];
+  roadMats: THREE.MeshLambertMaterial[];
+  wallMats: THREE.MeshLambertMaterial[];
+  buildingWallMats: THREE.MeshBasicMaterial[];
+  buildingEdgeMats: THREE.LineBasicMaterial[];
+  terrainEdgeMats: THREE.LineBasicMaterial[];
+  treeCanopyMats: THREE.MeshLambertMaterial[];
+}
+
 /**
- * Helper to create either a translucent architectural cutaway box (buildings/rooms)
- * or a bright opaque matte architectural block (retaining walls/bridges/slabs).
+ * Helper to create architectural boxes with optional live theme material registration.
  */
 function addArchBox(
   parent: THREE.Object3D,
@@ -324,35 +388,47 @@ function addArchBox(
     renderOrder?: number;
     solid?: boolean;
     noEdges?: boolean;
+    registry?: MaterialRegistry;
+    role?: 'building' | 'wall' | 'road';
   } = {}
 ): THREE.Mesh {
   const {
     fill = 0xffffff,
     opacity = 0.42,
-    edgeColor = 0x334155,
-    edgeOpacity = 0.72,
+    edgeColor = 0x1e293b,
+    edgeOpacity = 0.82,
     renderOrder = 2,
     solid = false,
     noEdges = false,
+    registry,
+    role,
   } = opts;
 
   const geo = new THREE.BoxGeometry(w, h, d);
-  const mat = solid
-    ? new THREE.MeshLambertMaterial({
-        color: fill,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-      })
-    : new THREE.MeshBasicMaterial({
-        color: fill,
-        transparent: true,
-        opacity,
-        depthWrite: false,
-        polygonOffset: true,
-        polygonOffsetFactor: 1,
-        polygonOffsetUnits: 1,
-      });
+  let mat: THREE.Material;
+  if (solid) {
+    const lam = new THREE.MeshLambertMaterial({
+      color: fill,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    if (registry && role === 'wall') registry.wallMats.push(lam);
+    if (registry && role === 'road') registry.roadMats.push(lam);
+    mat = lam;
+  } else {
+    const bas = new THREE.MeshBasicMaterial({
+      color: fill,
+      transparent: true,
+      opacity,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: 1,
+      polygonOffsetUnits: 1,
+    });
+    if (registry && role === 'building') registry.buildingWallMats.push(bas);
+    mat = bas;
+  }
   const mesh = new THREE.Mesh(geo, mat);
   mesh.position.set(x, y, z);
   mesh.renderOrder = solid ? 0 : renderOrder;
@@ -364,6 +440,10 @@ function addArchBox(
       transparent: edgeOpacity < 1,
       opacity: edgeOpacity,
     });
+    if (registry && role === 'building') registry.buildingEdgeMats.push(lineMat);
+    if (registry && (role === 'wall' || role === 'road')) {
+      registry.terrainEdgeMats.push(lineMat);
+    }
     mesh.add(new THREE.LineSegments(edges, lineMat));
   }
   parent.add(mesh);
@@ -371,9 +451,8 @@ function addArchBox(
 }
 
 /**
- * Light-Green Option 2 (Soft Meadow Green):
- * Two-material solid contour slab — fresh meadow-green grass top (#D6EED8) + bright warm-white concrete retaining walls (#F7F7F3).
- * Note: THREE.Shape (sx, sy) maps to world (x = sx, z = -sy) after rotateX(-Math.PI / 2).
+ * Adds a dual-material solid contour slab (grass/road top + pure-white retaining wall sides)
+ * with live appearance material registration.
  */
 function addContourSlab(
   parent: THREE.Object3D,
@@ -381,17 +460,21 @@ function addContourSlab(
   height: number,
   baseY: number,
   opts: {
+    topRole?: 'grass' | 'road' | 'wall';
     topColor?: number;
     wallColor?: number;
     edgeColor?: number;
     edgeOpacity?: number;
+    registry?: MaterialRegistry;
   } = {}
 ) {
   const {
-    topColor = 0xd6eed8, // Soft Lalashan Meadow Green top lawn
-    wallColor = 0xf7f7f3, // Warm-white concrete retaining wall sides
-    edgeColor = 0x9ec0a2,
-    edgeOpacity = 0.78,
+    topRole = 'grass',
+    topColor = 0xeef7f0,
+    wallColor = 0xffffff,
+    edgeColor = 0xcbd5e1,
+    edgeOpacity = 0.58,
+    registry,
   } = opts;
 
   const geo = new THREE.ExtrudeGeometry(shape, {
@@ -403,7 +486,6 @@ function addContourSlab(
   geo.translate(0, baseY, 0);
   geo.computeVertexNormals();
 
-  // Group 0 = top & bottom caps (grass/surface), Group 1 = extruded retaining wall sides (warm-white concrete)
   const topMat = new THREE.MeshLambertMaterial({
     color: topColor,
     polygonOffset: true,
@@ -416,6 +498,12 @@ function addContourSlab(
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   });
+  if (registry) {
+    if (topRole === 'grass') registry.grassMats.push(topMat);
+    else if (topRole === 'road') registry.roadMats.push(topMat);
+    else registry.wallMats.push(topMat);
+    registry.wallMats.push(wallMat);
+  }
   const mesh = new THREE.Mesh(geo, [topMat, wallMat]);
   mesh.renderOrder = 0;
   parent.add(mesh);
@@ -426,15 +514,14 @@ function addContourSlab(
       (p) => new THREE.Vector3(p.x, baseY + height + 0.02, -p.y)
     );
     rim3D.push(rim3D[0].clone());
+    const edgeMat = new THREE.LineBasicMaterial({
+      color: edgeColor,
+      transparent: true,
+      opacity: edgeOpacity,
+    });
+    if (registry) registry.terrainEdgeMats.push(edgeMat);
     parent.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(rim3D),
-        new THREE.LineBasicMaterial({
-          color: edgeColor,
-          transparent: true,
-          opacity: edgeOpacity,
-        })
-      )
+      new THREE.Line(new THREE.BufferGeometry().setFromPoints(rim3D), edgeMat)
     );
   }
 }
@@ -463,9 +550,10 @@ function sampleRoadEdges(
 }
 
 /**
- * Light-Green Option 2: Warm sand-cream curving road (#F3EFE6) on crisp warm-white retaining walls (#F7F7F3).
+ * Builds either a thin floating road ribbon (for 'soft' thin terrain mode)
+ * or a full road + solid white retaining embankment (for 'full' mode).
  */
-function addSlopedRoadEmbankment(
+function addSlopedRoad(
   parent: THREE.Object3D,
   curve: THREE.CatmullRomCurve3,
   width: number,
@@ -476,14 +564,18 @@ function addSlopedRoadEmbankment(
     edgeColor?: number;
     edgeOpacity?: number;
     segs?: number;
+    thinOnly?: boolean;
+    registry?: MaterialRegistry;
   } = {}
 ) {
   const {
-    roadColor = 0xf3efe6,
-    wallColor = 0xf7f7f3,
-    edgeColor = 0x9ea8a0,
-    edgeOpacity = 0.65,
+    roadColor = 0xf5ece0,
+    wallColor = 0xffffff,
+    edgeColor = 0xcbd5e1,
+    edgeOpacity = 0.58,
     segs = 64,
+    thinOnly = false,
+    registry,
   } = opts;
 
   const { leftTop, rightTop } = sampleRoadEdges(curve, width, segs);
@@ -497,56 +589,60 @@ function addSlopedRoadEmbankment(
     const rt = rightTop[i];
     roadPos.push(lt.x, lt.y + 0.02, lt.z, rt.x, rt.y + 0.02, rt.z);
 
-    const lbY = Math.min(baseY, lt.y - 0.15);
-    const rbY = Math.min(baseY, rt.y - 0.15);
-    wallPos.push(
-      lt.x, lt.y, lt.z,
-      rt.x, rt.y, rt.z,
-      lt.x, lbY, lt.z,
-      rt.x, rbY, rt.z
-    );
+    if (!thinOnly) {
+      const lbY = Math.min(baseY, lt.y - 0.15);
+      const rbY = Math.min(baseY, rt.y - 0.15);
+      wallPos.push(
+        lt.x, lt.y, lt.z,
+        rt.x, rt.y, rt.z,
+        lt.x, lbY, lt.z,
+        rt.x, rbY, rt.z
+      );
+    }
 
     if (i < segs) {
       const ra = i * 2;
       roadIdx.push(ra, ra + 1, ra + 2, ra + 1, ra + 3, ra + 2);
-      const wa = i * 4;
-      const wb = (i + 1) * 4;
-      wallIdx.push(wa + 0, wa + 2, wb + 0, wb + 0, wa + 2, wb + 2);
-      wallIdx.push(wa + 1, wb + 1, wa + 3, wb + 1, wb + 3, wa + 3);
+      if (!thinOnly) {
+        const wa = i * 4;
+        const wb = (i + 1) * 4;
+        wallIdx.push(wa + 0, wa + 2, wb + 0, wb + 0, wa + 2, wb + 2);
+        wallIdx.push(wa + 1, wb + 1, wa + 3, wb + 1, wb + 3, wa + 3);
+      }
     }
   }
 
-  const wallGeo = new THREE.BufferGeometry();
-  wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
-  wallGeo.setIndex(wallIdx);
-  wallGeo.computeVertexNormals();
-  const wallMesh = new THREE.Mesh(
-    wallGeo,
-    new THREE.MeshLambertMaterial({
+  if (!thinOnly) {
+    const wallGeo = new THREE.BufferGeometry();
+    wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallPos, 3));
+    wallGeo.setIndex(wallIdx);
+    wallGeo.computeVertexNormals();
+    const wMat = new THREE.MeshLambertMaterial({
       color: wallColor,
       side: THREE.DoubleSide,
       polygonOffset: true,
       polygonOffsetFactor: 1,
       polygonOffsetUnits: 1,
-    })
-  );
-  wallMesh.renderOrder = 0;
-  parent.add(wallMesh);
+    });
+    if (registry) registry.wallMats.push(wMat);
+    const wallMesh = new THREE.Mesh(wallGeo, wMat);
+    wallMesh.renderOrder = 0;
+    parent.add(wallMesh);
+  }
 
   const roadGeo = new THREE.BufferGeometry();
   roadGeo.setAttribute('position', new THREE.Float32BufferAttribute(roadPos, 3));
   roadGeo.setIndex(roadIdx);
   roadGeo.computeVertexNormals();
-  const roadMesh = new THREE.Mesh(
-    roadGeo,
-    new THREE.MeshLambertMaterial({
-      color: roadColor,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
-  );
+  const rMat = new THREE.MeshLambertMaterial({
+    color: roadColor,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  if (registry) registry.roadMats.push(rMat);
+  const roadMesh = new THREE.Mesh(roadGeo, rMat);
   roadMesh.renderOrder = 0;
   parent.add(roadMesh);
 
@@ -557,78 +653,9 @@ function addSlopedRoadEmbankment(
     transparent: true,
     opacity: edgeOpacity,
   });
+  if (registry) registry.terrainEdgeMats.push(edgeMat);
   parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lift(leftTop)), edgeMat));
   parent.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(lift(rightTop)), edgeMat));
-}
-
-/**
- * Compact neat rear hillside strip right behind the rear sloping road (no sprawling messy outer terrain!).
- */
-function addCompactRearSlope(
-  parent: THREE.Object3D,
-  xMin: number,
-  xMax: number,
-  zMin: number,
-  zMax: number,
-  heightFn: (x: number, z: number) => number
-) {
-  const nx = 28;
-  const nz = 12;
-  const positions: number[] = [];
-  const indices: number[] = [];
-  for (let iz = 0; iz <= nz; iz++) {
-    const z = zMin + ((zMax - zMin) * iz) / nz;
-    for (let ix = 0; ix <= nx; ix++) {
-      const x = xMin + ((xMax - xMin) * ix) / nx;
-      positions.push(x, heightFn(x, z), z);
-    }
-  }
-  const stride = nx + 1;
-  for (let iz = 0; iz < nz; iz++) {
-    for (let ix = 0; ix < nx; ix++) {
-      const a = iz * stride + ix;
-      const b = a + 1;
-      const c = a + stride;
-      const d = c + 1;
-      indices.push(a, c, b, b, c, d);
-    }
-  }
-
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geo.setIndex(indices);
-  geo.computeVertexNormals();
-
-  const mesh = new THREE.Mesh(
-    geo,
-    new THREE.MeshLambertMaterial({
-      color: 0xcbe8ce,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: 2,
-      polygonOffsetUnits: 2,
-    })
-  );
-  mesh.renderOrder = -1;
-  parent.add(mesh);
-
-  // Subtle green architectural contour lines along the compact rear slope
-  const contourMat = new THREE.LineBasicMaterial({
-    color: 0x9ec6a2,
-    transparent: true,
-    opacity: 0.6,
-  });
-  for (let r = 1; r <= 4; r++) {
-    const z = zMin + ((zMax - zMin) * r) / 5;
-    const pts: THREE.Vector3[] = [];
-    for (let ix = 0; ix <= nx; ix++) {
-      const x = xMin + ((xMax - xMin) * ix) / nx;
-      pts.push(new THREE.Vector3(x, heightFn(x, z) + 0.03, z));
-    }
-    parent.add(
-      new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), contourMat)
-    );
-  }
 }
 
 /**
@@ -645,8 +672,8 @@ function addSkybridge(
   const len = Math.abs(zTo - zFrom);
   const cz = (zFrom + zTo) / 2;
   addArchBox(parent, width, 0.15, len, x, y, cz, {
-    fill: 0xf7f7f3,
-    edgeColor: 0x64748b,
+    fill: 0xffffff,
+    edgeColor: 0x475569,
     edgeOpacity: 0.72,
     solid: true,
   });
@@ -672,7 +699,7 @@ function addSkybridge(
 }
 
 /**
- * Adds the authentic rear-right 3F outdoor steel staircase rising from the pedestrian-side concrete abutment
+ * Adds the authentic rear-right 3F outdoor steel staircase rising from the pedestrian-side abutment
  * up 1 story onto the 3F skybridge landing — strictly IN FRONT OF (never crossing) the rear vehicle road.
  */
 function addRear3FSteelStairs(
@@ -686,14 +713,14 @@ function addRear3FSteelStairs(
   steps = 9
 ) {
   addArchBox(parent, width + 0.42, 0.52, 0.68, x, bottomY - 0.22, bottomZ - 0.2, {
-    fill: 0xf7f7f3,
+    fill: 0xffffff,
     edgeColor: 0x94a3b8,
     edgeOpacity: 0.6,
     solid: true,
   });
 
   const colMat = new THREE.LineBasicMaterial({
-    color: 0x475569,
+    color: 0x334155,
     transparent: true,
     opacity: 0.76,
   });
@@ -765,9 +792,9 @@ function addWindowOutline(
   const line = new THREE.LineSegments(
     edges,
     new THREE.LineBasicMaterial({
-      color: 0x64748b,
+      color: 0x475569,
       transparent: true,
-      opacity: 0.48,
+      opacity: 0.56,
     })
   );
   line.position.set(x, y, z);
@@ -821,9 +848,9 @@ function addSlidingGlassDoor(
     new THREE.LineSegments(
       lineGeo,
       new THREE.LineBasicMaterial({
-        color: 0x475569,
+        color: 0x334155,
         transparent: true,
-        opacity: 0.62,
+        opacity: 0.68,
       })
     )
   );
@@ -840,8 +867,9 @@ function addPitchedRoof(
   x: number,
   baseY: number,
   z: number,
-  roofColor = 0xf4f7fa,
-  edgeColor = 0x334155
+  roofColor = 0xf8fafc,
+  edgeColor = 0x1e293b,
+  registry?: MaterialRegistry
 ) {
   const hw = w / 2;
   const hd = d / 2;
@@ -861,7 +889,7 @@ function addPitchedRoof(
   const mat = new THREE.MeshBasicMaterial({
     color: roofColor,
     transparent: true,
-    opacity: 0.45,
+    opacity: 0.48,
     depthWrite: false,
   });
   const mesh = new THREE.Mesh(extrudeGeo, mat);
@@ -869,16 +897,13 @@ function addPitchedRoof(
   mesh.renderOrder = 4;
 
   const edges = new THREE.EdgesGeometry(extrudeGeo, 15);
-  mesh.add(
-    new THREE.LineSegments(
-      edges,
-      new THREE.LineBasicMaterial({
-        color: edgeColor,
-        transparent: true,
-        opacity: 0.75,
-      })
-    )
-  );
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: edgeColor,
+    transparent: true,
+    opacity: 0.84,
+  });
+  if (registry) registry.buildingEdgeMats.push(edgeMat);
+  mesh.add(new THREE.LineSegments(edges, edgeMat));
   parent.add(mesh);
 }
 
@@ -902,9 +927,9 @@ function addDescendingRetainingStairs(
     const sx = topX + dx * (i + 0.5);
     const sy = topY - dy * (i + 0.5);
     addArchBox(parent, stepW, dy, depth, sx, sy, z, {
-      fill: 0xf7f7f3,
+      fill: 0xffffff,
       edgeColor: 0x94a3b8,
-      edgeOpacity: 0.45,
+      edgeOpacity: 0.5,
       solid: true,
     });
   }
@@ -915,13 +940,57 @@ function addDescendingRetainingStairs(
         new THREE.Vector3(topX, topY + 0.68, railZ),
         new THREE.Vector3(botX, botY + 0.68, railZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.6 })
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.65 })
     )
   );
 }
 
 /**
- * Terrain-hugging natural hillside stepped path (clean warm-sand ramp + tread tick lines).
+ * Forward-facing outdoor staircase descending along local +Z (e.g., right side of small viewing deck
+ * descending forward down to the same Y=0.0 plane as the lower dining pergola).
+ */
+function addForwardDescendingStairs(
+  parent: THREE.Object3D,
+  width: number,
+  topZ: number,
+  botZ: number,
+  topY: number,
+  botY: number,
+  steps = 10
+) {
+  const dz = (botZ - topZ) / steps;
+  const dy = (topY - botY) / steps;
+  const stepD = Math.abs(dz);
+  for (let i = 0; i < steps; i++) {
+    const sz = topZ + dz * (i + 0.5);
+    const sy = topY - dy * (i + 0.5);
+    addArchBox(parent, width, dy, stepD, 0, sy, sz, {
+      fill: 0xffffff,
+      edgeColor: 0x94a3b8,
+      edgeOpacity: 0.52,
+      solid: true,
+    });
+  }
+  const railMat = new THREE.LineBasicMaterial({
+    color: 0x475569,
+    transparent: true,
+    opacity: 0.68,
+  });
+  for (const dx of [-width / 2, width / 2]) {
+    parent.add(
+      new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(dx, topY + 0.68, topZ),
+          new THREE.Vector3(dx, botY + 0.68, botZ),
+        ]),
+        railMat
+      )
+    );
+  }
+}
+
+/**
+ * Terrain-hugging natural hillside stepped path (climbing beside Main Lodge all the way to 3F top parking!).
  */
 function addHillsideSlopeSteps(
   parent: THREE.Object3D,
@@ -931,21 +1000,24 @@ function addHillsideSlopeSteps(
   endZ: number,
   startY: number,
   endY: number,
-  steps: number
+  steps: number,
+  registry?: MaterialRegistry
 ) {
   const run = Math.abs(endZ - startZ);
   const rise = endY - startY;
   const slopeLen = Math.hypot(run, rise);
   const angle = Math.atan2(rise, run);
+  const rampMat = new THREE.MeshLambertMaterial({
+    color: 0xf5ece0,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+    polygonOffsetUnits: -1,
+  });
+  if (registry) registry.roadMats.push(rampMat);
   const slopePlane = new THREE.Mesh(
     new THREE.PlaneGeometry(width + 0.4, slopeLen),
-    new THREE.MeshLambertMaterial({
-      color: 0xf3efe6,
-      side: THREE.DoubleSide,
-      polygonOffset: true,
-      polygonOffsetFactor: -1,
-      polygonOffsetUnits: -1,
-    })
+    rampMat
   );
   slopePlane.position.set(x, (startY + endY) / 2 - 0.04, (startZ + endZ) / 2);
   slopePlane.rotation.x = -Math.PI / 2 + angle;
@@ -965,7 +1037,7 @@ function addHillsideSlopeSteps(
   parent.add(
     new THREE.LineSegments(
       treadGeo,
-      new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
+      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
     )
   );
 
@@ -975,7 +1047,7 @@ function addHillsideSlopeSteps(
         new THREE.Vector3(x + width / 2 + 0.06, startY + 0.62, startZ),
         new THREE.Vector3(x + width / 2 + 0.06, endY + 0.62, endZ),
       ]),
-      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 })
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.6 })
     )
   );
 }
@@ -993,16 +1065,16 @@ function addFencedPatio(
   withFrontRail = true
 ) {
   addArchBox(parent, w, 0.08, d, x, baseY + 0.04, z, {
-    fill: 0xf7f7f3,
-    edgeColor: 0xb8c5ba,
+    fill: 0xffffff,
+    edgeColor: 0xcbd5e1,
     edgeOpacity: 0.72,
     solid: true,
   });
   addArchBox(parent, Math.min(1.15, w * 0.42), 0.4, Math.min(0.66, d * 0.42), x, baseY + 0.28, z, {
     fill: 0xffffff,
-    opacity: 0.62,
+    opacity: 0.65,
     edgeColor: 0x94a3b8,
-    edgeOpacity: 0.55,
+    edgeOpacity: 0.58,
     renderOrder: 3,
   });
   if (withFrontRail) {
@@ -1017,7 +1089,7 @@ function addFencedPatio(
           new THREE.Vector3(x + hw, ry, z + hd),
           new THREE.Vector3(x + hw, ry, z - hd),
         ]),
-        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.58 })
+        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.6 })
       )
     );
   }
@@ -1029,7 +1101,7 @@ function addFencedPatio(
 function buildPyramidTentLocal(parent: THREE.Object3D, size = 2.1) {
   const half = size / 2;
   const postMat = new THREE.LineBasicMaterial({
-    color: 0x94a3b8,
+    color: 0x64748b,
     transparent: true,
     opacity: 0.68,
   });
@@ -1051,9 +1123,9 @@ function buildPyramidTentLocal(parent: THREE.Object3D, size = 2.1) {
   const canopyMesh = new THREE.Mesh(
     canopyGeo,
     new THREE.MeshBasicMaterial({
-      color: 0xf7f7f3,
+      color: 0xf8fafc,
       transparent: true,
-      opacity: 0.5,
+      opacity: 0.52,
       depthWrite: false,
     })
   );
@@ -1062,7 +1134,7 @@ function buildPyramidTentLocal(parent: THREE.Object3D, size = 2.1) {
   canopyMesh.add(
     new THREE.LineSegments(
       new THREE.EdgesGeometry(canopyGeo),
-      new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72 })
+      new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.76 })
     )
   );
   parent.add(canopyMesh);
@@ -1076,7 +1148,7 @@ function buildPyramidTentLocal(parent: THREE.Object3D, size = 2.1) {
 }
 
 /**
- * Tree Option 2: Frosted translucent architectural scale-model cedar tree.
+ * Frosted translucent architectural scale-model cedar tree (with live theme material registration).
  */
 function addFrostedCedarTree(
   parent: THREE.Object3D,
@@ -1084,22 +1156,24 @@ function addFrostedCedarTree(
   baseY: number,
   z: number,
   height = 5.2,
-  radius = 1.35
+  radius = 1.35,
+  registry?: MaterialRegistry
 ) {
   const stemH = height * 0.28;
   const stem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.08, 0.11, stemH, 8),
-    new THREE.MeshLambertMaterial({ color: 0xb7c6ba })
+    new THREE.MeshLambertMaterial({ color: 0xc2cfc5 })
   );
   stem.position.set(x, baseY + stemH / 2, z);
   parent.add(stem);
 
   const canopyMat = new THREE.MeshLambertMaterial({
-    color: 0xbadbc0,
+    color: 0xc6e3cb,
     transparent: true,
-    opacity: 0.66,
+    opacity: 0.56,
     depthWrite: false,
   });
+  if (registry) registry.treeCanopyMats.push(canopyMat);
 
   const lowerCone = new THREE.Mesh(
     new THREE.ConeGeometry(radius, height * 0.52, 16),
@@ -1119,7 +1193,7 @@ function addFrostedCedarTree(
 }
 
 /**
- * Tree Option 2: Frosted translucent architectural scale-model round broadleaf tree.
+ * Frosted translucent architectural scale-model round broadleaf tree.
  */
 function addFrostedRoundTree(
   parent: THREE.Object3D,
@@ -1127,24 +1201,28 @@ function addFrostedRoundTree(
   baseY: number,
   z: number,
   height = 4.2,
-  radius = 1.35
+  radius = 1.35,
+  registry?: MaterialRegistry
 ) {
   const stemH = height * 0.48;
   const stem = new THREE.Mesh(
     new THREE.CylinderGeometry(0.07, 0.1, stemH, 8),
-    new THREE.MeshLambertMaterial({ color: 0xb7c6ba })
+    new THREE.MeshLambertMaterial({ color: 0xc2cfc5 })
   );
   stem.position.set(x, baseY + stemH / 2, z);
   parent.add(stem);
 
+  const canopyMat = new THREE.MeshLambertMaterial({
+    color: 0xc6e3cb,
+    transparent: true,
+    opacity: 0.56,
+    depthWrite: false,
+  });
+  if (registry) registry.treeCanopyMats.push(canopyMat);
+
   const sphere = new THREE.Mesh(
     new THREE.SphereGeometry(radius, 18, 14),
-    new THREE.MeshLambertMaterial({
-      color: 0xc4e2c8,
-      transparent: true,
-      opacity: 0.6,
-      depthWrite: false,
-    })
+    canopyMat
   );
   sphere.scale.set(1, 0.92, 1);
   sphere.position.set(x, baseY + stemH + radius * 0.7, z);
@@ -1209,11 +1287,13 @@ function addSwitchbackStaircase(
 }
 
 /**
- * Interactive WebGL 3D Architectural Site Model (Light-Green Option 2 + Frosted Model Trees + Built-In 3D Layout Editor):
- * - Soft Lalashan meadow-green grass terraces (#D6EED8) + bright warm-white concrete retaining walls (#F7F7F3) + sand-cream roads (#F3EFE6)
- * - Compact, crisp campus baseplate with neat rear hillside backdrop (no sprawling messy outer terrain)
- * - Non-overlapping objects: Dining stairs shifted far-left landing flush at cooking pergola left edge; Signboard clean at entrance
- * - Built-in "編輯配置" mode powered by Three.js TransformControls (translate/rotate/scale + numeric inputs + localStorage + Copy JSON)
+ * Interactive WebGL 3D Architectural Site Model:
+ * - Whisper-light thin terrain by default (3-way toggle: 極淡薄層 / 完整地形 / 隱藏地形), zero bulky rear hillside
+ * - Clear 3-way color separation: pale mint grass (#EEF7F0) + warm sand road (#F5ECE0) + pure white walls (#FFFFFF)
+ * - Buildings & 15 rooms are the crisp visual hero with closer default framing & room-only labels by default (facilities off by default)
+ * - Accurate geometry: flat open lower-left parking yard meeting road cleanly, flush signboard on wall,
+ *   right hillside stairs climbing all the way to 3F top parking, forward-facing stairs on right of small deck down to same Y=0 plane as dining pergola
+ * - Built-in dual-tab 3D Editor: TransformControls (Position/Rotate/Scale) + Live Appearance (Colors/Opacities) + Copy JSON
  */
 export function Campus3DFloorplan({
   rooms,
@@ -1236,12 +1316,15 @@ export function Campus3DFloorplan({
   const [activeZone, setActiveZone] = useState<HighlightZoneId>('all');
   const [selectedParkingId, setSelectedParkingId] =
     useState<ParkingSpotId | null>(null);
-  const [showLabels, setShowLabels] = useState(true);
+  const [terrainMode, setTerrainMode] = useState<TerrainMode>('soft');
+  const [showRoomLabels, setShowRoomLabels] = useState(true);
+  const [showFacilityLabels, setShowFacilityLabels] = useState(false); // OFF by default per user request!
   const [showTrees, setShowTrees] = useState(true);
   const [hoveredRoomId, setHoveredRoomId] = useState<string | null>(null);
 
-  // Interactive 3D Layout Editor State
+  // Interactive Dual-Tab 3D Layout + Appearance Editor State
   const [isEditMode, setIsEditMode] = useState(false);
+  const [editorTab, setEditorTab] = useState<EditorTab>('transform');
   const [selectedEditId, setSelectedEditId] = useState<string>('signboard');
   const [transformMode, setTransformMode] = useState<TransformMode>('translate');
   const [activeTransform, setActiveTransform] = useState<SavedTransform>({
@@ -1251,11 +1334,16 @@ export function Campus3DFloorplan({
     rotY: 0,
     scale: 1,
   });
+  const [appearance, setAppearance] = useState<AppearanceConfig>(() =>
+    loadSavedAppearance()
+  );
   const [copiedJson, setCopiedJson] = useState(false);
 
   const activeZoneRef = useRef<HighlightZoneId>(activeZone);
   const hoveredRoomIdRef = useRef<string | null>(hoveredRoomId);
   const isEditModeRef = useRef<boolean>(isEditMode);
+  const showFacilityLabelsRef = useRef<boolean>(showFacilityLabels);
+  const appearanceRef = useRef<AppearanceConfig>(appearance);
 
   const byCode = useMemo(
     () => new Map(rooms.map((room) => [room.code, room])),
@@ -1282,6 +1370,8 @@ export function Campus3DFloorplan({
     activeZoneRef.current = activeZone;
     hoveredRoomIdRef.current = hoveredRoomId;
     isEditModeRef.current = isEditMode;
+    showFacilityLabelsRef.current = showFacilityLabels;
+    appearanceRef.current = appearance;
     callbacksRef.current = {
       rooms,
       byCode,
@@ -1297,6 +1387,8 @@ export function Campus3DFloorplan({
     activeZone,
     hoveredRoomId,
     isEditMode,
+    showFacilityLabels,
+    appearance,
     rooms,
     byCode,
     stayMap,
@@ -1316,12 +1408,14 @@ export function Campus3DFloorplan({
     ) => void;
     updateRoomColors: () => void;
     setTreesVisible: (visible: boolean) => void;
+    setTerrainMode: (mode: TerrainMode) => void;
+    applyAppearance: (cfg: AppearanceConfig) => void;
     setEditorAttached: (editOn: boolean, id: string | null) => void;
     setEditorMode: (mode: TransformMode) => void;
     applyNumericTransform: (id: string, next: SavedTransform) => void;
     resetEditableObject: (id: string) => void;
     resetAllEditableObjects: () => void;
-    exportTransformsJson: () => string;
+    exportConfigJson: () => string;
   } | null>(null);
 
   const getRoomVisual = (room: Room) => {
@@ -1407,17 +1501,27 @@ export function Campus3DFloorplan({
     controls.enableDamping = true;
     controls.dampingFactor = 0.08;
     controls.target.set(...ZONE_CAMERA_PRESETS.all.target);
-    controls.minDistance = 10;
-    controls.maxDistance = 76;
+    controls.minDistance = 9;
+    controls.maxDistance = 74;
     controls.maxPolarAngle = Math.PI / 2 - 0.05;
     controls.minPolarAngle = 0.14;
     controls.update();
 
-    /* ==================== 0. HIGH-KEY SUNLIT ARCHITECTURAL LIGHTING ==================== */
-    scene.add(new THREE.HemisphereLight(0xffffff, 0xf7faf7, 0.94));
-    const keyLight = new THREE.DirectionalLight(0xffffff, 0.24);
+    /* ==================== 0. HIGH-KEY LUMINOUS LIGHTING ==================== */
+    scene.add(new THREE.HemisphereLight(0xffffff, 0xfcfdfc, 0.96));
+    const keyLight = new THREE.DirectionalLight(0xffffff, 0.22);
     keyLight.position.set(18, 44, 28);
     scene.add(keyLight);
+
+    const matRegistry: MaterialRegistry = {
+      grassMats: [],
+      roadMats: [],
+      wallMats: [],
+      buildingWallMats: [],
+      buildingEdgeMats: [],
+      terrainEdgeMats: [],
+      treeCanopyMats: [],
+    };
 
     /* ==================== EDITABLE OBJECT REGISTRY ==================== */
     const savedMap = loadSavedTransforms();
@@ -1484,175 +1588,26 @@ export function Campus3DFloorplan({
       return out;
     };
 
-    /* ==================== 1. COMPACT LALASHAN MEADOW-GREEN TERRAIN & ROADS (OPTION 2) ==================== */
-    const terrainGroup = new THREE.Group();
-    scene.add(terrainGroup);
+    /* ==================== 1. TERRAIN: DUAL LAYER ('soft' THIN PLANES vs. 'full' SOLID WALLS) ==================== */
+    // NO bulky outer rear mountain backdrop — ultra-clean compact campus footprint!
+    const terrainThinGroup = new THREE.Group();
+    const terrainFullGroup = new THREE.Group();
+    scene.add(terrainThinGroup, terrainFullGroup);
 
-    // 1A. Compact neat rear hillside strip right behind the rear sloping road (Z: -10.5 .. -16.5; NO sprawling clutter!)
-    addCompactRearSlope(terrainGroup, -22.2, 23.2, -16.5, -10.5, (x, z) => {
-      const backDist = Math.max(0, -10.5 - z);
-      const roadElev =
-        x < -12
-          ? 3.25
-          : x < 14.5
-            ? 3.25 + ((x + 12) / 26.5) * 5.0
-            : 8.25;
-      return roadElev + 1.2 + backDist * 0.48;
-    });
-
-    // Upper rear retaining wall right along the back edge of the rear sloping vehicle road
-    const rearWallCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-22.4, 4.4, -5.8),
-      new THREE.Vector3(-17.0, 4.5, -7.2),
-      new THREE.Vector3(-11.5, 5.0, -8.5),
-      new THREE.Vector3(-6.0, 5.8, -9.6),
-      new THREE.Vector3(2.0, 7.1, -10.7),
-      new THREE.Vector3(10.0, 8.4, -10.9),
-      new THREE.Vector3(15.0, 9.5, -11.9),
-      new THREE.Vector3(22.6, 9.6, -11.9),
-    ]);
-    const rwSegs = 40;
-    const rwPos: number[] = [];
-    const rwIdx: number[] = [];
-    const rwTopLine: THREE.Vector3[] = [];
-    for (let i = 0; i <= rwSegs; i++) {
-      const p = rearWallCurve.getPoint(i / rwSegs);
-      rwTopLine.push(new THREE.Vector3(p.x, p.y + 0.02, p.z));
-      rwPos.push(p.x, p.y, p.z, p.x, p.y - 2.0, p.z);
-      if (i < rwSegs) {
-        const a = i * 2;
-        rwIdx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2);
-      }
-    }
-    const rwGeo = new THREE.BufferGeometry();
-    rwGeo.setAttribute('position', new THREE.Float32BufferAttribute(rwPos, 3));
-    rwGeo.setIndex(rwIdx);
-    rwGeo.computeVertexNormals();
-    terrainGroup.add(
-      new THREE.Mesh(
-        rwGeo,
-        new THREE.MeshLambertMaterial({ color: 0xf7f7f3, side: THREE.DoubleSide })
-      )
-    );
-    terrainGroup.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(rwTopLine),
-        new THREE.LineBasicMaterial({ color: 0x9ec0a2, transparent: true, opacity: 0.72 })
-      )
-    );
-
-    // 1B. Continuous Access Road: starts STRICTLY at Entrance Signboard -> hugs retaining wall -> left hairpin -> BEHIND 10-car lot
+    // 1A. Continuous Access Road: starts STRICTLY at Entrance Signboard -> rises smoothly to Y=0.0 right alongside
+    // the flat lower-left parking yard (ZERO wedge gap!) -> left hairpin -> BEHIND 10-car upper lot!
     const accessRoadWidth = 2.3;
     const accessRoadCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(9.0, -1.42, 10.85),
-      new THREE.Vector3(1.2, -1.42, 11.4),
-      new THREE.Vector3(-8.4, -1.08, 10.15),
-      new THREE.Vector3(-16.6, -0.05, 6.8),
-      new THREE.Vector3(-21.6, 1.45, 2.0),
-      new THREE.Vector3(-21.4, 2.98, -3.5),
-      new THREE.Vector3(-16.5, 3.04, -5.8),
-      new THREE.Vector3(-11.5, 3.45, -7.2),
+      new THREE.Vector3(8.5, -1.4, 10.65),
+      new THREE.Vector3(1.2, -1.35, 11.25),
+      new THREE.Vector3(-7.4, -0.7, 10.0),
+      new THREE.Vector3(-14.8, 0.0, 7.2), // seamlessly meets flat lower-left open parking yard at Y = 0.0!
+      new THREE.Vector3(-20.8, 1.45, 2.2),
+      new THREE.Vector3(-21.0, 2.98, -3.5),
+      new THREE.Vector3(-16.2, 3.04, -5.8),
+      new THREE.Vector3(-11.4, 3.45, -7.2),
     ]);
-    addSlopedRoadEmbankment(terrainGroup, accessRoadCurve, accessRoadWidth, -1.65, {
-      roadColor: 0xf3efe6,
-      wallColor: 0xf7f7f3,
-      edgeColor: 0xa2aba3,
-      edgeOpacity: 0.65,
-      segs: 72,
-    });
 
-    // Lower Crescent Terrace Slab (Meadow-green lawn top + warm-white concrete retaining wall, ZERO gap to road!)
-    const roadEdgeSamples = sampleRoadEdges(accessRoadCurve, accessRoadWidth - 0.14, 48);
-    const lowerShape = new THREE.Shape();
-    lowerShape.moveTo(-21.5, 10.5);
-    for (let i = 34; i >= 0; i--) {
-      const p = roadEdgeSamples.rightTop[i];
-      lowerShape.lineTo(p.x, -p.z);
-    }
-    lowerShape.quadraticCurveTo(16.5, -8.5, 25.8, 1.5);
-    lowerShape.lineTo(24.6, 10.5);
-    lowerShape.closePath();
-    addContourSlab(terrainGroup, lowerShape, 1.62, -1.62, {
-      topColor: 0xd6eed8,
-      wallColor: 0xf7f7f3,
-      edgeColor: 0x9ec0a2,
-      edgeOpacity: 0.78,
-    });
-
-    // Upper Crescent Terrace Slab (Meadow-green lawn top + warm-white concrete retaining wall)
-    const upperShape = new THREE.Shape();
-    upperShape.moveTo(-20.4, 4.2);
-    upperShape.quadraticCurveTo(-18.8, -3.5, -8.4, -3.5);
-    upperShape.lineTo(11.0, -3.5);
-    upperShape.quadraticCurveTo(15.2, -3.2, 24.0, 2.8);
-    upperShape.lineTo(23.5, 10.4);
-    upperShape.lineTo(-20.4, 10.4);
-    upperShape.closePath();
-    addContourSlab(terrainGroup, upperShape, 3.0, 0.0, {
-      topColor: 0xdaf0dc,
-      wallColor: 0xf7f7f3,
-      edgeColor: 0x9ec0a2,
-      edgeOpacity: 0.76,
-    });
-
-    // Left Main 10-Car Parking Lot Gravel/Concrete Apron Overlay (clearly distinct from meadow grass!)
-    const mainParkingPadShape = new THREE.Shape();
-    mainParkingPadShape.moveTo(-19.8, 3.6);
-    mainParkingPadShape.quadraticCurveTo(-18.4, -2.8, -11.4, -2.9);
-    mainParkingPadShape.lineTo(-11.4, 3.6);
-    mainParkingPadShape.closePath();
-    addContourSlab(terrainGroup, mainParkingPadShape, 0.06, 2.98, {
-      topColor: 0xf3efe6,
-      wallColor: 0xf3efe6,
-      edgeColor: 0xc2c8be,
-      edgeOpacity: 0.7,
-    });
-    for (let i = 0; i < 5; i++) {
-      const px = -18.8 + i * 1.65;
-      terrainGroup.add(
-        new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(px, 3.06, 0.3),
-            new THREE.Vector3(px + 0.18, 3.06, 2.2),
-          ]),
-          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.62 })
-        )
-      );
-      terrainGroup.add(
-        new THREE.Line(
-          new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(px, 3.06, -3.2),
-            new THREE.Vector3(px + 0.18, 3.06, -1.4),
-          ]),
-          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.52 })
-        )
-      );
-    }
-
-    // Rear 2F Pedestrian Walkway behind Main Lodge (Z: -6.2 .. -8.6, Y = 5.65 — IN FRONT OF rear vehicle road!)
-    const rearWalkwayShape = new THREE.Shape();
-    rearWalkwayShape.moveTo(0.2, 6.2);
-    rearWalkwayShape.lineTo(10.6, 6.2);
-    rearWalkwayShape.lineTo(10.6, 8.6);
-    rearWalkwayShape.lineTo(0.2, 8.6);
-    rearWalkwayShape.closePath();
-    addContourSlab(terrainGroup, rearWalkwayShape, 2.65, 3.0, {
-      topColor: 0xf3efe6,
-      wallColor: 0xf7f7f3,
-      edgeColor: 0x94a3b8,
-      edgeOpacity: 0.7,
-    });
-    terrainGroup.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints([
-          new THREE.Vector3(0.3, 6.38, -6.24),
-          new THREE.Vector3(10.4, 6.38, -6.24),
-        ]),
-        new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.62 })
-      )
-    );
-
-    // Continuous Rear Sloping Vehicle Road (BEHIND the 2F pedestrian walkway & 3F stairs!)
     const rearDrivewayCurve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(-11.8, 3.42, -7.12),
       new THREE.Vector3(-7.4, 4.25, -8.35),
@@ -1661,38 +1616,135 @@ export function Campus3DFloorplan({
       new THREE.Vector3(8.8, 7.05, -9.85),
       new THREE.Vector3(14.4, 8.25, -9.8),
     ]);
-    addSlopedRoadEmbankment(terrainGroup, rearDrivewayCurve, 2.15, 3.0, {
-      roadColor: 0xf3efe6,
-      wallColor: 0xf7f7f3,
-      edgeColor: 0xa2aba3,
-      edgeOpacity: 0.65,
-      segs: 56,
-    });
 
-    // Minimalist valley-rim walkway railing along front edge of lower lawn (clear of signboard & tandem parking)
-    const valleyCurve = new THREE.CatmullRomCurve3([
-      new THREE.Vector3(-5.8, 0.65, 9.05),
-      new THREE.Vector3(1.0, 0.65, 9.65),
-      new THREE.Vector3(7.2, 0.65, 9.25),
-    ]);
-    terrainGroup.add(
-      new THREE.Line(
-        new THREE.BufferGeometry().setFromPoints(valleyCurve.getPoints(18)),
-        new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.55 })
-      )
-    );
-    for (let i = 0; i <= 4; i++) {
-      const p = valleyCurve.getPoint(i / 4);
-      terrainGroup.add(
+    // Lower Terrace Shape (Y = 0.0): extends FLAT all the way left to meet the road cleanly (ZERO gap/wedge!)
+    // AND extends seamlessly right on the SAME flat Y=0.0 plane to the lower room under small deck & dining pergola!
+    const roadEdgeSamples = sampleRoadEdges(accessRoadCurve, accessRoadWidth - 0.14, 48);
+    const lowerShape = new THREE.Shape();
+    lowerShape.moveTo(-21.2, 10.4);
+    for (let i = 34; i >= 0; i--) {
+      const p = roadEdgeSamples.rightTop[i];
+      lowerShape.lineTo(p.x, -p.z);
+    }
+    lowerShape.quadraticCurveTo(16.5, -8.5, 25.6, 1.5);
+    lowerShape.lineTo(24.4, 10.4);
+    lowerShape.closePath();
+
+    // Upper Terrace Shape (Y = 3.0): 10-car Parking -> Villa -> Cabin -> Main Lodge
+    const upperShape = new THREE.Shape();
+    upperShape.moveTo(-20.2, 4.2);
+    upperShape.quadraticCurveTo(-18.6, -3.5, -8.4, -3.5);
+    upperShape.lineTo(11.0, -3.5);
+    upperShape.quadraticCurveTo(14.2, -3.2, 16.4, 2.5);
+    upperShape.lineTo(16.4, 10.2);
+    upperShape.lineTo(-20.2, 10.2);
+    upperShape.closePath();
+
+    // Main 10-car Parking Pad Shape
+    const mainParkingPadShape = new THREE.Shape();
+    mainParkingPadShape.moveTo(-19.6, 3.6);
+    mainParkingPadShape.quadraticCurveTo(-18.2, -2.8, -11.4, -2.9);
+    mainParkingPadShape.lineTo(-11.4, 3.6);
+    mainParkingPadShape.closePath();
+
+    // Rear 2F Pedestrian Walkway Shape (Y = 5.65, strictly IN FRONT OF rear vehicle road!)
+    const rearWalkwayShape = new THREE.Shape();
+    rearWalkwayShape.moveTo(0.2, 6.2);
+    rearWalkwayShape.lineTo(10.6, 6.2);
+    rearWalkwayShape.lineTo(10.6, 8.6);
+    rearWalkwayShape.lineTo(0.2, 8.6);
+    rearWalkwayShape.closePath();
+
+    // Build BOTH 'soft' (thin airy layers — DEFAULT!) and 'full' (full solid white retaining walls)
+    const populateTerrainVariant = (target: THREE.Group, isThin: boolean) => {
+      addSlopedRoad(target, accessRoadCurve, accessRoadWidth, -1.65, {
+        thinOnly: isThin,
+        segs: 72,
+        registry: matRegistry,
+      });
+      addSlopedRoad(target, rearDrivewayCurve, 2.15, 3.0, {
+        thinOnly: isThin,
+        segs: 56,
+        registry: matRegistry,
+      });
+
+      addContourSlab(target, lowerShape, isThin ? 0.14 : 1.62, isThin ? -0.14 : -1.62, {
+        topRole: 'grass',
+        registry: matRegistry,
+      });
+      addContourSlab(target, upperShape, isThin ? 0.14 : 3.0, isThin ? 2.86 : 0.0, {
+        topRole: 'grass',
+        registry: matRegistry,
+      });
+      addContourSlab(target, mainParkingPadShape, 0.06, 2.98, {
+        topRole: 'road',
+        topColor: 0xf5ece0,
+        registry: matRegistry,
+      });
+      addContourSlab(target, rearWalkwayShape, isThin ? 0.14 : 2.65, isThin ? 5.51 : 3.0, {
+        topRole: 'road',
+        topColor: 0xf5ece0,
+        registry: matRegistry,
+      });
+
+      // Subtle parking stall lines on the 10-car upper main parking lot
+      for (let i = 0; i < 5; i++) {
+        const px = -18.6 + i * 1.62;
+        const lineMat = new THREE.LineBasicMaterial({
+          color: 0x94a3b8,
+          transparent: true,
+          opacity: 0.52,
+        });
+        matRegistry.terrainEdgeMats.push(lineMat);
+        target.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(px, 3.06, 0.3),
+              new THREE.Vector3(px + 0.18, 3.06, 2.2),
+            ]),
+            lineMat
+          )
+        );
+        target.add(
+          new THREE.Line(
+            new THREE.BufferGeometry().setFromPoints([
+              new THREE.Vector3(px, 3.06, -3.2),
+              new THREE.Vector3(px + 0.18, 3.06, -1.4),
+            ]),
+            lineMat
+          )
+        );
+      }
+
+      // Slim handrail along front edge of 2F pedestrian walkway
+      target.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(p.x, 0.02, p.z),
-            new THREE.Vector3(p.x, 0.65, p.z),
+            new THREE.Vector3(0.3, 6.38, -6.24),
+            new THREE.Vector3(10.4, 6.38, -6.24),
           ]),
-          new THREE.LineBasicMaterial({ color: 0xcbd5e1, transparent: true, opacity: 0.55 })
+          new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.55 })
         )
       );
-    }
+
+      // Valley-rim railing along front edge of lower lawn
+      const valleyCurve = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(-5.8, 0.65, 9.05),
+        new THREE.Vector3(1.0, 0.65, 9.65),
+        new THREE.Vector3(7.0, 0.65, 9.25),
+      ]);
+      target.add(
+        new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(valleyCurve.getPoints(18)),
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.5 })
+        )
+      );
+    };
+
+    populateTerrainVariant(terrainThinGroup, true);
+    populateTerrainVariant(terrainFullGroup, false);
+    terrainThinGroup.visible = true;
+    terrainFullGroup.visible = false;
 
     /* ==================== 2. LANDMARK, PARKING & ROOM REGISTRY HELPERS ==================== */
     const roomEntries = new Map<string, Room3DEntry>();
@@ -1744,7 +1796,7 @@ export function Campus3DFloorplan({
       const floorMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.5,
+        opacity: 0.54,
       });
       const floorMesh = new THREE.Mesh(floorGeo, floorMat);
       floorMesh.position.set(cx, baseY + 0.08, cz);
@@ -1755,7 +1807,7 @@ export function Campus3DFloorplan({
       const volumeMat = new THREE.MeshBasicMaterial({
         color: 0xffffff,
         transparent: true,
-        opacity: 0.05,
+        opacity: 0.06,
         depthWrite: false,
       });
       const hitMesh = new THREE.Mesh(volGeo, volumeMat);
@@ -1787,105 +1839,95 @@ export function Campus3DFloorplan({
       });
     };
 
-    /* ==================== 3. EDITABLE OBJECTS (LOCAL-ORIGIN PIVOTS — ZERO OVERLAPS!) ==================== */
+    /* ==================== 3. EDITABLE OBJECTS (LOCAL-ORIGIN PIVOTS) ==================== */
 
-    // 3.1 入口招牌 (cleanly clear at road entrance!)
-    const signboardGroup = createEditableGroup('signboard', '入口招牌', 9.2, -1.42, 10.45, -10);
+    // 3.1 入口招牌 — mounted FLUSH directly against the front face of the lower retaining wall!
+    const signboardGroup = createEditableGroup('signboard', '入口招牌', 7.4, -1.32, 9.52, -7);
     {
-      const postMat = new THREE.LineBasicMaterial({ color: 0x5c4a3b });
-      for (const px of [-1.05, 1.05]) {
-        signboardGroup.add(
-          new THREE.Line(
-            new THREE.BufferGeometry().setFromPoints([
-              new THREE.Vector3(px, 0, 0),
-              new THREE.Vector3(px, 1.35, 0),
-            ]),
-            postMat
-          )
-        );
-      }
-      addArchBox(signboardGroup, 2.45, 0.95, 0.14, 0, 0.92, 0, {
+      addArchBox(signboardGroup, 2.55, 1.05, 0.12, 0, 0.62, 0, {
         fill: 0x8b6b4f,
         edgeColor: 0x5c4a3b,
         edgeOpacity: 0.9,
         solid: true,
       });
-      addArchBox(signboardGroup, 2.2, 0.72, 0.04, 0, 0.92, 0.08, {
+      addArchBox(signboardGroup, 2.28, 0.8, 0.04, 0, 0.62, 0.07, {
         fill: 0xfdfcf8,
         edgeColor: 0xd6c7b5,
         edgeOpacity: 0.8,
         solid: true,
       });
-      addLandmarkAnchor('signboard', '入口招牌', 0, 1.85, 0, signboardGroup);
+      addLandmarkAnchor('signboard', '入口招牌', 0, 1.65, 0.1, signboardGroup);
     }
 
-    // 3.2 下層停車場（2台車，前後停放 — 乾淨錯開觀景台樓梯與左側烹煮區）
+    // 3.2 下層停車場（景觀四人兩房木屋外整個平緩空地延伸至道路 — 前後停 2 台車！）
     const parkingLowerGroup = createEditableGroup(
       'parking-lower',
       '下層停車場（2車）',
-      -9.6,
+      -10.4,
       0.0,
-      7.65,
+      7.1,
       0
     );
     {
-      addArchBox(parkingLowerGroup, 2.15, 0.06, 3.6, 0, 0.03, 0, {
-        fill: 0xf3efe6,
-        edgeColor: 0x94a3b8,
-        edgeOpacity: 0.7,
+      addArchBox(parkingLowerGroup, 4.6, 0.05, 3.6, 0, 0.025, 0, {
+        fill: 0xf5ece0,
+        edgeColor: 0xcbd5e1,
+        edgeOpacity: 0.72,
         solid: true,
+        registry: matRegistry,
+        role: 'road',
       });
+      // Tandem 2-car stall divider line
       parkingLowerGroup.add(
         new THREE.Line(
           new THREE.BufferGeometry().setFromPoints([
-            new THREE.Vector3(-0.98, 0.07, 0),
-            new THREE.Vector3(0.98, 0.07, 0),
+            new THREE.Vector3(-1.8, 0.06, 0),
+            new THREE.Vector3(1.8, 0.06, 0),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.75 })
+          new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.7 })
         )
       );
       addParkingAnchor('parking-lower', 0, 0.95, 0, parkingLowerGroup);
     }
 
     // Main 10-car upper parking anchor
-    addParkingAnchor('parking-main', -15.2, 3.65, -0.2, terrainGroup);
+    addParkingAnchor('parking-main', -15.2, 3.65, -0.2, scene);
 
     // 3.3 後方高處小平台停車場（2台車 — 約 3F 高度）
     const parkingRearGroup = createEditableGroup(
       'parking-rear',
       '後方高處停車場（2車）',
-      17.0,
-      3.0,
+      16.8,
+      8.25,
       -9.8,
       0
     );
     {
       const topPadShape = new THREE.Shape();
-      topPadShape.moveTo(-2.9, -2.0);
+      topPadShape.moveTo(-2.8, -2.0);
       topPadShape.lineTo(2.2, -2.0);
       topPadShape.quadraticCurveTo(3.0, -1.8, 3.0, -0.6);
       topPadShape.lineTo(3.0, 1.4);
       topPadShape.quadraticCurveTo(2.8, 2.0, 1.8, 2.0);
-      topPadShape.lineTo(-2.9, 2.0);
+      topPadShape.lineTo(-2.8, 2.0);
       topPadShape.closePath();
-      addContourSlab(parkingRearGroup, topPadShape, 5.25, 0.0, {
-        topColor: 0xf3efe6,
-        wallColor: 0xf7f7f3,
-        edgeColor: 0x94a3b8,
-        edgeOpacity: 0.72,
+      addContourSlab(parkingRearGroup, topPadShape, 0.16, -0.16, {
+        topRole: 'road',
+        topColor: 0xf5ece0,
+        registry: matRegistry,
       });
       for (const px of [-1.0, 1.0]) {
         parkingRearGroup.add(
           new THREE.Line(
             new THREE.BufferGeometry().setFromPoints([
-              new THREE.Vector3(px, 5.28, -1.4),
-              new THREE.Vector3(px, 5.28, 0.7),
+              new THREE.Vector3(px, 0.04, -1.4),
+              new THREE.Vector3(px, 0.04, 0.7),
             ]),
-            new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.68 })
+            new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.65 })
           )
         );
       }
-      addParkingAnchor('parking-rear', 0, 5.95, 0, parkingRearGroup);
+      addParkingAnchor('parking-rear', 0, 0.85, 0, parkingRearGroup);
     }
 
     // 3.4 獨棟別墅 (8~10人) + 前庭烹煮區
@@ -1896,8 +1938,10 @@ export function Campus3DFloorplan({
       const vh = 2.45;
       addArchBox(villaGroup, vw, vh, vd, 0, vh / 2, 0, {
         fill: 0xffffff,
-        opacity: 0.45,
-        edgeColor: 0x334155,
+        opacity: 0.44,
+        edgeColor: 0x1e293b,
+        registry: matRegistry,
+        role: 'building',
       });
       addArchBox(villaGroup, 0.08, vh - 0.1, vd - 0.2, 0.3, vh / 2, 0, {
         fill: 0xf8fafc,
@@ -1905,7 +1949,7 @@ export function Campus3DFloorplan({
         edgeColor: 0x64748b,
         edgeOpacity: 0.5,
       });
-      addPitchedRoof(villaGroup, vw + 0.5, vd + 0.5, 1.35, 0, vh, 0, 0xe8eff6, 0x3b6ea5);
+      addPitchedRoof(villaGroup, vw + 0.5, vd + 0.5, 1.35, 0, vh, 0, 0xeef3f8, 0x1e293b, matRegistry);
       addWindowOutline(villaGroup, 1.4, 1.0, -1.3, 1.3, vd / 2 + 0.01);
       addWindowOutline(villaGroup, 1.4, 1.0, 1.4, 1.3, vd / 2 + 0.01);
       addFencedPatio(villaGroup, 0, 0, 3.3, vw - 0.2, 2.0, true);
@@ -1921,10 +1965,12 @@ export function Campus3DFloorplan({
       const ch = 2.3;
       addArchBox(cabinGroup, cw, ch, cd, 0, ch / 2, 0, {
         fill: 0xffffff,
-        opacity: 0.45,
-        edgeColor: 0x334155,
+        opacity: 0.44,
+        edgeColor: 0x1e293b,
+        registry: matRegistry,
+        role: 'building',
       });
-      addPitchedRoof(cabinGroup, cw + 0.45, cd + 0.9, 1.45, 0, ch, 0.2, 0xf2f5f8, 0x334155);
+      addPitchedRoof(cabinGroup, cw + 0.45, cd + 0.9, 1.45, 0, ch, 0.2, 0xf4f7fa, 0x1e293b, matRegistry);
       addWindowOutline(cabinGroup, 1.2, 0.95, -0.6, 1.25, cd / 2 + 0.01);
       addFencedPatio(cabinGroup, 0, 0, 3.1, cw, 2.0, true);
       registerInteractiveRoom(cabinGroup, '獨棟木屋', 'upper-cabins', cw, ch, cd, 0, 0, 0, 0.68);
@@ -1942,10 +1988,12 @@ export function Campus3DFloorplan({
     );
     {
       addArchBox(deckGroup, 11.6, 0.22, 4.5, 0, 2.94, 0, {
-        fill: 0xf7f7f3,
+        fill: 0xffffff,
         opacity: 0.72,
-        edgeColor: 0x334155,
+        edgeColor: 0x1e293b,
         renderOrder: 3,
+        registry: matRegistry,
+        role: 'building',
       });
       const railY = 3.72;
       deckGroup.add(
@@ -1956,7 +2004,7 @@ export function Campus3DFloorplan({
             new THREE.Vector3(5.75, railY, 2.2),
             new THREE.Vector3(5.75, railY, -2.15),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.72 })
+          new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.75 })
         )
       );
       for (const px of [-5.75, -2.85, 0, 2.9, 5.75]) {
@@ -1983,8 +2031,10 @@ export function Campus3DFloorplan({
       addArchBox(deckGroup, 11.0, 2.82, 4.1, 0, 1.41, 0, {
         fill: 0xffffff,
         opacity: 0.44,
-        edgeColor: 0x334155,
+        edgeColor: 0x1e293b,
         renderOrder: 2,
+        registry: matRegistry,
+        role: 'building',
       });
       addArchBox(deckGroup, 0.1, 2.78, 4.05, 0.6, 1.41, 0, {
         fill: 0xf1f5f9,
@@ -2028,7 +2078,6 @@ export function Campus3DFloorplan({
         0.52
       );
 
-      // Doorway cooking patios facing LEFT & RIGHT (cleanly clear of tandem parking & stairs!)
       addFencedPatio(deckGroup, -6.7, 0.0, 0.35, 2.0, 2.0, false);
       addFencedPatio(deckGroup, 6.85, 0.0, 0.35, 2.0, 2.0, false);
       addLandmarkAnchor('deck', '大觀景平台', 0, 4.15, 0.25, deckGroup);
@@ -2036,7 +2085,7 @@ export function Campus3DFloorplan({
       addLandmarkAnchor('cook-lower-r', '烹煮區', 6.85, 1.2, 0.35, deckGroup, 'lower-cabins');
     }
 
-    // 3.7 大觀景台樓梯（獨立可編輯群組，與下層停車場及左側烹煮區完全錯開）
+    // 3.7 大觀景台樓梯
     const deckStairsGroup = createEditableGroup(
       'deck-stairs',
       '大觀景台樓梯',
@@ -2060,9 +2109,9 @@ export function Campus3DFloorplan({
       const sdw = 4.6;
       const sdd = 3.6;
       addArchBox(sideDeckGroup, sdw, 0.2, sdd, 0, 2.75, 0, {
-        fill: 0xf7f7f3,
+        fill: 0xffffff,
         opacity: 0.72,
-        edgeColor: 0x475569,
+        edgeColor: 0x334155,
         renderOrder: 3,
       });
       const sdRailY = 3.48;
@@ -2074,14 +2123,14 @@ export function Campus3DFloorplan({
             new THREE.Vector3(sdw / 2 - 0.05, sdRailY, sdd / 2 - 0.05),
             new THREE.Vector3(sdw / 2 - 0.05, sdRailY, -sdd / 2 + 0.05),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.72 })
+          new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.72 })
         )
       );
       addArchBox(sideDeckGroup, sdw - 0.3, 2.62, sdd - 0.35, 0, 1.31, 0, {
         fill: 0xffffff,
         opacity: 0.42,
-        edgeColor: 0x94a3b8,
-        edgeOpacity: 0.72,
+        edgeColor: 0x64748b,
+        edgeOpacity: 0.75,
         renderOrder: 2,
       });
       addSlidingGlassDoor(
@@ -2095,18 +2144,29 @@ export function Campus3DFloorplan({
       );
     }
 
-    // 3.9 本館右側山坡階梯（獨立可編輯，外移半步與本館牆面無穿模）
+    // 3.9 小觀景台右側樓梯（朝畫面正前方下樓，下到小觀景台下方房間右側空地，與餐廳下方同為 Y=0.0 平面！）
+    const sideDeckStairsGroup = createEditableGroup(
+      'side-deck-stairs',
+      '小觀景台右側樓梯',
+      13.95,
+      0.0,
+      4.7,
+      21
+    );
+    addForwardDescendingStairs(sideDeckStairsGroup, 1.05, -1.5, 1.7, 2.75, 0.0, 10);
+
+    // 3.10 本館右側山坡階梯（一路爬升直達最上方 3F 高處平台停車場 Y=8.25！）
     const hillsideStepsGroup = createEditableGroup(
       'hillside-steps',
       '本館右側山坡階梯',
-      10.55,
+      10.65,
       3.0,
-      -2.3,
+      -3.2,
       0
     );
-    addHillsideSlopeSteps(hillsideStepsGroup, 0, 0.95, 3.9, -3.9, 0, 2.65, 12);
+    addHillsideSlopeSteps(hillsideStepsGroup, 0, 0.95, 4.8, -4.8, 0, 5.25, 18, matRegistry);
 
-    // 3.10 本館右側尖頂帳棚烹煮區（獨立可編輯）
+    // 3.11 本館右側尖頂帳棚烹煮區
     const tentCookGroup = createEditableGroup(
       'tent-cook',
       '右側尖頂帳棚烹煮區',
@@ -2118,7 +2178,7 @@ export function Campus3DFloorplan({
     buildPyramidTentLocal(tentCookGroup, 2.1);
     addLandmarkAnchor('cook-tent', '烹煮區', 0, 2.45, 0, tentCookGroup, 'dining-cook');
 
-    // 3.11 後方 2F/3F 空橋與右側 3F 鋼梯（獨立可編輯，嚴格位於人行步道側、絕不跨越車道！）
+    // 3.12 後方 2F/3F 空橋與右側 3F 鋼梯（嚴格位於人行步道側、絕不跨越車道！）
     const rearBridgesGroup = createEditableGroup(
       'rear-bridges',
       '後方 2F/3F 空橋與 3F 鋼梯',
@@ -2128,14 +2188,13 @@ export function Campus3DFloorplan({
       0
     );
     {
-      addSkybridge(rearBridgesGroup, -2.5, 0, -0.84, 1.0, 1.22); // 2F left skybridge (world X=3.1)
-      addSkybridge(rearBridgesGroup, 1.0, 0, -0.84, 1.0, 1.22); // 2F right skybridge (world X=6.6)
-      // Right-side 3F outdoor steel stairs (world X=8.2, strictly Z: -8.25 -> -6.24, in front of rear road!)
+      addSkybridge(rearBridgesGroup, -2.5, 0, -0.84, 1.0, 1.22);
+      addSkybridge(rearBridgesGroup, 1.0, 0, -0.84, 1.0, 1.22);
       addRear3FSteelStairs(rearBridgesGroup, 2.6, -2.85, -0.84, 0, 2.65, 1.12, 9);
-      addSkybridge(rearBridgesGroup, 2.6, 2.65, -0.84, 1.0, 1.22); // 3F skybridge (world X=8.2)
+      addSkybridge(rearBridgesGroup, 2.6, 2.65, -0.84, 1.0, 1.22);
     }
 
-    // 3.12 侑德心悅（本館 1F / 2F / 3F + ROOF — 後方全為大面積落地拉門！）
+    // 3.13 侑德心悅（本館 1F / 2F / 3F + ROOF — 銳利深炭灰建築線條，後方皆為大面積落地拉門！）
     const lodgeGroup = createEditableGroup(
       'lodge',
       '侑德心悅（本館 1F-3F）',
@@ -2153,7 +2212,6 @@ export function Campus3DFloorplan({
       const lz1 = ld / 2;
       const floorH = 2.65;
 
-      // 1F front patios
       addFencedPatio(lodgeGroup, -2.4, 0, 3.9, 3.4, 0.95, true);
       addFencedPatio(lodgeGroup, 2.4, 0, 3.9, 3.4, 0.95, true);
 
@@ -2177,35 +2235,40 @@ export function Campus3DFloorplan({
 
         addArchBox(g, lw + 0.16, 0.14, ld + 0.16, 0, 0.07, 0, {
           fill: 0xf8fafc,
-          opacity: 0.72,
-          edgeColor: 0x334155,
+          opacity: 0.74,
+          edgeColor: 0x1e293b,
           renderOrder: 1,
+          registry: matRegistry,
+          role: 'building',
         });
         addArchBox(g, lw, floorH - 0.14, ld, 0, floorH / 2 + 0.05, 0, {
           fill: 0xffffff,
-          opacity: 0.36,
-          edgeColor: 0x25313e,
+          opacity: 0.42,
+          edgeColor: 0x1e293b,
+          edgeOpacity: 0.86,
           renderOrder: 2,
+          registry: matRegistry,
+          role: 'building',
         });
         addArchBox(g, lw - 0.1, floorH - 0.2, 0.08, 0, floorH / 2, -0.1, {
           fill: 0xf8fafc,
           opacity: 0.42,
           edgeColor: 0x64748b,
-          edgeOpacity: 0.58,
+          edgeOpacity: 0.55,
           renderOrder: 2,
         });
         addArchBox(g, 0.08, floorH - 0.2, 3.4, -0.45, floorH / 2, 1.65, {
           fill: 0xf8fafc,
           opacity: 0.45,
           edgeColor: 0x64748b,
-          edgeOpacity: 0.58,
+          edgeOpacity: 0.55,
           renderOrder: 2,
         });
         addArchBox(g, 0.08, floorH - 0.2, 3.4, 0.45, floorH / 2, 1.65, {
           fill: 0xf8fafc,
           opacity: 0.45,
           edgeColor: 0x64748b,
-          edgeOpacity: 0.58,
+          edgeOpacity: 0.55,
           renderOrder: 2,
         });
 
@@ -2234,7 +2297,7 @@ export function Campus3DFloorplan({
             fill: 0xf8fafc,
             opacity: 0.45,
             edgeColor: 0x64748b,
-            edgeOpacity: 0.58,
+            edgeOpacity: 0.55,
             renderOrder: 2,
           });
           if (roomsSpec.backLeftCode) {
@@ -2301,27 +2364,35 @@ export function Campus3DFloorplan({
           const frameDepth = 0.55;
           addArchBox(g, 4.35, 0.22, frameDepth, -2.35, floorH - 0.05, lz1 + frameDepth / 2, {
             fill: 0xe2e8f0,
-            opacity: 0.78,
-            edgeColor: 0x25313e,
+            opacity: 0.8,
+            edgeColor: 0x1e293b,
             renderOrder: 4,
+            registry: matRegistry,
+            role: 'building',
           });
           addArchBox(g, 4.35, 0.22, frameDepth, -2.35, 0.12, lz1 + frameDepth / 2, {
             fill: 0xe2e8f0,
-            opacity: 0.78,
-            edgeColor: 0x25313e,
+            opacity: 0.8,
+            edgeColor: 0x1e293b,
             renderOrder: 4,
+            registry: matRegistry,
+            role: 'building',
           });
           addArchBox(g, 0.22, floorH, frameDepth, -4.42, floorH / 2, lz1 + frameDepth / 2, {
             fill: 0xe2e8f0,
-            opacity: 0.78,
-            edgeColor: 0x25313e,
+            opacity: 0.8,
+            edgeColor: 0x1e293b,
             renderOrder: 4,
+            registry: matRegistry,
+            role: 'building',
           });
           addArchBox(g, 0.22, floorH, frameDepth, -0.28, floorH / 2, lz1 + frameDepth / 2, {
             fill: 0xe2e8f0,
-            opacity: 0.78,
-            edgeColor: 0x25313e,
+            opacity: 0.8,
+            edgeColor: 0x1e293b,
             renderOrder: 4,
+            registry: matRegistry,
+            role: 'building',
           });
         }
 
@@ -2334,7 +2405,7 @@ export function Campus3DFloorplan({
                 new THREE.Vector3(lx0 + 0.25, bRailY, bRailZ),
                 new THREE.Vector3(-0.55, bRailY, bRailZ),
               ]),
-              new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 })
+              new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.72 })
             )
           );
           g.add(
@@ -2343,7 +2414,7 @@ export function Campus3DFloorplan({
                 new THREE.Vector3(0.55, bRailY, bRailZ),
                 new THREE.Vector3(lx1 - 0.25, bRailY, bRailZ),
               ]),
-              new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 })
+              new THREE.LineBasicMaterial({ color: 0x1e293b, transparent: true, opacity: 0.72 })
             )
           );
         }
@@ -2389,9 +2460,11 @@ export function Campus3DFloorplan({
       lodgeGroup.add(roofGroup);
       addArchBox(roofGroup, lw + 0.28, 0.22, ld + 0.28, 0, 0.11, 0, {
         fill: 0xf8fafc,
-        opacity: 0.65,
-        edgeColor: 0x25313e,
+        opacity: 0.68,
+        edgeColor: 0x1e293b,
         renderOrder: 3,
+        registry: matRegistry,
+        role: 'building',
       });
       for (let i = 0; i <= 11; i++) {
         const sx = lx0 + (lw * i) / 11;
@@ -2401,7 +2474,7 @@ export function Campus3DFloorplan({
               new THREE.Vector3(sx, 0.22, lz1 + 0.12),
               new THREE.Vector3(sx, 0.65, lz1 + 0.12),
             ]),
-            new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.45 })
+            new THREE.LineBasicMaterial({ color: 0x9c7a5b, transparent: true, opacity: 0.48 })
           )
         );
       }
@@ -2411,19 +2484,21 @@ export function Campus3DFloorplan({
             new THREE.Vector3(lx0, 0.65, lz1 + 0.12),
             new THREE.Vector3(lx1, 0.65, lz1 + 0.12),
           ]),
-          new THREE.LineBasicMaterial({ color: 0x475569, transparent: true, opacity: 0.68 })
+          new THREE.LineBasicMaterial({ color: 0x334155, transparent: true, opacity: 0.72 })
         )
       );
       addArchBox(roofGroup, 2.2, 1.75, 2.4, 0, 0.22 + 0.875, -0.3, {
         fill: 0xf1f5f9,
-        opacity: 0.58,
-        edgeColor: 0x334155,
+        opacity: 0.62,
+        edgeColor: 0x1e293b,
         renderOrder: 4,
+        registry: matRegistry,
+        role: 'building',
       });
       addLandmarkAnchor('lodge', '侑德心悅（本館）', 0, 10.4, 0, lodgeGroup);
     }
 
-    // 3.13 餐廳（早餐區）＋ 下方烹煮區（獨立可編輯）
+    // 3.14 餐廳（早餐區）＋ 下方烹煮區（下方烹煮區與小觀景台下方房間右側為同一 Y=0.0 平面！）
     const rightRidgeGroup = createEditableGroup(
       'dining-zone',
       '餐廳＋下方烹煮區',
@@ -2434,34 +2509,40 @@ export function Campus3DFloorplan({
     );
     {
       addArchBox(rightRidgeGroup, 8.6, 3.6, 3.8, 0.1, 1.8, -1.2, {
-        fill: 0xf7f7f3,
-        edgeColor: 0x9ec0a2,
+        fill: 0xffffff,
+        edgeColor: 0xcbd5e1,
         edgeOpacity: 0.65,
         solid: true,
+        registry: matRegistry,
+        role: 'wall',
       });
       addArchBox(rightRidgeGroup, 7.2, 2.35, 3.4, 0.2, 3.6 + 1.175, -1.0, {
         fill: 0xffffff,
         opacity: 0.44,
-        edgeColor: 0x475569,
+        edgeColor: 0x1e293b,
         renderOrder: 2,
+        registry: matRegistry,
+        role: 'building',
       });
-      addPitchedRoof(rightRidgeGroup, 7.6, 3.9, 0.9, 0.2, 3.6 + 2.35, -1.0, 0xf1f5f9, 0x475569);
+      addPitchedRoof(rightRidgeGroup, 7.6, 3.9, 0.9, 0.2, 3.6 + 2.35, -1.0, 0xf1f5f9, 0x1e293b, matRegistry);
       for (const wx of [-2.0, -0.5, 1.0, 2.5]) {
         addWindowOutline(rightRidgeGroup, 1.25, 1.1, wx, 3.6 + 1.25, 0.71);
       }
 
-      // 下方烹煮區（X: -3.6 .. +4.0, 左側起點在 local X = -3.6）
-      addArchBox(rightRidgeGroup, 7.6, 0.8, 3.0, 0.2, 0.4, 2.55, {
-        fill: 0xf3efe6,
-        edgeColor: 0xb8c5ba,
+      // 下方烹煮區（平整落地在 Y=0.0，與小觀景台右側下樓空地為同一平面！）
+      addArchBox(rightRidgeGroup, 7.6, 0.08, 3.0, 0.2, 0.04, 2.55, {
+        fill: 0xf5ece0,
+        edgeColor: 0xcbd5e1,
         edgeOpacity: 0.65,
         solid: true,
+        registry: matRegistry,
+        role: 'road',
       });
-      const pergolaRoof = addArchBox(rightRidgeGroup, 7.4, 0.1, 2.65, 0.2, 3.25, 2.4, {
+      const pergolaRoof = addArchBox(rightRidgeGroup, 7.4, 0.1, 2.65, 0.2, 2.75, 2.4, {
         fill: 0xf1f5f9,
-        opacity: 0.52,
-        edgeColor: 0x64748b,
-        edgeOpacity: 0.68,
+        opacity: 0.54,
+        edgeColor: 0x334155,
+        edgeOpacity: 0.72,
         renderOrder: 4,
       });
       pergolaRoof.rotation.x = 0.08;
@@ -2469,27 +2550,27 @@ export function Campus3DFloorplan({
         rightRidgeGroup.add(
           new THREE.Line(
             new THREE.BufferGeometry().setFromPoints([
-              new THREE.Vector3(px, 0.8, 3.6),
-              new THREE.Vector3(px, 3.12, 3.6),
+              new THREE.Vector3(px, 0.08, 3.6),
+              new THREE.Vector3(px, 2.62, 3.6),
             ]),
-            new THREE.LineBasicMaterial({ color: 0x94a3b8, transparent: true, opacity: 0.6 })
+            new THREE.LineBasicMaterial({ color: 0x64748b, transparent: true, opacity: 0.65 })
           )
         );
       }
       for (const tx of [-2.2, -0.6, 1.0, 2.6]) {
-        addArchBox(rightRidgeGroup, 1.1, 0.44, 0.68, tx, 1.02, 2.35, {
+        addArchBox(rightRidgeGroup, 1.1, 0.44, 0.68, tx, 0.3, 2.35, {
           fill: 0xffffff,
-          opacity: 0.6,
+          opacity: 0.64,
           edgeColor: 0x94a3b8,
-          edgeOpacity: 0.55,
+          edgeOpacity: 0.58,
           renderOrder: 3,
         });
       }
       addLandmarkAnchor('dining', '餐廳（早餐區）', 0.2, 7.15, -1.0, rightRidgeGroup, 'dining-cook');
-      addLandmarkAnchor('cook-main', '烹煮區', 0.2, 3.75, 2.6, rightRidgeGroup, 'dining-cook');
+      addLandmarkAnchor('cook-main', '烹煮區', 0.2, 3.3, 2.6, rightRidgeGroup, 'dining-cook');
     }
 
-    // 3.14 餐廳下方長緩樓梯（大幅左移：最右端下樓終點剛好在烹煮區最左側 X=-3.65，零重疊！且可獨立拖曳編輯！）
+    // 3.15 餐廳下方長緩樓梯（大幅左移：最右端下樓終點剛好對齊烹煮區最左側 Y=0.0！）
     const diningStairsGroup = createEditableGroup(
       'dining-stairs',
       '餐廳下方長緩樓梯',
@@ -2498,12 +2579,9 @@ export function Campus3DFloorplan({
       2.75,
       38
     );
-    addDescendingRetainingStairs(diningStairsGroup, -2.75, 2.75, 3.6, 0.8, 0, 0.95, 14);
+    addDescendingRetainingStairs(diningStairsGroup, -2.75, 2.75, 3.6, 0.0, 0, 0.95, 16);
 
-    // 3.15 霧感建築模型樹（本館與餐廳林帶獨立可編輯 + 緊湊後方山坡背景樹，附「樹木」開關）
-    const treesRootGroup = new THREE.Group();
-    scene.add(treesRootGroup);
-
+    // 3.16 霧感建築模型樹（只點綴本館與餐廳林帶，不加多餘後方雜樹！）
     const groveTreesGroup = createEditableGroup(
       'trees-grove',
       '本館與餐廳間樹林',
@@ -2512,21 +2590,14 @@ export function Campus3DFloorplan({
       0.0,
       0
     );
-    addFrostedCedarTree(groveTreesGroup, -1.3, 1.0, -3.2, 5.8, 1.45);
-    addFrostedCedarTree(groveTreesGroup, 0.5, 1.0, -1.6, 6.2, 1.55);
-    addFrostedCedarTree(groveTreesGroup, -0.3, -0.4, 2.0, 5.4, 1.4);
-    addFrostedRoundTree(groveTreesGroup, 1.3, -0.8, 4.0, 4.4, 1.45);
+    addFrostedCedarTree(groveTreesGroup, -1.3, 1.0, -3.2, 5.6, 1.4, matRegistry);
+    addFrostedCedarTree(groveTreesGroup, 0.5, 1.0, -1.6, 6.0, 1.5, matRegistry);
+    addFrostedCedarTree(groveTreesGroup, -0.3, -0.4, 2.0, 5.2, 1.35, matRegistry);
+    addFrostedRoundTree(groveTreesGroup, 1.3, -0.8, 4.0, 4.2, 1.4, matRegistry);
 
-    // Compact rear hillside backdrop frosted trees
-    addFrostedCedarTree(treesRootGroup, -14.5, 5.1, -13.0, 5.4, 1.35);
-    addFrostedRoundTree(treesRootGroup, -8.5, 5.8, -13.4, 4.4, 1.4);
-    addFrostedCedarTree(treesRootGroup, -2.0, 6.7, -14.0, 5.8, 1.45);
-    addFrostedCedarTree(treesRootGroup, 4.8, 8.0, -14.4, 6.0, 1.5);
-    addFrostedRoundTree(treesRootGroup, 11.4, 9.2, -14.5, 4.6, 1.45);
-
-    // Static walkway/road callouts
-    addLandmarkAnchor('rear-walkway', '人行步道', 4.8, 6.45, -6.9, terrainGroup);
-    addLandmarkAnchor('rear-road', '後方斜坡車道', -4.2, 5.4, -8.8, terrainGroup);
+    // Static walkway/road facility callouts
+    addLandmarkAnchor('rear-walkway', '人行步道', 4.8, 6.45, -6.9, scene);
+    addLandmarkAnchor('rear-road', '後方斜坡車道', -4.2, 5.4, -8.8, scene);
 
     // Collect all meshes inside editableGroups for Edit Mode click-picking
     editableGroups.forEach(({ group }) => {
@@ -2537,7 +2608,26 @@ export function Campus3DFloorplan({
       });
     });
 
-    /* ==================== 4. THREE.JS TRANSFORM CONTROLS (3D LAYOUT EDITOR!) ==================== */
+    /* ==================== 4. LIVE APPEARANCE UPDATER ==================== */
+    const applyAppearance = (cfg: AppearanceConfig) => {
+      matRegistry.grassMats.forEach((m) => m.color.set(cfg.grassColor));
+      matRegistry.roadMats.forEach((m) => m.color.set(cfg.roadColor));
+      matRegistry.wallMats.forEach((m) => m.color.set(cfg.wallColor));
+      matRegistry.buildingEdgeMats.forEach((m) => m.color.set(cfg.buildingEdgeColor));
+      matRegistry.buildingWallMats.forEach((m) => {
+        m.opacity = cfg.buildingOpacity;
+      });
+      matRegistry.terrainEdgeMats.forEach((m) => {
+        m.opacity = cfg.terrainEdgeOpacity;
+      });
+      matRegistry.treeCanopyMats.forEach((m) => {
+        m.color.set(cfg.treeColor);
+        m.opacity = cfg.treeOpacity;
+      });
+    };
+    applyAppearance(appearanceRef.current);
+
+    /* ==================== 5. THREE.JS TRANSFORM CONTROLS ==================== */
     const transformControls = new TransformControls(camera, renderer.domElement);
     transformControls.setSize(0.85);
     const tcHelper = transformControls.getHelper();
@@ -2591,8 +2681,7 @@ export function Campus3DFloorplan({
     const resetEditableObject = (id: string) => {
       const entry = editableGroups.get(id);
       if (!entry) return;
-      const d = entry.meta.defaultTransform;
-      applyNumericTransform(id, d);
+      applyNumericTransform(id, entry.meta.defaultTransform);
     };
 
     const resetAllEditableObjects = () => {
@@ -2609,15 +2698,22 @@ export function Campus3DFloorplan({
       }
     };
 
-    const exportTransformsJson = (): string => {
-      const all: Record<string, SavedTransform> = {};
+    const exportConfigJson = (): string => {
+      const objects: Record<string, SavedTransform> = {};
       editableGroups.forEach(({ group }, id) => {
-        all[id] = readGroupTransform(group);
+        objects[id] = readGroupTransform(group);
       });
-      return JSON.stringify(all, null, 2);
+      return JSON.stringify(
+        {
+          appearance: appearanceRef.current,
+          objects,
+        },
+        null,
+        2
+      );
     };
 
-    /* ==================== 5. ZONE & ROOM SPOTLIGHT HIGHLIGHTING ==================== */
+    /* ==================== 6. ZONE & ROOM SPOTLIGHT HIGHLIGHTING ==================== */
     const updateRoomColors = () => {
       const { byCode: codeMap, stayMap: sm, blockMap: bm, resolveBarColorClass: resolveCls } =
         callbacksRef.current;
@@ -2642,9 +2738,9 @@ export function Campus3DFloorplan({
 
         if (isHovered) {
           entry.floorMat.color.setHex(style.isOccupied ? style.hex : 0x00b8a9);
-          entry.floorMat.opacity = style.isOccupied ? 0.95 : 0.48;
+          entry.floorMat.opacity = style.isOccupied ? 0.96 : 0.52;
           entry.volumeMat.color.setHex(0x00b8a9);
-          entry.volumeMat.opacity = 0.24;
+          entry.volumeMat.opacity = 0.25;
           entry.wireMat.opacity = 0.95;
         } else if (!isInActiveZone) {
           entry.floorMat.color.setHex(style.hex);
@@ -2654,11 +2750,11 @@ export function Campus3DFloorplan({
           entry.wireMat.opacity = 0;
         } else {
           entry.floorMat.color.setHex(style.hex);
-          entry.floorMat.opacity = zone !== 'all' ? Math.min(0.92, style.opacity + 0.14) : style.opacity;
+          entry.floorMat.opacity = zone !== 'all' ? Math.min(0.95, style.opacity + 0.12) : style.opacity;
           entry.volumeMat.color.setHex(style.isOccupied ? style.hex : 0x00b8a9);
           entry.volumeMat.opacity =
-            zone !== 'all' ? (style.isOccupied ? 0.22 : 0.14) : style.isOccupied ? 0.13 : 0.03;
-          entry.wireMat.opacity = zone !== 'all' ? 0.72 : 0;
+            zone !== 'all' ? (style.isOccupied ? 0.24 : 0.14) : style.isOccupied ? 0.16 : 0.04;
+          entry.wireMat.opacity = zone !== 'all' ? 0.78 : 0;
         }
       });
     };
@@ -2685,8 +2781,12 @@ export function Campus3DFloorplan({
     };
 
     const setTreesVisible = (visible: boolean) => {
-      treesRootGroup.visible = visible;
       groveTreesGroup.visible = visible;
+    };
+
+    const setTerrainModeInScene = (mode: TerrainMode) => {
+      terrainThinGroup.visible = mode === 'soft';
+      terrainFullGroup.visible = mode === 'full';
     };
 
     const cancelCamAnim = () => {
@@ -2699,16 +2799,18 @@ export function Campus3DFloorplan({
       focusCamera,
       updateRoomColors,
       setTreesVisible,
+      setTerrainMode: setTerrainModeInScene,
+      applyAppearance,
       setEditorAttached,
       setEditorMode,
       applyNumericTransform,
       resetEditableObject,
       resetAllEditableObjects,
-      exportTransformsJson,
+      exportConfigJson,
     };
     updateRoomColors();
 
-    /* ==================== 6. POINTER RAYCASTING (ROOM CLICK vs. EDIT MODE PICKING) ==================== */
+    /* ==================== 7. POINTER RAYCASTING ==================== */
     const raycaster = new THREE.Raycaster();
     const pointer = new THREE.Vector2();
     let pointerDownPos: { x: number; y: number } | null = null;
@@ -2783,6 +2885,7 @@ export function Campus3DFloorplan({
         const hitId = getRaycastHitEditableId(e.clientX, e.clientY);
         if (hitId) {
           setSelectedEditId(hitId);
+          setEditorTab('transform');
           setEditorAttached(true, hitId);
         }
         return;
@@ -2798,7 +2901,7 @@ export function Campus3DFloorplan({
     renderer.domElement.addEventListener('pointermove', onPointerMove);
     renderer.domElement.addEventListener('pointerup', onPointerUp);
 
-    /* ==================== 7. RESIZE OBSERVER & ANIMATION LOOP ==================== */
+    /* ==================== 8. RESIZE OBSERVER & ANIMATION LOOP ==================== */
     const handleResize = () => {
       const w = container.clientWidth || 960;
       const h = container.clientHeight || 580;
@@ -2832,6 +2935,7 @@ export function Campus3DFloorplan({
       const chPx = container.clientHeight;
       const zone = activeZoneRef.current;
       const editingNow = isEditModeRef.current;
+      const facilitiesOn = showFacilityLabelsRef.current;
 
       roomEntries.forEach((entry, code) => {
         const el = labelRefs.current.get(code);
@@ -2856,6 +2960,10 @@ export function Campus3DFloorplan({
       landmarks.forEach((lm) => {
         const el = landmarkRefs.current.get(lm.id);
         if (!el) return;
+        if (!facilitiesOn) {
+          el.style.opacity = '0';
+          return;
+        }
         lm.anchorObj.getWorldPosition(projVec);
         projVec.project(camera);
         if (projVec.z > 1) {
@@ -2873,6 +2981,11 @@ export function Campus3DFloorplan({
       parkingAnchors.forEach((anchor, id) => {
         const el = parkingRefs.current.get(id);
         if (!el) return;
+        if (!facilitiesOn) {
+          el.style.opacity = '0';
+          el.style.pointerEvents = 'none';
+          return;
+        }
         anchor.getWorldPosition(projVec);
         projVec.project(camera);
         if (projVec.z > 1) {
@@ -2928,16 +3041,27 @@ export function Campus3DFloorplan({
   }, [showTrees]);
 
   useEffect(() => {
-    sceneApiRef.current?.setEditorAttached(isEditMode, isEditMode ? selectedEditId : null);
-  }, [isEditMode, selectedEditId]);
+    sceneApiRef.current?.setTerrainMode(terrainMode);
+  }, [terrainMode]);
+
+  useEffect(() => {
+    sceneApiRef.current?.applyAppearance(appearance);
+    saveAppearance(appearance);
+  }, [appearance]);
+
+  useEffect(() => {
+    sceneApiRef.current?.setEditorAttached(
+      isEditMode && editorTab === 'transform',
+      isEditMode && editorTab === 'transform' ? selectedEditId : null
+    );
+  }, [isEditMode, editorTab, selectedEditId]);
 
   useEffect(() => {
     sceneApiRef.current?.setEditorMode(transformMode);
   }, [transformMode]);
 
-  // Keyboard shortcuts (W=Move, E=Rotate, R=Scale) when Edit Mode is open
   useEffect(() => {
-    if (!isEditMode) return;
+    if (!isEditMode || editorTab !== 'transform') return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLSelectElement) {
         return;
@@ -2949,7 +3073,7 @@ export function Campus3DFloorplan({
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isEditMode]);
+  }, [isEditMode, editorTab]);
 
   const handleSelectZone = (zone: HighlightZoneId) => {
     setSelectedParkingId(null);
@@ -2958,11 +3082,15 @@ export function Campus3DFloorplan({
     sceneApiRef.current?.focusCamera(p.pos, p.target);
   };
 
+  const handleCycleTerrainMode = () => {
+    setTerrainMode((prev) =>
+      prev === 'soft' ? 'full' : prev === 'full' ? 'hidden' : 'soft'
+    );
+  };
+
   const handleSelectParking = (spot: ParkingSpotMeta) => {
     setSelectedParkingId((prev) => {
-      if (prev === spot.id) {
-        return null;
-      }
+      if (prev === spot.id) return null;
       sceneApiRef.current?.focusCamera(spot.cameraPos, spot.cameraTarget);
       return spot.id;
     });
@@ -2989,16 +3117,27 @@ export function Campus3DFloorplan({
     sceneApiRef.current?.applyNumericTransform(selectedEditId, next);
   };
 
+  const updateAppearanceField = <K extends keyof AppearanceConfig>(
+    key: K,
+    value: AppearanceConfig[K]
+  ) => {
+    setAppearance((prev) => ({ ...prev, [key]: value }));
+  };
+
+  const handleResetAll = () => {
+    sceneApiRef.current?.resetAllEditableObjects();
+    setAppearance({ ...DEFAULT_APPEARANCE });
+  };
+
   const handleCopyJson = async () => {
-    const json = sceneApiRef.current?.exportTransformsJson();
+    const json = sceneApiRef.current?.exportConfigJson();
     if (!json) return;
     try {
       await navigator.clipboard.writeText(json);
       setCopiedJson(true);
       window.setTimeout(() => setCopiedJson(false), 2000);
     } catch {
-      // Fallback prompt if clipboard API blocked
-      window.prompt('請複製以下 3D 配置座標 JSON：', json);
+      window.prompt('請複製以下 3D 配置與顏色 JSON：', json);
     }
   };
 
@@ -3019,7 +3158,7 @@ export function Campus3DFloorplan({
 
   return (
     <div className="campus3d-shell is-webgl">
-      {/* Top 3D Spotlight, Layer & Editor Controls */}
+      {/* Top 3D Spotlight, Terrain, Label & Editor Controls */}
       <div className="campus3d-controls-bar">
         <div className="campus3d-control-group" role="tablist" aria-label="區域高亮聚焦">
           <span className="campus3d-ctrl-label">
@@ -3053,8 +3192,17 @@ export function Campus3DFloorplan({
         <div className="campus3d-control-group" aria-label="圖層與配置編輯">
           <button
             type="button"
+            className={`campus3d-ctrl-btn ${terrainMode !== 'hidden' ? 'is-active-subtle' : ''}`}
+            title="切換地形顯示：極淡薄層 → 完整地形 → 隱藏地形"
+            onClick={handleCycleTerrainMode}
+          >
+            <Layers size={12} />
+            {TERRAIN_MODE_LABELS[terrainMode]}
+          </button>
+          <button
+            type="button"
             className={`campus3d-ctrl-btn ${isEditMode ? 'is-active' : ''}`}
-            title="開啟 3D 物件拖曳與座標編輯模式"
+            title="開啟 3D 物件位置與顏色參數編輯器"
             onClick={handleToggleEditMode}
           >
             <Sliders size={12} />
@@ -3063,7 +3211,7 @@ export function Campus3DFloorplan({
           <button
             type="button"
             className={`campus3d-ctrl-btn ${showTrees ? 'is-active-subtle' : ''}`}
-            title="顯示或隱藏山坡霧感樹木"
+            title="顯示或隱藏霧感樹木"
             onClick={() => setShowTrees((v) => !v)}
           >
             <Trees size={12} />
@@ -3071,12 +3219,21 @@ export function Campus3DFloorplan({
           </button>
           <button
             type="button"
-            className={`campus3d-ctrl-btn ${showLabels ? 'is-active-subtle' : ''}`}
-            title="切換顯示房號與地標標籤"
-            onClick={() => setShowLabels((v) => !v)}
+            className={`campus3d-ctrl-btn ${showRoomLabels ? 'is-active-subtle' : ''}`}
+            title="切換顯示 15 間客房標籤"
+            onClick={() => setShowRoomLabels((v) => !v)}
           >
             <Tag size={12} />
-            標籤
+            房號
+          </button>
+          <button
+            type="button"
+            className={`campus3d-ctrl-btn ${showFacilityLabels ? 'is-active-subtle' : ''}`}
+            title="切換顯示周邊設施、烹煮區與停車場 P 標籤（預設關閉）"
+            onClick={() => setShowFacilityLabels((v) => !v)}
+          >
+            <MapPin size={12} />
+            設施
           </button>
           <button
             type="button"
@@ -3095,9 +3252,9 @@ export function Campus3DFloorplan({
         {isEditMode ? (
           <div className="campus3d-readout-main">
             <Sliders size={14} style={{ color: '#00B8A9', flexShrink: 0 }} />
-            <strong>3D 配置編輯模式已開啟</strong>
+            <strong>3D 編輯器已開啟</strong>
             <span>
-              點擊任意 3D 物件或於右側選單挑選，直接拖曳紅/綠/藍座標軸即可移動或旋轉（自動儲存，可複製 JSON 寫入預設）
+              可切換右側「物件位置」拖曳調整座標，或「顏色與外觀」自由調整草地、道路、擋土牆與建築線條配色
             </span>
           </div>
         ) : hoveredRoom ? (
@@ -3174,23 +3331,22 @@ export function Campus3DFloorplan({
         ) : (
           <div className="campus3d-readout-hint">
             <span>
-              點選上方區域高亮聚焦，點擊房間訂房、點擊「停車場 P」查車位數，或按「編輯配置」自由拖曳調整 3D 物件位置
+              點擊任一房間立即訂房／檢視明細；右上角可切換「地形」、「設施（含停車場 P）」或開啟「編輯配置」自由調整位置與顏色
             </span>
           </div>
         )}
       </div>
 
-      {/* Full-Width Interactive WebGL 3D Canvas + Projected Callouts + Floating Editor Inspector */}
+      {/* Full-Width Interactive WebGL 3D Canvas + Projected Callouts + Dual-Tab Editor */}
       <div className="campus3d-webgl-stage">
         <div ref={mountRef} className="campus3d-canvas-host" />
 
-        {/* Floating 3D Object Transform Editor Panel */}
         {isEditMode && (
-          <aside className="campus3d-editor-panel" aria-label="3D 物件配置編輯器">
+          <aside className="campus3d-editor-panel" aria-label="3D 物件位置與外觀編輯器">
             <div className="campus3d-editor-header">
               <span className="campus3d-editor-title">
                 <Sliders size={13} style={{ color: '#00B8A9' }} />
-                3D 物件位置編輯
+                3D 配置與外觀編輯
               </span>
               <button
                 type="button"
@@ -3202,115 +3358,236 @@ export function Campus3DFloorplan({
               </button>
             </div>
 
-            <select
-              className="campus3d-editor-select"
-              aria-label="選擇要編輯的 3D 物件"
-              value={selectedEditId}
-              onChange={(e) => setSelectedEditId(e.target.value)}
-            >
-              {EDITABLE_CATALOG.map((item) => (
-                <option key={item.id} value={item.id}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-
-            <div className="campus3d-editor-modes">
+            <div className="campus3d-editor-tabs" role="tablist">
               <button
                 type="button"
-                className={`campus3d-editor-mode-btn ${
-                  transformMode === 'translate' ? 'is-active' : ''
+                role="tab"
+                aria-selected={editorTab === 'transform'}
+                className={`campus3d-editor-tab ${
+                  editorTab === 'transform' ? 'is-active' : ''
                 }`}
-                onClick={() => setTransformMode('translate')}
-                title="快捷鍵 W"
+                onClick={() => setEditorTab('transform')}
               >
                 <Move size={12} />
-                移動
+                物件位置
               </button>
               <button
                 type="button"
-                className={`campus3d-editor-mode-btn ${
-                  transformMode === 'rotate' ? 'is-active' : ''
+                role="tab"
+                aria-selected={editorTab === 'appearance'}
+                className={`campus3d-editor-tab ${
+                  editorTab === 'appearance' ? 'is-active' : ''
                 }`}
-                onClick={() => setTransformMode('rotate')}
-                title="快捷鍵 E"
+                onClick={() => setEditorTab('appearance')}
               >
-                <RotateCw size={12} />
-                旋轉
-              </button>
-              <button
-                type="button"
-                className={`campus3d-editor-mode-btn ${
-                  transformMode === 'scale' ? 'is-active' : ''
-                }`}
-                onClick={() => setTransformMode('scale')}
-                title="快捷鍵 R"
-              >
-                <Maximize2 size={12} />
-                縮放
+                <Palette size={12} />
+                顏色與外觀
               </button>
             </div>
 
-            <div className="campus3d-editor-grid">
-              <label className="campus3d-editor-field">
-                <span>X 左右</span>
-                <input
-                  type="number"
-                  step="0.25"
-                  value={activeTransform.x}
-                  onChange={(e) => handleNumericField('x', e.target.value)}
-                />
-              </label>
-              <label className="campus3d-editor-field">
-                <span>Y 高度</span>
-                <input
-                  type="number"
-                  step="0.25"
-                  value={activeTransform.y}
-                  onChange={(e) => handleNumericField('y', e.target.value)}
-                />
-              </label>
-              <label className="campus3d-editor-field">
-                <span>Z 前後</span>
-                <input
-                  type="number"
-                  step="0.25"
-                  value={activeTransform.z}
-                  onChange={(e) => handleNumericField('z', e.target.value)}
-                />
-              </label>
-            </div>
+            {editorTab === 'transform' ? (
+              <>
+                <select
+                  className="campus3d-editor-select"
+                  aria-label="選擇要編輯的 3D 物件"
+                  value={selectedEditId}
+                  onChange={(e) => setSelectedEditId(e.target.value)}
+                >
+                  {EDITABLE_CATALOG.map((item) => (
+                    <option key={item.id} value={item.id}>
+                      {item.label}
+                    </option>
+                  ))}
+                </select>
 
-            <div className="campus3d-editor-grid-2">
-              <label className="campus3d-editor-field">
-                <span>水平旋轉 (°)</span>
-                <input
-                  type="number"
-                  step="1"
-                  value={activeTransform.rotY}
-                  onChange={(e) => handleNumericField('rotY', e.target.value)}
-                />
-              </label>
-              <label className="campus3d-editor-field">
-                <span>比例縮放</span>
-                <input
-                  type="number"
-                  step="0.05"
-                  min="0.25"
-                  max="3"
-                  value={activeTransform.scale}
-                  onChange={(e) => handleNumericField('scale', e.target.value)}
-                />
-              </label>
-            </div>
+                <div className="campus3d-editor-modes">
+                  <button
+                    type="button"
+                    className={`campus3d-editor-mode-btn ${
+                      transformMode === 'translate' ? 'is-active' : ''
+                    }`}
+                    onClick={() => setTransformMode('translate')}
+                    title="快捷鍵 W"
+                  >
+                    <Move size={12} />
+                    移動
+                  </button>
+                  <button
+                    type="button"
+                    className={`campus3d-editor-mode-btn ${
+                      transformMode === 'rotate' ? 'is-active' : ''
+                    }`}
+                    onClick={() => setTransformMode('rotate')}
+                    title="快捷鍵 E"
+                  >
+                    <RotateCw size={12} />
+                    旋轉
+                  </button>
+                  <button
+                    type="button"
+                    className={`campus3d-editor-mode-btn ${
+                      transformMode === 'scale' ? 'is-active' : ''
+                    }`}
+                    onClick={() => setTransformMode('scale')}
+                    title="快捷鍵 R"
+                  >
+                    <Maximize2 size={12} />
+                    縮放
+                  </button>
+                </div>
 
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => sceneApiRef.current?.resetEditableObject(selectedEditId)}
-            >
-              還原此物件預設位置
-            </button>
+                <div className="campus3d-editor-grid">
+                  <label className="campus3d-editor-field">
+                    <span>X 左右</span>
+                    <input
+                      type="number"
+                      step="0.25"
+                      value={activeTransform.x}
+                      onChange={(e) => handleNumericField('x', e.target.value)}
+                    />
+                  </label>
+                  <label className="campus3d-editor-field">
+                    <span>Y 高度</span>
+                    <input
+                      type="number"
+                      step="0.25"
+                      value={activeTransform.y}
+                      onChange={(e) => handleNumericField('y', e.target.value)}
+                    />
+                  </label>
+                  <label className="campus3d-editor-field">
+                    <span>Z 前後</span>
+                    <input
+                      type="number"
+                      step="0.25"
+                      value={activeTransform.z}
+                      onChange={(e) => handleNumericField('z', e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <div className="campus3d-editor-grid-2">
+                  <label className="campus3d-editor-field">
+                    <span>水平旋轉 (°)</span>
+                    <input
+                      type="number"
+                      step="1"
+                      value={activeTransform.rotY}
+                      onChange={(e) => handleNumericField('rotY', e.target.value)}
+                    />
+                  </label>
+                  <label className="campus3d-editor-field">
+                    <span>比例縮放</span>
+                    <input
+                      type="number"
+                      step="0.05"
+                      min="0.25"
+                      max="3"
+                      value={activeTransform.scale}
+                      onChange={(e) => handleNumericField('scale', e.target.value)}
+                    />
+                  </label>
+                </div>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => sceneApiRef.current?.resetEditableObject(selectedEditId)}
+                >
+                  還原此物件預設位置
+                </button>
+              </>
+            ) : (
+              <div className="campus3d-color-list">
+                {(
+                  [
+                    { key: 'grassColor', label: '草坪台地顏色' },
+                    { key: 'roadColor', label: '道路鋪面顏色' },
+                    { key: 'wallColor', label: '擋土牆顏色' },
+                    { key: 'buildingEdgeColor', label: '建築外框線條' },
+                    { key: 'treeColor', label: '霧感樹木顏色' },
+                  ] as Array<{ key: keyof AppearanceConfig; label: string }>
+                ).map((item) => (
+                  <label key={item.key} className="campus3d-color-row">
+                    <span>{item.label}</span>
+                    <div className="campus3d-color-input-wrap">
+                      <span className="campus3d-color-hex">
+                        {String(appearance[item.key])}
+                      </span>
+                      <input
+                        type="color"
+                        value={String(appearance[item.key])}
+                        onChange={(e) =>
+                          updateAppearanceField(
+                            item.key,
+                            e.target.value as AppearanceConfig[typeof item.key]
+                          )
+                        }
+                      />
+                    </div>
+                  </label>
+                ))}
+
+                <label className="campus3d-slider-row">
+                  <div className="campus3d-slider-head">
+                    <span>建築牆面不透明度</span>
+                    <code>{Math.round(appearance.buildingOpacity * 100)}%</code>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="0.9"
+                    step="0.02"
+                    value={appearance.buildingOpacity}
+                    onChange={(e) =>
+                      updateAppearanceField('buildingOpacity', Number(e.target.value))
+                    }
+                  />
+                </label>
+
+                <label className="campus3d-slider-row">
+                  <div className="campus3d-slider-head">
+                    <span>地形邊線透明度</span>
+                    <code>{Math.round(appearance.terrainEdgeOpacity * 100)}%</code>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.05"
+                    max="1"
+                    step="0.05"
+                    value={appearance.terrainEdgeOpacity}
+                    onChange={(e) =>
+                      updateAppearanceField('terrainEdgeOpacity', Number(e.target.value))
+                    }
+                  />
+                </label>
+
+                <label className="campus3d-slider-row">
+                  <div className="campus3d-slider-head">
+                    <span>霧感樹木不透明度</span>
+                    <code>{Math.round(appearance.treeOpacity * 100)}%</code>
+                  </div>
+                  <input
+                    type="range"
+                    min="0.1"
+                    max="0.95"
+                    step="0.02"
+                    value={appearance.treeOpacity}
+                    onChange={(e) =>
+                      updateAppearanceField('treeOpacity', Number(e.target.value))
+                    }
+                  />
+                </label>
+
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setAppearance({ ...DEFAULT_APPEARANCE })}
+                >
+                  還原預設配色
+                </button>
+              </div>
+            )}
 
             <div className="campus3d-editor-actions">
               <button
@@ -3324,23 +3601,23 @@ export function Campus3DFloorplan({
               <button
                 type="button"
                 className="btn btn-secondary btn-sm"
-                onClick={() => sceneApiRef.current?.resetAllEditableObjects()}
+                onClick={handleResetAll}
               >
                 全部還原
               </button>
             </div>
 
             <div className="campus3d-editor-hint">
-              小提示：拖曳畫面中的紅/綠/藍箭頭即可移動物件；調整滿意後按「複製配置 JSON」貼回對話，即可永久更新系統預設。
+              調整會自動記憶；滿意後按「複製配置 JSON」貼回對話，即可永久寫入系統預設。
             </div>
           </aside>
         )}
 
+        {/* Facility & Parking Labels (DEFAULT OFF — controlled by "設施" button) */}
         <div
-          className={`campus3d-overlay ${showLabels ? '' : 'is-hidden'}`}
-          aria-hidden={!showLabels}
+          className={`campus3d-overlay ${showFacilityLabels ? '' : 'is-hidden'}`}
+          aria-hidden={!showFacilityLabels}
         >
-          {/* Non-Interactive Landmark Labels */}
           {[
             { id: 'signboard', label: '入口招牌', kind: 'cook' },
             { id: 'rear-walkway', label: '人行步道', kind: 'cook' },
@@ -3373,7 +3650,6 @@ export function Campus3DFloorplan({
             </div>
           ))}
 
-          {/* Clickable Parking P Pins */}
           {PARKING_SPOTS.map((spot) => (
             <button
               key={spot.id}
@@ -3391,8 +3667,13 @@ export function Campus3DFloorplan({
               停車場 P
             </button>
           ))}
+        </div>
 
-          {/* Interactive Room Callout Pills */}
+        {/* Interactive 15 Room Labels (DEFAULT ON — controlled by "房號" button) */}
+        <div
+          className={`campus3d-overlay ${showRoomLabels ? '' : 'is-hidden'}`}
+          aria-hidden={!showRoomLabels}
+        >
           {standardRoomsList.map((room) => {
             const vis = getRoomVisual(room);
             const isHovered = hoveredRoomId === room.id;

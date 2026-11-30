@@ -204,7 +204,7 @@ export function isHolidayNight(
  */
 export function getRoomRateOptions(room: Room): RoomRateOption[] {
   if (room.rateTiers && room.rateTiers.length > 0) {
-    const sorted = [...room.rateTiers].sort((a, b) => a.maxGuests - b.maxGuests);
+    const sorted = room.rateTiers.toSorted((a, b) => a.maxGuests - b.maxGuests);
     return sorted.map((tier, idx) => ({
       key: `tier_${idx}`,
       label: tier.label.replace('入住', ''),

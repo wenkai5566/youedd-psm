@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   CalendarDays,
   ChevronLeft,
@@ -47,10 +47,15 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
-import { Campus3DFloorplan } from './Campus3DFloorplan';
 import { FloorplanRoomMap } from './FloorplanRoomMap';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
 import { SmartDateInput } from './SmartDateInput';
+
+const Campus3DFloorplan = lazy(() =>
+  import('./Campus3DFloorplan').then((mod) => ({
+    default: mod.Campus3DFloorplan,
+  }))
+);
 
 export type GridDisplayMode = 'grid' | 'calendar' | 'floorplan';
 
@@ -1159,25 +1164,33 @@ export function RoomTimelineView({
               </div>
 
               {isTabletOrDesktop ? (
-                <Campus3DFloorplan
-                  rooms={activeRooms}
-                  stayMap={floorplanData.stayMap}
-                  departMap={floorplanData.departMap}
-                  blockMap={floorplanData.blockMap}
-                  todayISO={todayISO}
-                  resolveBarColorClass={resolveBarColorClass}
-                  onSelectVacant={(room) =>
-                    onCreateBookingAt({
-                      roomIds: [room.id],
-                      checkInDate: anchorDate,
-                      checkOutDate: addDaysISO(anchorDate, 1),
-                    })
+                <Suspense
+                  fallback={
+                    <div className="preno-empty" style={{ minHeight: 360 }}>
+                      <div className="preno-empty-title">載入 3D 園區模型中…</div>
+                    </div>
                   }
-                  onInspectBooking={onInspectBooking}
-                  onInspectRoomBlock={onInspectRoomBlock}
-                  onToggleHousekeeping={onToggleHousekeeping}
-                  renderExtraRoom={renderFlatRoomTile}
-                />
+                >
+                  <Campus3DFloorplan
+                    rooms={activeRooms}
+                    stayMap={floorplanData.stayMap}
+                    departMap={floorplanData.departMap}
+                    blockMap={floorplanData.blockMap}
+                    todayISO={todayISO}
+                    resolveBarColorClass={resolveBarColorClass}
+                    onSelectVacant={(room) =>
+                      onCreateBookingAt({
+                        roomIds: [room.id],
+                        checkInDate: anchorDate,
+                        checkOutDate: addDaysISO(anchorDate, 1),
+                      })
+                    }
+                    onInspectBooking={onInspectBooking}
+                    onInspectRoomBlock={onInspectRoomBlock}
+                    onToggleHousekeeping={onToggleHousekeeping}
+                    renderExtraRoom={renderFlatRoomTile}
+                  />
+                </Suspense>
               ) : (
                 <div className="swipe-stage">
                   <div

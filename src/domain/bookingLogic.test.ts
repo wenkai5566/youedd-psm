@@ -8,16 +8,23 @@ import {
   addDaysISO,
   bookingMatchesDateFilter,
   bookingMatchesSearchQuery,
+  buildBookingsCsv,
   buildConfirmationMessageZh,
   calculateBreakfastSummary,
+  calculateGuestsSummary,
   calculateMonthlyStats,
+  calculatePeriodPerformance,
+  calculateReconciliationSummary,
   calculateRoomAllocationStayPrice,
   calculateRoomOptionStayPrice,
+  calculateSourcesSummary,
+  classifyHousekeepingSections,
   computeGanttBarGeometry,
   computeTimelineWindowAdjustment,
   derivePaymentStatus,
   doDateRangesOverlap,
   enumerateOccupiedNights,
+  escapeCsvCell,
   findBookingConflict,
   findConflictForRoomBlock,
   findReturningGuestByPhone,
@@ -27,6 +34,7 @@ import {
   getBalanceDue,
   getBookingDisplayStatus,
   getDepositTrackingState,
+  getGuestStayHistory,
   getRoomRateOptions,
   getTodayISO,
   isEmailWhitelisted,
@@ -689,3 +697,205 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
     });
   });
 });
+
+describe('Preno 2026 commercial features (housekeeping, reports, CSV, remittance)', () => {
+  it('classifies rooms into all 6 Preno housekeeping workflow sections accurately', () => {
+    const rooms = INITIAL_XINYUE_ROOMS.slice(0, 6);
+    const dateISO = '2026-12-10';
+    const bookings: Booking[] = [
+      // Room 0: Turnover (departing & arriving same day)
+      sampleBooking({
+        id: 'hk-dep',
+        roomIds: [rooms[0].id],
+        guestName: '前客',
+        checkInDate: '2026-12-08',
+        checkOutDate: '2026-12-10',
+        status: 'checked_in',
+      }),
+      sampleBooking({
+        id: 'hk-arr-turn',
+        roomIds: [rooms[0].id],
+        guestName: '新客',
+        checkInDate: '2026-12-10',
+        checkOutDate: '2026-12-12',
+        status: 'confirmed',
+      }),
+      // Room 1: Departure only
+      sampleBooking({
+        id: 'hk-dep-only',
+        roomIds: [rooms[1].id],
+        guestName: '退房客',
+        checkInDate: '2026-12-09',
+        checkOutDate: '2026-12-10',
+        status: 'checked_in',
+      }),
+      // Room 2: Stayover (night 2 of 3)
+      sampleBooking({
+        id: 'hk-stay',
+        roomIds: [rooms[2].id],
+        guestName: '續住客',
+        checkInDate: '2026-12-09',
+        checkOutDate: '2026-12-12',
+        status: 'checked_in',
+      }),
+      // Room 3: Arrival only
+      sampleBooking({
+        id: 'hk-arr-only',
+        roomIds: [rooms[3].id],
+        guestName: '今日入住客',
+        checkInDate: '2026-12-10',
+        checkOutDate: '2026-12-11',
+        status: 'confirmed',
+      }),
+    ];
+    const blocks: RoomBlock[] = [
+      // Room 4: Closed / Maintenance
+      {
+        id: 'blk-hk',
+        roomId: rooms[4].id,
+        startDate: '2026-12-09',
+        endDate: '2026-12-12',
+        reason: '冷氣保養',
+        createdAt: '2026-12-01T00:00:00Z',
+        updatedByEmail: 'owner@xinyue.tw',
+      },
+    ];
+    // Room 5: Empty
+
+    const classified = classifyHousekeepingSections(dateISO, rooms, bookings, blocks);
+    expect(classified.turnovers).toHaveLength(1);
+    expect(classified.turnovers[0].room.id).toBe(rooms[0].id);
+    expect(classified.departures).toHaveLength(1);
+    expect(classified.departures[0].room.id).toBe(rooms[1].id);
+    expect(classified.stayovers).toHaveLength(1);
+    expect(classified.stayovers[0].stayNightIndex).toBe(2);
+    expect(classified.stayovers[0].stayTotalNights).toBe(3);
+    expect(classified.arrivals).toHaveLength(1);
+    expect(classified.arrivals[0].room.id).toBe(rooms[3].id);
+    expect(classified.closed).toHaveLength(1);
+    expect(classified.closed[0].room.id).toBe(rooms[4].id);
+    expect(classified.empty).toHaveLength(1);
+    expect(classified.empty[0].room.id).toBe(rooms[5].id);
+  });
+
+  it('computes Occupancy, ADR, RevPAR, Reconciliation, Sources, and Returning Guests accurately', () => {
+    const rooms = INITIAL_XINYUE_ROOMS.slice(0, 2); // 2 active rooms
+    const bookings: Booking[] = [
+      sampleBooking({
+        id: 'rep-1',
+        roomIds: [rooms[0].id],
+        guestName: '王小明',
+        guestPhone: '0912-345-678',
+        checkInDate: '2026-12-01',
+        checkOutDate: '2026-12-03', // 2 nights
+        totalAmount: 8000,
+        depositPaid: 2400,
+        balancePaymentMethod: 'cash',
+        paymentStatus: 'paid_in_full',
+        bookingSource: 'line',
+        status: 'checked_out',
+      }),
+      sampleBooking({
+        id: 'rep-2',
+        roomIds: [rooms[1].id],
+        guestName: '王小明',
+        guestPhone: '0912345678',
+        checkInDate: '2026-12-02',
+        checkOutDate: '2026-12-03', // 1 night
+        totalAmount: 4000,
+        depositPaid: 1200,
+        paymentRecords: [
+          {
+            id: 'pay-lp-1',
+            type: 'deposit',
+            amount: 1200,
+            method: 'line_pay',
+            recordedAt: '2026-12-01T10:00:00Z',
+            recordedByEmail: 'owner@xinyue.tw',
+          },
+        ],
+        paymentStatus: 'deposit_paid',
+        bookingSource: 'phone',
+        status: 'confirmed',
+      }),
+    ];
+
+    // Period 2026-12-01..2026-12-02 (2 days * 2 rooms = 4 available room-nights; 3 occupied)
+    const perf = calculatePeriodPerformance('2026-12-01', '2026-12-02', rooms, bookings);
+    expect(perf.totalRoomNights).toBe(4);
+    expect(perf.occupiedRoomNights).toBe(3);
+    expect(perf.occupancyRate).toBe(75);
+    expect(perf.grossRevenue).toBe(12000);
+    expect(perf.adr).toBe(4000);
+    expect(perf.revpar).toBe(3000);
+    expect(perf.dailySeries).toHaveLength(2);
+
+    // Reconciliation
+    const recon = calculateReconciliationSummary('2026-12-01', '2026-12-05', bookings, rooms);
+    expect(recon.totalCollected).toBe(9200); // 8000 + 1200
+    expect(recon.totalOutstanding).toBe(2800); // 4000 - 1200
+    const bankRow = recon.byMethod.find((m) => m.method === 'bank_transfer');
+    const cashRow = recon.byMethod.find((m) => m.method === 'cash');
+    const linePayRow = recon.byMethod.find((m) => m.method === 'line_pay');
+    expect(bankRow?.amount).toBe(2400);
+    expect(cashRow?.amount).toBe(5600);
+    expect(linePayRow?.amount).toBe(1200);
+
+    // Sources
+    const sources = calculateSourcesSummary('2026-12-01', '2026-12-05', bookings);
+    expect(sources[0].source).toBe('line');
+    expect(sources[0].revenue).toBe(8000);
+    expect(sources[0].sharePercent).toBeCloseTo(66.7, 1);
+
+    // Returning guests & stay history
+    const guests = calculateGuestsSummary('2026-12-01', '2026-12-05', bookings);
+    expect(guests.uniqueGuests).toBe(1);
+    expect(guests.returningGuests).toBe(1);
+    expect(guests.returningRate).toBe(100);
+    expect(guests.topGuests[0].totalSpend).toBe(12000);
+
+    const history = getGuestStayHistory('0912-345-678', bookings, 'rep-2');
+    expect(history).toHaveLength(1);
+    expect(history[0].id).toBe('rep-1');
+  });
+
+  it('escapes CSV cells properly and prepends UTF-8 BOM for Excel Chinese compatibility', () => {
+    expect(escapeCsvCell('普通文字')).toBe('普通文字');
+    expect(escapeCsvCell('含逗號,與"引號"')).toBe('"含逗號,與""引號"""');
+    expect(escapeCsvCell('換行\n文字')).toBe('"換行\n文字"');
+
+    const csv = buildBookingsCsv(
+      [sampleBooking({ notes: '素食, 不吃蔥' })],
+      INITIAL_XINYUE_ROOMS
+    );
+    expect(csv.startsWith('\uFEFF')).toBe(true);
+    expect(csv).toContain('"素食, 不吃蔥"');
+  });
+
+  it('uses custom RemittanceConfig when generating unpaid LINE confirmation notice', () => {
+    const msg = buildConfirmationMessageZh(
+      sampleBooking({
+        guestName: '林小姐',
+        paymentStatus: 'unpaid',
+        depositPaid: 0,
+      }),
+      INITIAL_XINYUE_ROOMS,
+      {
+        bankCode: '808',
+        bankName: '玉山銀行桃園分行',
+        accountNumber: '0123-456-789012',
+        accountHolder: '拉拉山侑德測試戶',
+        contactPhones: '0911-222-333',
+        extraLineNote: '請於入住前一日聯繫山區路況。',
+        updatedAt: '2026-12-01T00:00:00Z',
+        updatedByEmail: 'owner@xinyue.tw',
+      }
+    );
+    expect(msg).toContain('銀行代碼：808（玉山銀行桃園分行）');
+    expect(msg).toContain('0123-456-789012');
+    expect(msg).toContain('拉拉山侑德測試戶');
+    expect(msg).toContain('0911-222-333');
+    expect(msg).toContain('請於入住前一日聯繫山區路況。');
+  });
+});
+

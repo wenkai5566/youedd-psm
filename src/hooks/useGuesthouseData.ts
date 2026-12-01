@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DEFAULT_REMITTANCE_CONFIG, HOUSEKEEPING_LABELS } from '../constants/labels';
 import { isEmailWhitelisted } from '../domain/bookingLogic';
 import { getEnvAllowedEmails } from '../services/firebaseConfig';
 import { getRepository, type DemoSignInAccount } from '../services/repository';
@@ -8,6 +9,8 @@ import type {
   BookingInput,
   BookingStatus,
   HousekeepingStatus,
+  PaymentMethod,
+  RemittanceConfig,
   Room,
   RoomBlock,
   RoomBlockInput,
@@ -34,6 +37,9 @@ export function useGuesthouseData() {
       updatedAt: new Date().toISOString(),
       updatedByEmail: 'system',
     })
+  );
+  const [remittanceConfig, setRemittanceConfig] = useState<RemittanceConfig>(
+    () => ({ ...DEFAULT_REMITTANCE_CONFIG })
   );
   const [rooms, setRooms] = useState<Room[]>([]);
   const [bookings, setBookings] = useState<Booking[]>([]);
@@ -123,6 +129,13 @@ export function useGuesthouseData() {
       }
     );
 
+    const unsubRemittance = repository.subscribeRemittanceConfig(
+      (config) => setRemittanceConfig(config),
+      () => {
+        /* Non-blocking */
+      }
+    );
+
     const unsubBlocks = repository.subscribeRoomBlocks(
       (nextBlocks) => setRoomBlocks(nextBlocks),
       () => {
@@ -134,6 +147,7 @@ export function useGuesthouseData() {
       unsubRooms();
       unsubBookings();
       unsubHolidays();
+      unsubRemittance();
       unsubBlocks();
     };
   }, [repository, user, isAuthorized, pushToast]);
@@ -181,9 +195,9 @@ export function useGuesthouseData() {
       try {
         await repository.updateBookingStatus(bookingId, status, user.email);
         const statusToast: Record<BookingStatus, string> = {
-          confirmed: '已恢復訂房',
+          confirmed: '已更新為已預訂狀態',
           checked_in: '已完成辦理入住',
-          checked_out: '已辦理退房，房務已自動標示為待清潔',
+          checked_out: '已辦理退房，房務已自動標示為待打掃',
           cancelled: '已取消訂房並釋出房態',
         };
         pushToast(statusToast[status], 'success');
@@ -195,15 +209,38 @@ export function useGuesthouseData() {
     [repository, user, pushToast]
   );
 
+  const updateBookingRoomLock = useCallback(
+    async (bookingId: string, roomLocked: boolean) => {
+      if (!user) return;
+      try {
+        await repository.updateBookingRoomLock(bookingId, roomLocked, user.email);
+        pushToast(
+          roomLocked ? '已鎖定房號（防誤拖換房）' : '已解除房號鎖定',
+          'info'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '更新房號鎖定失敗';
+        pushToast(msg, 'error');
+      }
+    },
+    [repository, user, pushToast]
+  );
+
   const recordBookingDeposit = useCallback(
-    async (bookingId: string, depositAmount: number, transferLastFour: string) => {
+    async (
+      bookingId: string,
+      depositAmount: number,
+      transferLastFour: string,
+      method: PaymentMethod = 'bank_transfer'
+    ) => {
       if (!user) return;
       try {
         await repository.recordBookingDeposit(
           bookingId,
           depositAmount,
           transferLastFour,
-          user.email
+          user.email,
+          method
         );
         pushToast('已登記收到訂金', 'success');
       } catch (err) {
@@ -216,10 +253,10 @@ export function useGuesthouseData() {
   );
 
   const markBookingPaidInFull = useCallback(
-    async (bookingId: string) => {
+    async (bookingId: string, method: PaymentMethod = 'cash') => {
       if (!user) return;
       try {
-        await repository.markBookingPaidInFull(bookingId, user.email);
+        await repository.markBookingPaidInFull(bookingId, user.email, method);
         pushToast('已標記為全額結清', 'success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : '更新收款狀態失敗';
@@ -244,15 +281,34 @@ export function useGuesthouseData() {
   );
 
   const updateRoomHousekeeping = useCallback(
-    async (roomId: string, status: HousekeepingStatus) => {
+    async (roomId: string, status: HousekeepingStatus, note?: string) => {
       try {
-        await repository.updateRoomHousekeeping(roomId, status);
+        await repository.updateRoomHousekeeping(roomId, status, note);
         pushToast(
-          status === 'clean' ? '已標記為清潔完成' : '已標記為待清潔',
+          note !== undefined
+            ? `已更新房務狀態（${HOUSEKEEPING_LABELS[status]}）與備註`
+            : `已標記為「${HOUSEKEEPING_LABELS[status]}」`,
           'info'
         );
       } catch (err) {
         const msg = err instanceof Error ? err.message : '更新清潔狀態失敗';
+        pushToast(msg, 'error');
+      }
+    },
+    [repository, pushToast]
+  );
+
+  const bulkUpdateRoomHousekeeping = useCallback(
+    async (roomIds: string[], status: HousekeepingStatus) => {
+      if (roomIds.length === 0) return;
+      try {
+        await repository.bulkUpdateRoomHousekeeping(roomIds, status);
+        pushToast(
+          `已批量將 ${roomIds.length} 間客房標記為「${HOUSEKEEPING_LABELS[status]}」`,
+          'success'
+        );
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '批量更新房務狀態失敗';
         pushToast(msg, 'error');
       }
     },
@@ -295,6 +351,21 @@ export function useGuesthouseData() {
         pushToast('已更新特殊假日設定', 'success');
       } catch (err) {
         const msg = err instanceof Error ? err.message : '更新特殊假日失敗';
+        pushToast(msg, 'error');
+        throw err;
+      }
+    },
+    [repository, user, pushToast]
+  );
+
+  const updateRemittanceConfig = useCallback(
+    async (config: Omit<RemittanceConfig, 'updatedAt' | 'updatedByEmail'>) => {
+      if (!user) return;
+      try {
+        await repository.updateRemittanceConfig(config, user.email);
+        pushToast('已更新匯款帳號與 LINE 通知設定', 'success');
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : '更新匯款設定失敗';
         pushToast(msg, 'error');
         throw err;
       }
@@ -345,6 +416,7 @@ export function useGuesthouseData() {
     isAuthorized,
     accessConfig,
     specialHolidayDates: isAuthorized ? holidaysConfig.dates : [],
+    remittanceConfig,
     rooms: isAuthorized ? rooms : [],
     bookings: isAuthorized ? bookings : [],
     roomBlocks: isAuthorized ? roomBlocks : [],
@@ -354,15 +426,18 @@ export function useGuesthouseData() {
     signOut,
     saveBooking,
     updateBookingStatus,
+    updateBookingRoomLock,
     recordBookingDeposit,
     markBookingPaidInFull,
     saveRoom,
     updateRoomHousekeeping,
+    bulkUpdateRoomHousekeeping,
     deleteRoom,
     saveRoomBlock,
     deleteRoomBlock,
     updateAllowedEmails,
     updateSpecialHolidays,
+    updateRemittanceConfig,
     resetDemoData: repository.resetDemoData ? resetDemoData : undefined,
   };
 }

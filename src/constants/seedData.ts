@@ -122,7 +122,8 @@ export const INITIAL_XINYUE_ROOMS: Room[] = [
     standardRate: 2500,
     weekendRate: 3000,
     connectingRoomId: 'room-c',
-    housekeepingStatus: 'clean',
+    housekeepingStatus: 'cleaning',
+    housekeepingNote: '退房整理中，更換床組與補備品',
     sortOrder: 6,
     notes: '含早餐；面對翠綠森林景致，可與 C 連通',
     isActive: true,
@@ -207,6 +208,7 @@ export const INITIAL_XINYUE_ROOMS: Room[] = [
     standardRate: 5000,
     weekendRate: 6000,
     housekeepingStatus: 'dirty',
+    housekeepingNote: '同日退→入交接優先，下午 15:00 前完成',
     sortOrder: 11,
     notes: '含早餐；3F 獨立景觀陽台',
     isActive: true,
@@ -524,6 +526,31 @@ export function buildInitialDemoBookings(): Booking[] {
       reserve(params.roomIds, params.checkInDate, params.checkOutDate);
     }
 
+    const demoSources: Array<NonNullable<Booking['bookingSource']>> = [
+      'line',
+      'line',
+      'line',
+      'line',
+      'phone',
+      'phone',
+      'website',
+      'booking_com',
+      'agoda',
+      'walk_in',
+    ];
+    const demoPayMethods: Array<NonNullable<Booking['balancePaymentMethod']>> = [
+      'cash',
+      'bank_transfer',
+      'credit_card',
+      'travel_card',
+      'line_pay',
+    ];
+    const bookingSource = demoSources[seq % demoSources.length];
+    const balancePaymentMethod =
+      params.paymentStatus === 'paid_in_full'
+        ? demoPayMethods[seq % demoPayMethods.length]
+        : undefined;
+
     bookings.push({
       id,
       roomIds: params.roomIds,
@@ -540,6 +567,9 @@ export function buildInitialDemoBookings(): Booking[] {
       transferLastFour,
       paymentStatus: params.paymentStatus,
       status: params.status,
+      bookingSource,
+      balancePaymentMethod,
+      roomLocked: params.roomIds.length >= 2 && seq % 3 === 0,
       notes: params.notes ?? generated.notes,
       createdAt: nowIso,
       updatedAt: nowIso,

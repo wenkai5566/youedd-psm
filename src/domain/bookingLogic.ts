@@ -1,24 +1,42 @@
 import {
   APP_BRAND,
-  BANK_REMITTANCE_INFO,
+  BOOKING_SOURCE_LABELS,
+  BOOKING_SOURCE_ORDER,
+  DEFAULT_REMITTANCE_CONFIG,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHOD_ORDER,
   WEEKDAY_ZH,
 } from '../constants/labels';
 import type {
   Booking,
   BookingConflict,
   BookingInput,
+  BookingSource,
   BreakfastDietaryNote,
   BreakfastSummary,
   DepositTrackingState,
   GuestHistoryMatch,
+  GuestsAnalyticsSummary,
+  HousekeepingRoomItem,
+  HousekeepingSectionKey,
+  HousekeepingStatus,
   MonthlyStatsSummary,
+  PaymentMethod,
+  PaymentRecord,
   PaymentStatus,
+  PeriodDailyRevenuePoint,
+  PeriodPerformanceReport,
+  PeriodRoomPerformance,
+  ReconciliationEntry,
+  ReconciliationSummary,
+  RemittanceConfig,
   Room,
   RoomAllocation,
   RoomBlock,
   RoomBlockConflict,
   RoomBlockInput,
   RoomRateOption,
+  SourcePerformanceItem,
 } from '../types/domain';
 
 export const EXTRA_BED_NIGHTLY_FEE = 500;
@@ -428,12 +446,36 @@ export function findReturningGuestByPhone(
 }
 
 /**
+ * Returns all non-cancelled stays matching a guest's phone number, newest first,
+ * so the Booking View can render an expandable returning-guest stay timeline.
+ */
+export function getGuestStayHistory(
+  phoneInput: string,
+  bookings: Booking[],
+  excludeBookingId?: string
+): Booking[] {
+  const digits = phoneInput.replace(/\D/g, '');
+  if (digits.length < 8) {
+    return [];
+  }
+  return bookings
+    .filter((b) => {
+      if (b.id === excludeBookingId || b.status === 'cancelled') {
+        return false;
+      }
+      return b.guestPhone.replace(/\D/g, '') === digits;
+    })
+    .sort((a, b) => b.checkInDate.localeCompare(a.checkInDate));
+}
+
+/**
  * Generates a ready-to-send Traditional Chinese booking confirmation & bank transfer message
- * for LINE or SMS after taking a phone reservation.
+ * for LINE or SMS after taking a reservation, using the configurable remittance settings.
  */
 export function buildConfirmationMessageZh(
   booking: Booking,
-  rooms: Room[]
+  rooms: Room[],
+  remittance: RemittanceConfig = DEFAULT_REMITTANCE_CONFIG
 ): string {
   const roomMap = new Map(rooms.map((r) => [r.id, r]));
   const nights = getNightsCount(booking.checkInDate, booking.checkOutDate);
@@ -454,7 +496,7 @@ export function buildConfirmationMessageZh(
       ? `・付款狀態：已付清（${formatCurrencyTWD(booking.totalAmount)}）`
       : booking.paymentStatus === 'deposit_paid'
         ? `・總金額：${formatCurrencyTWD(booking.totalAmount)}\n・已收訂金：${formatCurrencyTWD(booking.depositPaid)}\n・現場尾款：${formatCurrencyTWD(balance)}`
-        : `・總金額：${formatCurrencyTWD(booking.totalAmount)}\n・訂金（50%）：${formatCurrencyTWD(suggestedDeposit)}\n・匯款期限：${formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)} 前\n\n【匯款資訊】\n銀行代碼：${BANK_REMITTANCE_INFO.bankCode}（${BANK_REMITTANCE_INFO.bankName}）\n帳號：${BANK_REMITTANCE_INFO.accountNumber}\n戶名：${BANK_REMITTANCE_INFO.accountHolder}\n※ 匯款完成後請回覆帳號後四碼或來電 ${BANK_REMITTANCE_INFO.contactPhones} 確認，謝謝您！`;
+        : `・總金額：${formatCurrencyTWD(booking.totalAmount)}\n・訂金（50%）：${formatCurrencyTWD(suggestedDeposit)}\n・匯款期限：${formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)} 前\n\n【匯款資訊】\n銀行代碼：${remittance.bankCode}（${remittance.bankName}）\n帳號：${remittance.accountNumber}\n戶名：${remittance.accountHolder}\n※ 匯款完成後請回覆帳號後四碼或來電 ${remittance.contactPhones} 確認，謝謝您！`;
 
   return [
     `【${APP_BRAND.title} 訂房確認通知】`,
@@ -467,7 +509,7 @@ export function buildConfirmationMessageZh(
     roomLines,
     paymentBlock,
     '',
-    '期待在拉拉山與您相見！',
+    remittance.extraLineNote?.trim() || DEFAULT_REMITTANCE_CONFIG.extraLineNote,
   ].join('\n');
 }
 
@@ -653,7 +695,13 @@ export function normalizeRoomRecord(
     weekendRate: raw.weekendRate ?? 3000,
     rateTiers: raw.rateTiers,
     connectingRoomId: raw.connectingRoomId,
-    housekeepingStatus: raw.housekeepingStatus ?? 'clean',
+    housekeepingStatus:
+      raw.housekeepingStatus === 'dirty' ||
+      raw.housekeepingStatus === 'cleaning' ||
+      raw.housekeepingStatus === 'clean'
+        ? (raw.housekeepingStatus as HousekeepingStatus)
+        : 'clean',
+    housekeepingNote: raw.housekeepingNote ?? '',
     sortOrder: raw.sortOrder ?? 99,
     notes: raw.notes ?? '',
     isActive: raw.isActive ?? true,
@@ -683,6 +731,62 @@ export function compareRoomsAlphabetically(a: Room, b: Room): number {
     numeric: true,
     sensitivity: 'base',
   });
+}
+
+/**
+ * Synthesizes clean backward-compatible payment ledger records for bookings created
+ * before itemized paymentRecords were stored.
+ */
+export function getBookingPaymentRecords(booking: Booking): PaymentRecord[] {
+  if (Array.isArray(booking.paymentRecords) && booking.paymentRecords.length > 0) {
+    return booking.paymentRecords;
+  }
+  const records: PaymentRecord[] = [];
+  const baseDate = booking.createdAt || booking.checkInDate;
+  if (booking.paymentStatus === 'paid_in_full' && booking.totalAmount > 0) {
+    const hasDistinctDeposit =
+      booking.depositPaid > 0 && booking.depositPaid < booking.totalAmount;
+    if (hasDistinctDeposit) {
+      records.push({
+        id: `${booking.id}-dep`,
+        type: 'deposit',
+        amount: booking.depositPaid,
+        method: 'bank_transfer',
+        recordedAt: baseDate,
+        transferLastFour: booking.transferLastFour || undefined,
+        recordedByEmail: booking.updatedByEmail || 'system',
+      });
+      records.push({
+        id: `${booking.id}-bal`,
+        type: 'balance',
+        amount: booking.totalAmount - booking.depositPaid,
+        method: booking.balancePaymentMethod || 'cash',
+        recordedAt: booking.updatedAt || booking.checkInDate,
+        recordedByEmail: booking.updatedByEmail || 'system',
+      });
+    } else {
+      records.push({
+        id: `${booking.id}-full`,
+        type: 'balance',
+        amount: booking.totalAmount,
+        method: booking.balancePaymentMethod || 'bank_transfer',
+        recordedAt: booking.updatedAt || baseDate,
+        transferLastFour: booking.transferLastFour || undefined,
+        recordedByEmail: booking.updatedByEmail || 'system',
+      });
+    }
+  } else if (booking.depositPaid > 0) {
+    records.push({
+      id: `${booking.id}-dep`,
+      type: 'deposit',
+      amount: booking.depositPaid,
+      method: 'bank_transfer',
+      recordedAt: booking.updatedAt || baseDate,
+      transferLastFour: booking.transferLastFour || undefined,
+      recordedByEmail: booking.updatedByEmail || 'system',
+    });
+  }
+  return records;
 }
 
 /**
@@ -743,6 +847,18 @@ export function normalizeBookingRecord(
     ? raw.createdAt.slice(0, 10)
     : getTodayISO();
 
+  const validSources: readonly BookingSource[] = BOOKING_SOURCE_ORDER;
+  const bookingSource: BookingSource =
+    raw.bookingSource && validSources.includes(raw.bookingSource)
+      ? raw.bookingSource
+      : 'line';
+
+  const validMethods: readonly PaymentMethod[] = PAYMENT_METHOD_ORDER;
+  const balancePaymentMethod: PaymentMethod | undefined =
+    raw.balancePaymentMethod && validMethods.includes(raw.balancePaymentMethod)
+      ? raw.balancePaymentMethod
+      : undefined;
+
   return {
     id: raw.id,
     roomIds,
@@ -759,6 +875,12 @@ export function normalizeBookingRecord(
     transferLastFour: raw.transferLastFour || '',
     paymentStatus: raw.paymentStatus ?? 'unpaid',
     status: raw.status ?? 'confirmed',
+    bookingSource,
+    balancePaymentMethod,
+    paymentRecords: Array.isArray(raw.paymentRecords)
+      ? raw.paymentRecords
+      : undefined,
+    roomLocked: Boolean(raw.roomLocked),
     notes: raw.notes ?? '',
     createdAt: raw.createdAt ?? new Date().toISOString(),
     updatedAt: raw.updatedAt ?? new Date().toISOString(),
@@ -1410,6 +1532,639 @@ export function computeGanttBarGeometry(
   );
 
   return { leftPx, widthPx, startsInside, endsInside };
+}
+
+/* ==================== PRENO 2026 HOUSEKEEPING 6-SECTION CLASSIFIER ==================== */
+
+export const HOUSEKEEPING_SECTION_ORDER: HousekeepingSectionKey[] = [
+  'turnovers',
+  'departures',
+  'stayovers',
+  'arrivals',
+  'closed',
+  'empty',
+];
+
+/**
+ * Classifies active rooms into Preno's 6 operational housekeeping sections for a target date:
+ * Turnovers (departing & arriving same day), Departures, Stayovers (with stay night index),
+ * Arrivals (vacant -> arriving), Closed (blocked), and Empty.
+ */
+export function classifyHousekeepingSections(
+  dateISO: string,
+  rooms: Room[],
+  bookings: Booking[],
+  roomBlocks: RoomBlock[]
+): Record<HousekeepingSectionKey, HousekeepingRoomItem[]> {
+  const result: Record<HousekeepingSectionKey, HousekeepingRoomItem[]> = {
+    turnovers: [],
+    departures: [],
+    stayovers: [],
+    arrivals: [],
+    closed: [],
+    empty: [],
+  };
+
+  const activeBookings = bookings.filter((b) => b.status !== 'cancelled');
+  const activeRooms = rooms
+    .filter((r) => r.isActive)
+    .slice()
+    .sort(compareRoomsAlphabetically);
+
+  for (const room of activeRooms) {
+    const activeBlock = roomBlocks.find(
+      (blk) =>
+        blk.roomId === room.id &&
+        blk.startDate <= dateISO &&
+        blk.endDate > dateISO
+    );
+
+    const departingBooking = activeBookings.find(
+      (b) => b.roomIds.includes(room.id) && b.checkOutDate === dateISO
+    );
+    const arrivingBooking = activeBookings.find(
+      (b) => b.roomIds.includes(room.id) && b.checkInDate === dateISO
+    );
+    const stayoverBooking = activeBookings.find(
+      (b) =>
+        b.roomIds.includes(room.id) &&
+        b.checkInDate < dateISO &&
+        b.checkOutDate > dateISO
+    );
+
+    if (activeBlock) {
+      result.closed.push({
+        room,
+        section: 'closed',
+        activeBlock,
+      });
+    } else if (departingBooking && arrivingBooking) {
+      result.turnovers.push({
+        room,
+        section: 'turnovers',
+        departingBooking,
+        arrivingBooking,
+      });
+    } else if (departingBooking) {
+      result.departures.push({
+        room,
+        section: 'departures',
+        departingBooking,
+      });
+    } else if (stayoverBooking) {
+      const totalNights = Math.max(
+        1,
+        getNightsCount(stayoverBooking.checkInDate, stayoverBooking.checkOutDate)
+      );
+      const nightIndex = Math.min(
+        totalNights,
+        Math.max(1, getNightsCount(stayoverBooking.checkInDate, dateISO) + 1)
+      );
+      result.stayovers.push({
+        room,
+        section: 'stayovers',
+        stayoverBooking,
+        stayNightIndex: nightIndex,
+        stayTotalNights: totalNights,
+      });
+    } else if (arrivingBooking) {
+      result.arrivals.push({
+        room,
+        section: 'arrivals',
+        arrivingBooking,
+      });
+    } else {
+      result.empty.push({
+        room,
+        section: 'empty',
+      });
+    }
+  }
+
+  return result;
+}
+
+/* ==================== PRENO 2026 REPORTS ANALYTICS ==================== */
+
+/**
+ * Computes Preno Revenue & Occupancy performance across an inclusive date range [startISO, endISO].
+ */
+export function calculatePeriodPerformance(
+  startISO: string,
+  endISO: string,
+  rooms: Room[],
+  bookings: Booking[]
+): PeriodPerformanceReport {
+  const safeStart = startISO <= endISO ? startISO : endISO;
+  const safeEnd = startISO <= endISO ? endISO : startISO;
+  const endExclusive = addDaysISO(safeEnd, 1);
+  const dayCount = Math.max(1, getNightsCount(safeStart, endExclusive));
+
+  const activeRooms = rooms
+    .filter((r) => r.isActive)
+    .slice()
+    .sort(compareRoomsAlphabetically);
+  const activeRoomSet = new Set(activeRooms.map((r) => r.id));
+  const totalRoomNights = activeRooms.length * dayCount;
+
+  const roomNightsMap = new Map<string, number>();
+  const roomRevenueMap = new Map<string, number>();
+  const dailyOccupiedMap = new Map<string, number>();
+  const dailyRevenueMap = new Map<string, number>();
+
+  for (let i = 0; i < dayCount; i += 1) {
+    const d = addDaysISO(safeStart, i);
+    dailyOccupiedMap.set(d, 0);
+    dailyRevenueMap.set(d, 0);
+  }
+
+  let occupiedRoomNights = 0;
+  let grossRevenue = 0;
+  let bookingCount = 0;
+
+  for (const booking of bookings) {
+    if (booking.status === 'cancelled') continue;
+    const allNights = enumerateOccupiedNights(
+      booking.checkInDate,
+      booking.checkOutDate
+    );
+    if (allNights.length === 0) continue;
+
+    const overlapNights = allNights.filter(
+      (n) => n >= safeStart && n < endExclusive
+    );
+    if (overlapNights.length === 0) continue;
+
+    bookingCount += 1;
+    const validRooms = booking.roomIds.filter((rid) => activeRoomSet.has(rid));
+    const perNightTotalRev = booking.totalAmount / allNights.length;
+    const allocTotal = booking.roomAllocations.reduce(
+      (sum, a) => sum + a.adjustedPrice,
+      0
+    );
+
+    for (const rid of validRooms) {
+      const alloc = booking.roomAllocations.find((a) => a.roomId === rid);
+      const roomShare =
+        alloc && allocTotal > 0
+          ? alloc.adjustedPrice / allocTotal
+          : 1 / Math.max(1, validRooms.length);
+      const roomPeriodRev = Math.round(
+        booking.totalAmount * roomShare * (overlapNights.length / allNights.length)
+      );
+      roomNightsMap.set(rid, (roomNightsMap.get(rid) || 0) + overlapNights.length);
+      roomRevenueMap.set(rid, (roomRevenueMap.get(rid) || 0) + roomPeriodRev);
+      occupiedRoomNights += overlapNights.length;
+    }
+
+    grossRevenue += Math.round(
+      booking.totalAmount * (overlapNights.length / allNights.length)
+    );
+
+    for (const night of overlapNights) {
+      dailyOccupiedMap.set(
+        night,
+        (dailyOccupiedMap.get(night) || 0) + validRooms.length
+      );
+      dailyRevenueMap.set(
+        night,
+        (dailyRevenueMap.get(night) || 0) + perNightTotalRev
+      );
+    }
+  }
+
+  const occupancyRate =
+    totalRoomNights > 0
+      ? Math.round((occupiedRoomNights / totalRoomNights) * 1000) / 10
+      : 0;
+  const adr =
+    occupiedRoomNights > 0 ? Math.round(grossRevenue / occupiedRoomNights) : 0;
+  const revpar =
+    totalRoomNights > 0 ? Math.round(grossRevenue / totalRoomNights) : 0;
+
+  const byRoom: PeriodRoomPerformance[] = activeRooms.map((room) => {
+    const sold = roomNightsMap.get(room.id) || 0;
+    const rev = roomRevenueMap.get(room.id) || 0;
+    return {
+      roomId: room.id,
+      roomCode: room.code,
+      roomName: room.name,
+      building: room.building,
+      roomNightsSold: sold,
+      availableNights: dayCount,
+      occupancyRate: dayCount > 0 ? Math.round((sold / dayCount) * 1000) / 10 : 0,
+      revenue: rev,
+      adr: sold > 0 ? Math.round(rev / sold) : 0,
+    };
+  });
+
+  const dailySeries: PeriodDailyRevenuePoint[] = [];
+  for (let i = 0; i < dayCount; i += 1) {
+    const d = addDaysISO(safeStart, i);
+    const occ = dailyOccupiedMap.get(d) || 0;
+    dailySeries.push({
+      dateISO: d,
+      label: d.slice(5).replace('-', '/'),
+      occupiedRooms: occ,
+      occupancyRate:
+        activeRooms.length > 0
+          ? Math.round((occ / activeRooms.length) * 1000) / 10
+          : 0,
+      revenue: Math.round(dailyRevenueMap.get(d) || 0),
+    });
+  }
+
+  return {
+    startISO: safeStart,
+    endISO: safeEnd,
+    dayCount,
+    occupancyRate,
+    occupiedRoomNights,
+    totalRoomNights,
+    grossRevenue,
+    adr,
+    revpar,
+    bookingCount,
+    byRoom,
+    dailySeries,
+  };
+}
+
+/**
+ * Computes Preno Reconciliation Report (payments recorded grouped by payment method)
+ * for stays checking in within [startISO, endISO].
+ */
+export function calculateReconciliationSummary(
+  startISO: string,
+  endISO: string,
+  bookings: Booking[],
+  rooms: Room[]
+): ReconciliationSummary {
+  const safeStart = startISO <= endISO ? startISO : endISO;
+  const safeEnd = startISO <= endISO ? endISO : startISO;
+  const roomMap = new Map(rooms.map((r) => [r.id, r]));
+
+  const methodTotals = new Map<PaymentMethod, { count: number; amount: number }>();
+  for (const m of PAYMENT_METHOD_ORDER) {
+    methodTotals.set(m, { count: 0, amount: 0 });
+  }
+
+  let totalCollected = 0;
+  let totalDeposit = 0;
+  let totalBalance = 0;
+  let totalOutstanding = 0;
+  const entries: ReconciliationEntry[] = [];
+
+  for (const booking of bookings) {
+    if (booking.status === 'cancelled') continue;
+    if (booking.checkInDate < safeStart || booking.checkInDate > safeEnd) {
+      continue;
+    }
+
+    totalOutstanding += getBalanceDue(booking);
+    const roomCodes = booking.roomIds
+      .map((id) => roomMap.get(id)?.code || id)
+      .join(', ');
+
+    const records = getBookingPaymentRecords(booking);
+    for (const rec of records) {
+      const signedAmount = rec.type === 'refund' ? -rec.amount : rec.amount;
+      totalCollected += signedAmount;
+      if (rec.type === 'deposit') totalDeposit += rec.amount;
+      if (rec.type === 'balance') totalBalance += rec.amount;
+
+      const bucket = methodTotals.get(rec.method) || { count: 0, amount: 0 };
+      bucket.count += 1;
+      bucket.amount += signedAmount;
+      methodTotals.set(rec.method, bucket);
+
+      entries.push({
+        id: rec.id,
+        bookingId: booking.id,
+        guestName: booking.guestName,
+        roomCodes,
+        checkInDate: booking.checkInDate,
+        recordedAt: rec.recordedAt.slice(0, 10),
+        type: rec.type,
+        method: rec.method,
+        amount: signedAmount,
+        transferLastFour: rec.transferLastFour,
+      });
+    }
+  }
+
+  entries.sort((a, b) => b.recordedAt.localeCompare(a.recordedAt));
+
+  return {
+    totalCollected,
+    totalDeposit,
+    totalBalance,
+    totalOutstanding,
+    byMethod: PAYMENT_METHOD_ORDER.map((method) => ({
+      method,
+      count: methodTotals.get(method)?.count || 0,
+      amount: methodTotals.get(method)?.amount || 0,
+    })),
+    entries,
+  };
+}
+
+/**
+ * Computes Preno Sources Report (bookings, room nights, and revenue share by BookingSource).
+ */
+export function calculateSourcesSummary(
+  startISO: string,
+  endISO: string,
+  bookings: Booking[]
+): SourcePerformanceItem[] {
+  const safeStart = startISO <= endISO ? startISO : endISO;
+  const safeEnd = startISO <= endISO ? endISO : startISO;
+
+  const map = new Map<
+    BookingSource,
+    { bookingCount: number; roomNights: number; revenue: number }
+  >();
+  for (const src of BOOKING_SOURCE_ORDER) {
+    map.set(src, { bookingCount: 0, roomNights: 0, revenue: 0 });
+  }
+
+  let totalRevenue = 0;
+  for (const booking of bookings) {
+    if (booking.status === 'cancelled') continue;
+    if (booking.checkInDate < safeStart || booking.checkInDate > safeEnd) {
+      continue;
+    }
+    const source: BookingSource = booking.bookingSource || 'line';
+    const nights =
+      Math.max(1, getNightsCount(booking.checkInDate, booking.checkOutDate)) *
+      Math.max(1, booking.roomIds.length);
+    const cur = map.get(source) || { bookingCount: 0, roomNights: 0, revenue: 0 };
+    cur.bookingCount += 1;
+    cur.roomNights += nights;
+    cur.revenue += booking.totalAmount;
+    map.set(source, cur);
+    totalRevenue += booking.totalAmount;
+  }
+
+  return BOOKING_SOURCE_ORDER.map((source) => {
+    const stat = map.get(source) || { bookingCount: 0, roomNights: 0, revenue: 0 };
+    return {
+      source,
+      bookingCount: stat.bookingCount,
+      roomNights: stat.roomNights,
+      revenue: stat.revenue,
+      sharePercent:
+        totalRevenue > 0
+          ? Math.round((stat.revenue / totalRevenue) * 1000) / 10
+          : 0,
+      averageOrderValue:
+        stat.bookingCount > 0 ? Math.round(stat.revenue / stat.bookingCount) : 0,
+    };
+  }).sort((a, b) => b.revenue - a.revenue);
+}
+
+/**
+ * Computes Preno Guests Report (returning guest rate, average length of stay, top repeat guests).
+ */
+export function calculateGuestsSummary(
+  startISO: string,
+  endISO: string,
+  allBookings: Booking[]
+): GuestsAnalyticsSummary {
+  const safeStart = startISO <= endISO ? startISO : endISO;
+  const safeEnd = startISO <= endISO ? endISO : startISO;
+
+  /* Historical count per normalized phone across all non-cancelled bookings */
+  const lifetimeCountByPhone = new Map<string, number>();
+  for (const b of allBookings) {
+    if (b.status === 'cancelled') continue;
+    const key = b.guestPhone.replace(/\D/g, '') || b.guestName.trim();
+    lifetimeCountByPhone.set(key, (lifetimeCountByPhone.get(key) || 0) + 1);
+  }
+
+  const periodMap = new Map<
+    string,
+    {
+      guestName: string;
+      guestPhone: string;
+      stayCount: number;
+      totalNights: number;
+      totalSpend: number;
+      lastCheckIn: string;
+      lastNotes: string;
+    }
+  >();
+
+  let periodStays = 0;
+  let periodNightsSum = 0;
+
+  for (const b of allBookings) {
+    if (b.status === 'cancelled') continue;
+    if (b.checkInDate < safeStart || b.checkInDate > safeEnd) continue;
+    const nights = Math.max(1, getNightsCount(b.checkInDate, b.checkOutDate));
+    periodStays += 1;
+    periodNightsSum += nights;
+
+    const key = b.guestPhone.replace(/\D/g, '') || b.guestName.trim();
+    const prev = periodMap.get(key);
+    if (!prev) {
+      periodMap.set(key, {
+        guestName: b.guestName,
+        guestPhone: b.guestPhone,
+        stayCount: lifetimeCountByPhone.get(key) || 1,
+        totalNights: nights,
+        totalSpend: b.totalAmount,
+        lastCheckIn: b.checkInDate,
+        lastNotes: b.notes,
+      });
+    } else {
+      prev.totalNights += nights;
+      prev.totalSpend += b.totalAmount;
+      if (b.checkInDate >= prev.lastCheckIn) {
+        prev.lastCheckIn = b.checkInDate;
+        prev.guestName = b.guestName;
+        if (b.notes) prev.lastNotes = b.notes;
+      }
+    }
+  }
+
+  const items = Array.from(periodMap.values()).sort(
+    (a, b) => b.totalSpend - a.totalSpend || b.stayCount - a.stayCount
+  );
+  const uniqueGuests = items.length;
+  const returningGuests = items.filter((g) => g.stayCount >= 2).length;
+
+  return {
+    uniqueGuests,
+    returningGuests,
+    returningRate:
+      uniqueGuests > 0
+        ? Math.round((returningGuests / uniqueGuests) * 1000) / 10
+        : 0,
+    averageStayNights:
+      periodStays > 0 ? Math.round((periodNightsSum / periodStays) * 10) / 10 : 0,
+    topGuests: items,
+  };
+}
+
+/* ==================== UTF-8 BOM CSV EXPORTERS ==================== */
+
+export function escapeCsvCell(value: string | number | boolean | null | undefined): string {
+  const str = value === null || value === undefined ? '' : String(value);
+  if (/[",\r\n]/.test(str)) {
+    return `"${str.replace(/"/g, '""')}"`;
+  }
+  return str;
+}
+
+export function buildCsvContent(
+  headers: readonly string[],
+  rows: ReadonlyArray<ReadonlyArray<string | number | boolean | null | undefined>>
+): string {
+  const lines = [
+    headers.map(escapeCsvCell).join(','),
+    ...rows.map((row) => row.map(escapeCsvCell).join(',')),
+  ];
+  /* Prefix UTF-8 BOM so Microsoft Excel on Windows/macOS opens Traditional Chinese without mojibake */
+  return `\uFEFF${lines.join('\r\n')}`;
+}
+
+export function buildBookingsCsv(bookings: Booking[], rooms: Room[]): string {
+  const roomMap = new Map(rooms.map((r) => [r.id, r]));
+  const headers = [
+    '訂單編號',
+    '旅客姓名',
+    '聯絡電話',
+    '訂房來源',
+    '入住房號',
+    '入住日期',
+    '退房日期',
+    '晚數',
+    '大人',
+    '孩童',
+    '狀態',
+    '總房費',
+    '已收訂金',
+    '待收尾款',
+    '尾款方式',
+    '匯款後四碼',
+    '備註',
+  ];
+  const rows = bookings.map((b) => {
+    const roomCodes = b.roomIds
+      .map((id) => roomMap.get(id)?.code || id)
+      .join(' / ');
+    const display = getBookingDisplayStatus(b);
+    return [
+      b.id,
+      b.guestName,
+      b.guestPhone,
+      BOOKING_SOURCE_LABELS[b.bookingSource || 'line'],
+      roomCodes,
+      b.checkInDate,
+      b.checkOutDate,
+      getNightsCount(b.checkInDate, b.checkOutDate),
+      b.adults,
+      b.children,
+      display.label,
+      b.totalAmount,
+      b.paymentStatus === 'paid_in_full' ? b.totalAmount : b.depositPaid,
+      getBalanceDue(b),
+      b.balancePaymentMethod ? PAYMENT_METHOD_LABELS[b.balancePaymentMethod] : '',
+      b.transferLastFour || '',
+      b.notes || '',
+    ];
+  });
+  return buildCsvContent(headers, rows);
+}
+
+export function buildRevenueCsv(report: PeriodPerformanceReport): string {
+  const headers = [
+    '房號',
+    '房型名稱',
+    '館別',
+    '已售房晚',
+    '可售房晚',
+    '住房率(%)',
+    '房費總營收',
+    '平均房價(ADR)',
+  ];
+  const rows = report.byRoom.map((r) => [
+    r.roomCode,
+    r.roomName,
+    r.building === 'xinyue' ? '侑德心悅（本館）' : '侑德園（木屋區）',
+    r.roomNightsSold,
+    r.availableNights,
+    r.occupancyRate,
+    r.revenue,
+    r.adr,
+  ]);
+  return buildCsvContent(headers, rows);
+}
+
+export function buildReconciliationCsv(summary: ReconciliationSummary): string {
+  const headers = [
+    '收款日期',
+    '訂單編號',
+    '旅客姓名',
+    '房號',
+    '入住日期',
+    '款項類別',
+    '付款方式',
+    '實收金額',
+    '帳號後四碼',
+  ];
+  const typeLabel: Record<'deposit' | 'balance' | 'refund', string> = {
+    deposit: '訂金',
+    balance: '尾款／全額',
+    refund: '退款',
+  };
+  const rows = summary.entries.map((e) => [
+    e.recordedAt,
+    e.bookingId,
+    e.guestName,
+    e.roomCodes,
+    e.checkInDate,
+    typeLabel[e.type],
+    PAYMENT_METHOD_LABELS[e.method],
+    e.amount,
+    e.transferLastFour || '',
+  ]);
+  return buildCsvContent(headers, rows);
+}
+
+export function buildGuestsCsv(summary: GuestsAnalyticsSummary): string {
+  const headers = [
+    '旅客姓名',
+    '聯絡電話',
+    '累計來訪次數',
+    '區間入住總晚數',
+    '區間消費總額',
+    '最近入住日',
+    '備註偏好',
+  ];
+  const rows = summary.topGuests.map((g) => [
+    g.guestName,
+    g.guestPhone,
+    g.stayCount,
+    g.totalNights,
+    g.totalSpend,
+    g.lastCheckIn,
+    g.lastNotes,
+  ]);
+  return buildCsvContent(headers, rows);
+}
+
+export function downloadCsvFile(filename: string, csvContent: string): void {
+  const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 

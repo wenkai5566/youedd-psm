@@ -17,12 +17,14 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
+import { DEFAULT_REMITTANCE_CONFIG } from '../constants/labels';
 import { INITIAL_XINYUE_ROOMS } from '../constants/seedData';
 import {
   buildNightLockId,
   compareRoomsAlphabetically,
   enumerateOccupiedNights,
   formatTaiwanPhone,
+  getBookingPaymentRecords,
   isValidDateISO,
   normalizeBookingRecord,
   normalizeEmail,
@@ -37,6 +39,9 @@ import type {
   BookingInput,
   BookingStatus,
   HousekeepingStatus,
+  PaymentMethod,
+  PaymentRecord,
+  RemittanceConfig,
   Room,
   RoomBlock,
   RoomBlockInput,
@@ -52,6 +57,7 @@ const COLLECTION_ROOM_BLOCKS = 'roomBlocks';
 const COLLECTION_NIGHT_LOCKS = 'roomNightLocks';
 const ACCESS_DOC_PATH = ['config', 'accessControl'] as const;
 const HOLIDAYS_DOC_PATH = ['config', 'specialHolidays'] as const;
+const REMITTANCE_DOC_PATH = ['config', 'remittance'] as const;
 
 interface NightLockRecord {
   bookingId: string;
@@ -234,6 +240,52 @@ export function createFirestoreRepository(): GuesthouseRepository {
       });
     },
 
+    subscribeRemittanceConfig(onChange, onError) {
+      const ref = doc(db, REMITTANCE_DOC_PATH[0], REMITTANCE_DOC_PATH[1]);
+      return onSnapshot(
+        ref,
+        (snapshot) => {
+          if (!snapshot.exists()) {
+            onChange({ ...DEFAULT_REMITTANCE_CONFIG });
+            return;
+          }
+          const data = snapshot.data() as Partial<RemittanceConfig>;
+          onChange({
+            bankCode: data.bankCode || DEFAULT_REMITTANCE_CONFIG.bankCode,
+            bankName: data.bankName || DEFAULT_REMITTANCE_CONFIG.bankName,
+            accountNumber:
+              data.accountNumber || DEFAULT_REMITTANCE_CONFIG.accountNumber,
+            accountHolder:
+              data.accountHolder || DEFAULT_REMITTANCE_CONFIG.accountHolder,
+            contactPhones:
+              data.contactPhones || DEFAULT_REMITTANCE_CONFIG.contactPhones,
+            extraLineNote:
+              data.extraLineNote ?? DEFAULT_REMITTANCE_CONFIG.extraLineNote,
+            updatedAt: data.updatedAt || new Date().toISOString(),
+            updatedByEmail: data.updatedByEmail || 'system',
+          });
+        },
+        (error) => onError?.(error)
+      );
+    },
+
+    async updateRemittanceConfig(config, actorEmail) {
+      const ref = doc(db, REMITTANCE_DOC_PATH[0], REMITTANCE_DOC_PATH[1]);
+      await setDoc(ref, {
+        bankCode: config.bankCode.trim() || DEFAULT_REMITTANCE_CONFIG.bankCode,
+        bankName: config.bankName.trim() || DEFAULT_REMITTANCE_CONFIG.bankName,
+        accountNumber:
+          config.accountNumber.trim() || DEFAULT_REMITTANCE_CONFIG.accountNumber,
+        accountHolder:
+          config.accountHolder.trim() || DEFAULT_REMITTANCE_CONFIG.accountHolder,
+        contactPhones:
+          config.contactPhones.trim() || DEFAULT_REMITTANCE_CONFIG.contactPhones,
+        extraLineNote: config.extraLineNote.trim(),
+        updatedAt: new Date().toISOString(),
+        updatedByEmail: normalizeEmail(actorEmail),
+      });
+    },
+
     subscribeRooms(onChange, onError) {
       void seedInitialRoomsIfEmpty().catch(() => {
         /* Unauthorized or offline user */
@@ -269,10 +321,29 @@ export function createFirestoreRepository(): GuesthouseRepository {
       await setDoc(targetRef, roomRecord);
     },
 
-    async updateRoomHousekeeping(roomId: string, status: HousekeepingStatus) {
-      await updateDoc(doc(db, COLLECTION_ROOMS, roomId), {
+    async updateRoomHousekeeping(
+      roomId: string,
+      status: HousekeepingStatus,
+      note?: string
+    ) {
+      const payload: Partial<Room> = {
         housekeepingStatus: status,
-      });
+        ...(note !== undefined ? { housekeepingNote: note.trim() } : {}),
+      };
+      await updateDoc(doc(db, COLLECTION_ROOMS, roomId), payload);
+    },
+
+    async bulkUpdateRoomHousekeeping(
+      roomIds: string[],
+      status: HousekeepingStatus
+    ) {
+      const batch = writeBatch(db);
+      for (const roomId of roomIds) {
+        batch.update(doc(db, COLLECTION_ROOMS, roomId), {
+          housekeepingStatus: status,
+        });
+      }
+      await batch.commit();
     },
 
     async deleteRoom(roomId: string) {
@@ -464,11 +535,24 @@ export function createFirestoreRepository(): GuesthouseRepository {
       });
     },
 
+    async updateBookingRoomLock(
+      bookingId: string,
+      roomLocked: boolean,
+      actorEmail: string
+    ) {
+      await updateDoc(doc(db, COLLECTION_BOOKINGS, bookingId), {
+        roomLocked,
+        updatedAt: new Date().toISOString(),
+        updatedByEmail: normalizeEmail(actorEmail),
+      });
+    },
+
     async recordBookingDeposit(
       bookingId: string,
       depositAmount: number,
       transferLastFour: string,
-      actorEmail: string
+      actorEmail: string,
+      method: PaymentMethod = 'bank_transfer'
     ) {
       const bookingRef = doc(db, COLLECTION_BOOKINGS, bookingId);
       const nowIso = new Date().toISOString();
@@ -489,11 +573,33 @@ export function createFirestoreRepository(): GuesthouseRepository {
             : amount > 0
               ? 'deposit_paid'
               : 'unpaid';
+        const existingRecords = getBookingPaymentRecords(current).filter(
+          (r) => r.type !== 'deposit'
+        );
+        const nextRecords: PaymentRecord[] =
+          amount > 0
+            ? [
+                ...existingRecords,
+                {
+                  id: `pay-${Date.now().toString(36)}`,
+                  type:
+                    paymentStatus === 'paid_in_full' ? 'balance' : 'deposit',
+                  amount,
+                  method,
+                  recordedAt: nowIso,
+                  transferLastFour: transferLastFour.trim() || undefined,
+                  recordedByEmail: normalizeEmail(actorEmail),
+                },
+              ]
+            : existingRecords;
 
         tx.set(bookingRef, {
           ...current,
           depositPaid: amount,
           transferLastFour: transferLastFour.trim() || current.transferLastFour || '',
+          balancePaymentMethod:
+            paymentStatus === 'paid_in_full' ? method : current.balancePaymentMethod,
+          paymentRecords: nextRecords,
           paymentStatus,
           updatedAt: nowIso,
           updatedByEmail: normalizeEmail(actorEmail),
@@ -501,7 +607,11 @@ export function createFirestoreRepository(): GuesthouseRepository {
       });
     },
 
-    async markBookingPaidInFull(bookingId: string, actorEmail: string) {
+    async markBookingPaidInFull(
+      bookingId: string,
+      actorEmail: string,
+      method: PaymentMethod = 'cash'
+    ) {
       const bookingRef = doc(db, COLLECTION_BOOKINGS, bookingId);
       const nowIso = new Date().toISOString();
 
@@ -514,9 +624,28 @@ export function createFirestoreRepository(): GuesthouseRepository {
           ...(snap.data() as Booking & { roomId?: string }),
           id: bookingId,
         });
+        const remaining = Math.max(0, current.totalAmount - current.depositPaid);
+        const prevRecords = getBookingPaymentRecords(current);
+        const nextRecords: PaymentRecord[] =
+          remaining > 0
+            ? [
+                ...prevRecords,
+                {
+                  id: `pay-${Date.now().toString(36)}`,
+                  type: 'balance',
+                  amount: remaining,
+                  method,
+                  recordedAt: nowIso,
+                  recordedByEmail: normalizeEmail(actorEmail),
+                },
+              ]
+            : prevRecords;
+
         tx.set(bookingRef, {
           ...current,
           depositPaid: current.totalAmount,
+          balancePaymentMethod: method,
+          paymentRecords: nextRecords,
           paymentStatus: 'paid_in_full',
           updatedAt: nowIso,
           updatedByEmail: normalizeEmail(actorEmail),

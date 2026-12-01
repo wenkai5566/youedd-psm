@@ -5,6 +5,8 @@ import type {
   BookingInput,
   BookingStatus,
   HousekeepingStatus,
+  PaymentMethod,
+  RemittanceConfig,
   Room,
   RoomBlock,
   RoomBlockInput,
@@ -41,6 +43,15 @@ export interface GuesthouseRepository {
   ): Unsubscribe;
   updateSpecialHolidays(dates: string[], actorEmail: string): Promise<void>;
 
+  subscribeRemittanceConfig(
+    onChange: (config: RemittanceConfig) => void,
+    onError?: (error: Error) => void
+  ): Unsubscribe;
+  updateRemittanceConfig(
+    config: Omit<RemittanceConfig, 'updatedAt' | 'updatedByEmail'>,
+    actorEmail: string
+  ): Promise<void>;
+
   subscribeRooms(
     onChange: (rooms: Room[]) => void,
     onError?: (error: Error) => void
@@ -48,6 +59,11 @@ export interface GuesthouseRepository {
   saveRoom(input: RoomInput, existingRoomId?: string): Promise<void>;
   updateRoomHousekeeping(
     roomId: string,
+    status: HousekeepingStatus,
+    note?: string
+  ): Promise<void>;
+  bulkUpdateRoomHousekeeping(
+    roomIds: string[],
     status: HousekeepingStatus
   ): Promise<void>;
   deleteRoom(roomId: string): Promise<void>;
@@ -66,13 +82,23 @@ export interface GuesthouseRepository {
     status: BookingStatus,
     actorEmail: string
   ): Promise<void>;
+  updateBookingRoomLock(
+    bookingId: string,
+    roomLocked: boolean,
+    actorEmail: string
+  ): Promise<void>;
   recordBookingDeposit(
     bookingId: string,
     depositAmount: number,
     transferLastFour: string,
-    actorEmail: string
+    actorEmail: string,
+    method?: PaymentMethod
   ): Promise<void>;
-  markBookingPaidInFull(bookingId: string, actorEmail: string): Promise<void>;
+  markBookingPaidInFull(
+    bookingId: string,
+    actorEmail: string,
+    method?: PaymentMethod
+  ): Promise<void>;
 
   subscribeRoomBlocks(
     onChange: (blocks: RoomBlock[]) => void,

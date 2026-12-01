@@ -1,16 +1,17 @@
 import { useMemo, useState } from 'react';
 import {
-  Check,
-  CheckCheck,
+  ArrowRight,
   ChevronLeft,
   ChevronRight,
   Coffee,
+  LogIn,
+  LogOut,
   Phone,
-  Plus,
+  Printer,
   Sparkles,
   Star,
 } from 'lucide-react';
-import { WEEKDAY_ZH } from '../constants/labels';
+import { BOOKING_SOURCE_LABELS, WEEKDAY_ZH } from '../constants/labels';
 import {
   addDaysISO,
   calculateBreakfastSummary,
@@ -21,52 +22,35 @@ import {
   getTodayISO,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
-import { groupRoomsByBuilding } from '../domain/roomLayout';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
-import type {
-  Booking,
-  HousekeepingStatus,
-  Room,
-  RoomBlock,
-} from '../types/domain';
+import type { Booking, BookingStatus, Room } from '../types/domain';
 import { SmartDateInput } from './SmartDateInput';
 
 interface TodayOperationsViewProps {
   rooms: Room[];
   bookings: Booking[];
-  roomBlocks: RoomBlock[];
   selectedDate: string;
   onChangeDate: (dateISO: string) => void;
-  onCreateBooking: () => void;
   onInspectBooking: (booking: Booking) => void;
-  onToggleHousekeeping: (
-    roomId: string,
-    nextStatus: HousekeepingStatus
-  ) => Promise<void>;
+  onQuickStatusChange: (bookingId: string, status: BookingStatus) => Promise<void>;
+  onNavigateHousekeeping: () => void;
 }
 
-type TodayTab = 'arrivals' | 'departures' | 'in_house' | 'housekeeping';
-type HkFilter = 'all' | 'dirty' | 'clean';
-const TODAY_TAB_ORDER: TodayTab[] = [
-  'arrivals',
-  'departures',
-  'in_house',
-  'housekeeping',
-];
+type TodayTab = 'arrivals' | 'departures' | 'in_house';
+const TODAY_TAB_ORDER: TodayTab[] = ['arrivals', 'departures', 'in_house'];
 
 export function TodayOperationsView({
   rooms,
   bookings,
-  roomBlocks,
   selectedDate,
   onChangeDate,
-  onCreateBooking,
   onInspectBooking,
-  onToggleHousekeeping,
+  onQuickStatusChange,
+  onNavigateHousekeeping,
 }: TodayOperationsViewProps) {
   const todayISO = getTodayISO();
   const [activeTab, setActiveTab] = useState<TodayTab>('arrivals');
-  const [hkFilter, setHkFilter] = useState<HkFilter>('all');
+  const [busyBookingId, setBusyBookingId] = useState<string | null>(null);
 
   const stepTab = (delta: -1 | 1) => {
     setActiveTab((prev) => {
@@ -101,7 +85,6 @@ export function TodayOperationsView({
     [rooms]
   );
 
-  /* Track returning guest phones (>= 2 non-cancelled stays) for Preno ★ badge */
   const returningPhoneSet = useMemo(() => {
     const counts = new Map<string, number>();
     for (const b of bookings) {
@@ -123,7 +106,7 @@ export function TodayOperationsView({
     [selectedDate, bookings, rooms]
   );
 
-  const { arrivals, departures, inHouse } = useMemo(() => {
+  const { arrivals, departures, inHouse, occupiedTonightCount } = useMemo(() => {
     const active = bookings.filter((b) => b.status !== 'cancelled');
 
     const arrivalList = active
@@ -142,470 +125,228 @@ export function TodayOperationsView({
       (b) => b.checkInDate < selectedDate && b.checkOutDate > selectedDate
     );
 
+    const occupiedRoomSet = new Set<string>();
+    for (const b of active) {
+      if (b.checkInDate <= selectedDate && b.checkOutDate > selectedDate) {
+        b.roomIds.forEach((rid) => occupiedRoomSet.add(rid));
+      }
+    }
+
     return {
       arrivals: arrivalList,
       departures: departureList,
       inHouse: inHouseList,
+      occupiedTonightCount: occupiedRoomSet.size,
     };
   }, [bookings, selectedDate]);
 
-  /* Housekeeping room context reactive to selectedDate (enables previewing tomorrow's turnovers) */
-  const roomContextMap = useMemo(() => {
-    const active = bookings.filter((b) => b.status !== 'cancelled');
-    const map = new Map<
-      string,
-      {
-        departing?: Booking;
-        arriving?: Booking;
-        staying?: Booking;
-        block?: RoomBlock;
-      }
-    >();
-
-    for (const room of activeRooms) {
-      map.set(room.id, {});
-    }
-
-    for (const b of active) {
-      for (const rid of b.roomIds) {
-        const entry = map.get(rid);
-        if (!entry) continue;
-        if (b.checkOutDate === selectedDate) entry.departing = b;
-        if (b.checkInDate === selectedDate) entry.arriving = b;
-        if (b.checkInDate < selectedDate && b.checkOutDate > selectedDate) {
-          entry.staying = b;
-        }
-      }
-    }
-
-    for (const blk of roomBlocks) {
-      if (blk.startDate <= selectedDate && blk.endDate > selectedDate) {
-        const entry = map.get(blk.roomId);
-        if (entry) entry.block = blk;
-      }
-    }
-
-    return map;
-  }, [activeRooms, bookings, roomBlocks, selectedDate]);
-
-  const dirtyCount = useMemo(
-    () => activeRooms.filter((r) => r.housekeepingStatus === 'dirty').length,
+  const pendingHkCount = useMemo(
+    () => activeRooms.filter((r) => r.housekeepingStatus !== 'clean').length,
     [activeRooms]
   );
-  const cleanCount = activeRooms.length - dirtyCount;
 
-  const filteredHkRooms = useMemo(() => {
-    if (hkFilter === 'all') return activeRooms;
-    return activeRooms.filter((r) => r.housekeepingStatus === hkFilter);
-  }, [activeRooms, hkFilter]);
-
-  const hkGroups = useMemo(
-    () => groupRoomsByBuilding(filteredHkRooms),
-    [filteredHkRooms]
-  );
-
-  const handleMarkAllClean = async () => {
-    const dirtyRooms = activeRooms.filter(
-      (r) => r.housekeepingStatus === 'dirty'
-    );
-    for (const r of dirtyRooms) {
-      await onToggleHousekeeping(r.id, 'clean');
-    }
-  };
+  const occupancyPct =
+    activeRooms.length > 0
+      ? Math.round((occupiedTonightCount / activeRooms.length) * 100)
+      : 0;
 
   const isToday = selectedDate === todayISO;
-
-  const currentList =
+  const activeGuestList =
     activeTab === 'arrivals'
       ? arrivals
       : activeTab === 'departures'
         ? departures
         : inHouse;
 
+  const handleQuickAction = async (bookingId: string, nextStatus: BookingStatus) => {
+    try {
+      setBusyBookingId(bookingId);
+      await onQuickStatusChange(bookingId, nextStatus);
+    } finally {
+      setBusyBookingId(null);
+    }
+  };
+
   return (
-    <section className="preno-page" aria-label="今日房務與清潔">
-      {/* Desktop/Tablet Clean White Top Bar (Mobile uses AppShell dark header + swipeable date bar below) */}
-      <div className="preno-topbar preno-today-topbar" {...dateSwipe.swipeHandlers}>
-        <div className="preno-date-nav">
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            aria-label="前一天"
-            onClick={() => {
-              dateSwipe.triggerSlide('prev');
-              onChangeDate(addDaysISO(selectedDate, -1));
-            }}
-          >
-            <ChevronLeft size={19} />
-          </button>
-
-          <span
-            key={`${selectedDate}-${dateSwipe.slideTick}`}
-            className={`preno-date-heading tabular-nums ${dateSwipe.slideClassName}`}
-          >
-            {formatShortDateZh(selectedDate, WEEKDAY_ZH)}
-            {isToday ? ' 今天' : ''}
-          </span>
-
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            aria-label="後一天"
-            onClick={() => {
-              dateSwipe.triggerSlide('next');
-              onChangeDate(addDaysISO(selectedDate, 1));
-            }}
-          >
-            <ChevronRight size={19} />
-          </button>
-
-          {!isToday && (
+    <section className="preno-page" aria-label="今日接待與早餐總覽">
+      {/* Date Switcher Top Bar */}
+      <div className="preno-topbar" {...dateSwipe.swipeHandlers}>
+        <div className="preno-topbar-left">
+          <div className="preno-date-nav">
             <button
+              id="btn-today-prev"
               type="button"
-              className="btn btn-secondary btn-sm"
+              className="preno-icon-btn"
+              aria-label="前一天"
+              onClick={() => onChangeDate(addDaysISO(selectedDate, -1))}
+            >
+              <ChevronLeft size={18} />
+            </button>
+
+            <button
+              id="btn-today-reset"
+              type="button"
+              className="preno-date-heading"
+              title="回到今天"
               onClick={() => onChangeDate(todayISO)}
             >
-              回今天
+              <span>{formatShortDateZh(selectedDate, WEEKDAY_ZH)}</span>
+              {isToday && <span className="preno-today-tag">今天</span>}
             </button>
-          )}
 
-          <div className="desktop-only-flex" style={{ width: 138, marginLeft: 4 }}>
+            <button
+              id="btn-today-next"
+              type="button"
+              className="preno-icon-btn"
+              aria-label="後一天"
+              onClick={() => onChangeDate(addDaysISO(selectedDate, 1))}
+            >
+              <ChevronRight size={18} />
+            </button>
+          </div>
+
+          <div className="desktop-only-flex no-print" style={{ width: 152 }}>
             <SmartDateInput
-              id="input-today-jump-date"
-              ariaLabel="切換日期"
               value={selectedDate}
-              className="smart-date-compact"
-              onChange={onChangeDate}
+              ariaLabel="跳轉日期"
+              onChange={(val) => onChangeDate(val)}
             />
           </div>
+
+          <span className="preno-today-occ-pill tabular-nums desktop-only-inline">
+            今晚入住 {occupiedTonightCount}/{activeRooms.length} 間（{occupancyPct}%）
+          </span>
         </div>
 
-        <div className="preno-topbar-right desktop-only-flex">
+        <div className="preno-topbar-right no-print">
+          {pendingHkCount > 0 && (
+            <button
+              id="btn-today-goto-hk"
+              type="button"
+              className="preno-today-hk-chip tabular-nums"
+              onClick={onNavigateHousekeeping}
+            >
+              <Sparkles size={13} aria-hidden="true" />
+              <span>房務待整理 {pendingHkCount} 間</span>
+              <ArrowRight size={13} aria-hidden="true" />
+            </button>
+          )}
           <button
-            id="btn-today-new-booking"
+            id="btn-today-print"
             type="button"
-            className="btn btn-primary preno-topbar-cta"
-            onClick={onCreateBooking}
+            className="btn btn-secondary btn-sm desktop-only-flex"
+            onClick={() => window.print()}
           >
-            <Plus size={15} />
-            <span>新增訂房</span>
+            <Printer size={14} />
+            列印接待／早餐表
           </button>
         </div>
       </div>
 
-      {/* Preno Native Underline Tabs: 入住｜退房｜在館｜房務清潔 */}
-      <div className="preno-underline-tabs" role="tablist" aria-label="今日分類">
+      {/* Preno Underline Tabs: 入住｜退房｜在館 */}
+      <div className="preno-underline-tabs no-print" role="tablist" aria-label="今日分類">
         {(
           [
             { id: 'arrivals', label: '入住', count: arrivals.length },
             { id: 'departures', label: '退房', count: departures.length },
             { id: 'in_house', label: '在館', count: inHouse.length },
-            {
-              id: 'housekeeping',
-              label: '房務清潔',
-              count: dirtyCount,
-              warn: dirtyCount > 0,
-            },
-          ] as Array<{
-            id: TodayTab;
-            label: string;
-            count: number;
-            warn?: boolean;
-          }>
-        ).map((tab) => (
-          <button
-            key={tab.id}
-            id={`tab-today-${tab.id}`}
-            type="button"
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            className={`preno-tab-btn ${activeTab === tab.id ? 'active' : ''}`}
-            onClick={() => handleSelectTab(tab.id)}
-          >
-            <span>{tab.label}</span>
-            <span
-              className={`preno-tab-count tabular-nums ${
-                tab.warn ? 'is-warn' : ''
-              }`}
+          ] as const
+        ).map((tab) => {
+          const isActive = activeTab === tab.id;
+          return (
+            <button
+              key={tab.id}
+              id={`tab-today-${tab.id}`}
+              type="button"
+              role="tab"
+              aria-selected={isActive}
+              className={`preno-tab-btn ${isActive ? 'active' : ''}`}
+              onClick={() => handleSelectTab(tab.id)}
             >
-              {tab.count}
-            </span>
-          </button>
-        ))}
+              <span>{tab.label}</span>
+              <span className="preno-tab-count tabular-nums">{tab.count}</span>
+            </button>
+          );
+        })}
       </div>
 
-      {/* Compact Single-Line Morning Breakfast Strip (shown for Arrivals/Departures/In-House) */}
-      {activeTab !== 'housekeeping' && (
+      {/* Slim Breakfast & Dietary Summary Line */}
+      {breakfastSummary.roomCount > 0 && (
         <div className="preno-breakfast-line tabular-nums" aria-label="今日早餐份數">
           <div className="preno-breakfast-left">
-            <Coffee size={15} color="var(--brand-teal)" style={{ flexShrink: 0 }} />
+            <Coffee size={14} color="var(--brand-teal)" />
             <span>
-              {isToday ? '今日早餐' : `${formatShortDateZh(selectedDate, WEEKDAY_ZH)} 早餐`}：
-              <strong>共 {breakfastSummary.totalPortions} 份</strong>
-              {breakfastSummary.totalPortions > 0 ? (
-                <span className="preno-muted-inline">
-                  （大人 {breakfastSummary.totalAdults}
-                  {breakfastSummary.totalChildren > 0
-                    ? `、孩童 ${breakfastSummary.totalChildren}`
-                    : ''}
-                  {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
-                    ? `；另 ${breakfastSummary.skippedBreakfastRooms} 房不需早餐`
-                    : ''}
-                  ）
-                </span>
-              ) : (
-                <span className="preno-muted-inline">
-                  {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
-                    ? `（${breakfastSummary.skippedBreakfastRooms} 房皆不需早餐）`
-                    : '（無過夜旅客）'}
-                </span>
-              )}
+              {isToday
+                ? '今日早餐'
+                : `${formatShortDateZh(selectedDate, WEEKDAY_ZH)} 早餐`}
+              ：
+              <strong>{breakfastSummary.totalPortions} 份</strong>（
+              {breakfastSummary.roomCount} 間房
+              {breakfastSummary.totalAdults > 0
+                ? `・${breakfastSummary.totalAdults}大`
+                : ''}
+              {breakfastSummary.totalChildren > 0
+                ? `${breakfastSummary.totalChildren}小`
+                : ''}
+              ）
             </span>
           </div>
-
           {breakfastSummary.dietaryNotes.length > 0 && (
-            <div className="preno-dietary-tags">
-              {breakfastSummary.dietaryNotes.map((item) => {
-                const target = bookings.find((b) => b.id === item.bookingId);
-                return (
-                  <button
-                    key={item.bookingId}
-                    type="button"
-                    className="preno-dietary-chip"
-                    onClick={() => {
-                      if (target) onInspectBooking(target);
-                    }}
-                  >
-                    <strong>{item.roomCodes}</strong>：{item.note}
-                  </button>
-                );
-              })}
+            <div className="preno-breakfast-notes">
+              {breakfastSummary.dietaryNotes.map((d) => (
+                <span key={d.bookingId} className="preno-diet-tag">
+                  {d.roomCodes} {d.note}
+                </span>
+              ))}
             </div>
           )}
         </div>
       )}
 
-      {/* Housekeeping Filter Sub-Bar (shown inside 房務清潔 sub-tab) */}
-      {activeTab === 'housekeeping' && (
-        <div className="preno-hk-subbar">
-          <div
-            className="preno-cal-filters"
-            role="tablist"
-            aria-label="房務狀態篩選"
-            data-no-swipe="true"
-          >
-            {(
-              [
-                { id: 'all', label: `全部 ${activeRooms.length}` },
-                { id: 'dirty', label: `待打掃 ${dirtyCount}` },
-                { id: 'clean', label: `已清潔 ${cleanCount}` },
-              ] as Array<{ id: HkFilter; label: string }>
-            ).map((opt) => (
-              <button
-                key={opt.id}
-                type="button"
-                role="tab"
-                aria-selected={hkFilter === opt.id}
-                className={`preno-cal-chip tabular-nums ${
-                  hkFilter === opt.id ? 'is-active' : ''
-                }`}
-                onClick={() => setHkFilter(opt.id)}
-              >
-                {opt.label}
-              </button>
-            ))}
-          </div>
+      {/* Print-Only Header */}
+      <div className="print-only-header">
+        <h1>侑德心悅・侑德園｜每日接待與早餐清單</h1>
+        <p>
+          日期：{selectedDate}（{formatShortDateZh(selectedDate, WEEKDAY_ZH)}）｜
+          入住 {arrivals.length} 筆・退房 {departures.length} 筆・在館 {inHouse.length} 筆｜
+          早餐 {breakfastSummary.totalPortions} 份
+        </p>
+      </div>
 
-          {dirtyCount > 0 && (
-            <button
-              id="btn-mark-all-clean"
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => void handleMarkAllClean()}
-            >
-              <CheckCheck size={15} />
-              全部標為已清潔
-            </button>
-          )}
-        </div>
-      )}
-
-      {/* Main Content Stage */}
+      {/* Main Centered 1040px Card List */}
       <div
-        className="preno-page-scroll swiss-page-body swipe-stage"
+        className={`preno-page-scroll swiss-page-body ${listSwipe.slideClassName}`}
+        style={listSwipe.dragStyle}
         {...listSwipe.swipeHandlers}
       >
-        <div
-          key={`${activeTab}-${selectedDate}-${listSwipe.slideTick}`}
-          className={listSwipe.slideClassName}
-          style={listSwipe.dragStyle}
-        >
-          {activeTab === 'housekeeping' ? (
-            filteredHkRooms.length === 0 ? (
-              <div className="preno-empty swiss-surface-card">
-                <Sparkles size={28} color="var(--brand-teal)" />
-                <div className="preno-empty-title">
-                  {hkFilter === 'dirty'
-                    ? '所有房間皆已清潔完成'
-                    : '目前無符合條件的房間'}
-                </div>
-              </div>
-            ) : (
-              <div className="preno-bookings-groups">
-                {hkGroups.map((group) => {
-                  const groupDirty = group.items.filter(
-                    (r) => r.housekeepingStatus === 'dirty'
-                  ).length;
-
-                  return (
-                    <section
-                      key={group.building}
-                      className="preno-bookings-month-group swiss-surface-card"
-                      aria-label={group.title}
-                    >
-                      <div className="preno-list-section-header">
-                        <span>{group.title}</span>
-                        <span className="swiss-section-meta tabular-nums">
-                          {groupDirty > 0
-                            ? `待打掃 ${groupDirty} / ${group.items.length} 間`
-                            : `${group.items.length} 間全淨`}
-                        </span>
-                      </div>
-
-                      <div className="preno-flat-list">
-                        {group.items.map((room) => {
-                          const ctx = roomContextMap.get(room.id);
-                          const isDirty = room.housekeepingStatus === 'dirty';
-                          const isTurnover = Boolean(
-                            ctx?.departing && ctx?.arriving
-                          );
-
-                          const emptyLabel = isToday ? '今日空房' : '當日空房';
-                          let contextText = emptyLabel;
-                          if (ctx?.block) {
-                            contextText = `鎖房：${ctx.block.reason}`;
-                          } else if (isTurnover) {
-                            contextText = `退→入 ${ctx?.arriving?.guestName ?? ''}`;
-                          } else if (ctx?.departing) {
-                            contextText = `退 ${ctx.departing.guestName}`;
-                          } else if (ctx?.arriving) {
-                            contextText = `入 ${ctx.arriving.guestName}`;
-                          } else if (ctx?.staying) {
-                            contextText = `續住 ${ctx.staying.guestName}`;
-                          }
-
-                          const accentClass = isDirty
-                            ? isTurnover
-                              ? 'dot-red'
-                              : 'dot-amber'
-                            : 'dot-gray';
-                          const stateClass = isDirty
-                            ? isTurnover
-                              ? 'state-overdue'
-                              : 'state-awaiting'
-                            : 'state-checked_in';
-                          const stateLabel = isDirty
-                            ? isTurnover
-                              ? '交接優先'
-                              : '待打掃'
-                            : '已清潔';
-
-                          const handleToggle = () => {
-                            void onToggleHousekeeping(
-                              room.id,
-                              isDirty ? 'clean' : 'dirty'
-                            );
-                          };
-
-                          return (
-                            <div
-                              key={room.id}
-                              role="button"
-                              tabIndex={0}
-                              aria-pressed={isDirty}
-                              className={`preno-flat-row preno-guest-row preno-hk-row swiss-accent-row ${accentClass}`}
-                              title={`${room.name}｜${stateLabel}（點擊切換）｜${contextText}`}
-                              onClick={handleToggle}
-                              onKeyDown={(e) => {
-                                if (e.key === 'Enter' || e.key === ' ') {
-                                  e.preventDefault();
-                                  handleToggle();
-                                }
-                              }}
-                            >
-                              <div className="preno-row-left">
-                                <div className="preno-row-text">
-                                  <div className="preno-row-title">
-                                    <span className="swiss-inline-room-pill tabular-nums">
-                                      {room.floorLabel}
-                                    </span>
-                                    <strong className="preno-hk-room-code">
-                                      {room.code}
-                                    </strong>
-                                    <span
-                                      className={`preno-mini-state ${stateClass}`}
-                                    >
-                                      {stateLabel}
-                                    </span>
-                                  </div>
-
-                                  <div className="preno-row-sub">
-                                    <span
-                                      className={
-                                        contextText === emptyLabel
-                                          ? 'preno-hk-ctx-vacant'
-                                          : 'preno-hk-ctx-active'
-                                      }
-                                    >
-                                      {contextText}
-                                    </span>
-                                    <span className="desktop-only-inline preno-hk-room-type">
-                                      ・{room.roomType}
-                                    </span>
-                                  </div>
-                                </div>
-                              </div>
-
-                              <div className="preno-row-right">
-                                <button
-                                  type="button"
-                                  className={`preno-hk-toggle-btn ${
-                                    isDirty ? 'is-action' : 'is-clean'
-                                  }`}
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    handleToggle();
-                                  }}
-                                >
-                                  {isDirty ? (
-                                    <>
-                                      <Check size={14} strokeWidth={2.5} />
-                                      <span>標為已清潔</span>
-                                    </>
-                                  ) : (
-                                    <span>設為待打掃</span>
-                                  )}
-                                </button>
-                              </div>
-                            </div>
-                          );
-                        })}
-                      </div>
-                    </section>
-                  );
-                })}
-              </div>
-            )
-          ) : currentList.length === 0 ? (
-            <div className="preno-empty swiss-surface-card">
-              <div className="preno-empty-title">此項目目前無訂房紀錄</div>
+        {activeGuestList.length === 0 ? (
+          <div className="swiss-surface-card">
+            <div className="preno-empty-list">
+              <span>
+                {activeTab === 'arrivals' && '此日期沒有預定入住的旅客'}
+                {activeTab === 'departures' && '此日期沒有預定退房的旅客'}
+                {activeTab === 'in_house' && '此日期沒有續住在館的旅客'}
+              </span>
             </div>
-          ) : (
-            <div className="preno-flat-list swiss-surface-card">
-              {currentList.map((booking) => {
-                const roomCodes = booking.roomIds.map(
-                  (rid) => roomMap.get(rid)?.code || rid
-                );
+          </div>
+        ) : (
+          <div className="swiss-surface-card">
+            <div className="preno-list-section-header">
+              <span>
+                {activeTab === 'arrivals' && '預定入住旅客'}
+                {activeTab === 'departures' && '預定退房旅客'}
+                {activeTab === 'in_house' && '續住在館旅客'}
+              </span>
+              <span className="preno-list-section-count tabular-nums">
+                {activeGuestList.length} 筆
+              </span>
+            </div>
+
+            <div className="preno-flat-list">
+              {activeGuestList.map((booking) => {
+                const roomCodes = booking.roomIds
+                  .map((id) => roomMap.get(id)?.code || id)
+                  .join(', ');
                 const nights = getNightsCount(
                   booking.checkInDate,
                   booking.checkOutDate
@@ -616,17 +357,17 @@ export function TodayOperationsView({
                   booking.guestPhone.replace(/\D/g, '')
                 );
                 const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
+                const isBusy = busyBookingId === booking.id;
 
-                const isCompleted =
-                  (activeTab === 'arrivals' && booking.status === 'checked_in') ||
-                  (activeTab === 'departures' && booking.status === 'checked_out');
+                const showQuickCheckIn =
+                  activeTab === 'arrivals' && booking.status === 'confirmed';
+                const showQuickCheckOut =
+                  activeTab === 'departures' && booking.status === 'checked_in';
 
                 return (
                   <div
                     key={booking.id}
-                    className={`preno-flat-row preno-guest-row swiss-accent-row ${displayStatus.dotClass} ${
-                      isCompleted ? 'is-completed' : ''
-                    }`}
+                    className={`preno-flat-row preno-guest-row swiss-accent-row ${displayStatus.dotClass}`}
                     role="button"
                     tabIndex={0}
                     onClick={() => onInspectBooking(booking)}
@@ -637,84 +378,111 @@ export function TodayOperationsView({
                       }
                     }}
                   >
-                    <div className="preno-row-left">
-                      <div className="preno-row-text">
-                        <div className="preno-row-title">
+                    <div className="preno-row-main">
+                      <div>
+                        <div className="preno-row-line1">
                           {isReturning && (
                             <Star
-                              size={14}
+                              size={13}
                               fill="#F39C12"
                               color="#F39C12"
                               style={{ flexShrink: 0 }}
                             />
                           )}
-                          <strong className="preno-guest-name">
+                          <span className="preno-guest-name">
                             {booking.guestName}
-                          </strong>
+                          </span>
                           <span
-                            className={`preno-mini-state state-${displayStatus.key}`}
+                            className={`preno-mini-state is-display-${displayStatus.key}`}
                           >
                             {displayStatus.label}
                           </span>
+                          {booking.bookingSource && (
+                            <span className="preno-source-chip desktop-only-inline">
+                              {BOOKING_SOURCE_LABELS[booking.bookingSource]}
+                            </span>
+                          )}
                         </div>
-
-                        <div className="preno-row-sub tabular-nums">
-                          <span className="swiss-inline-rooms">
-                            {roomCodes.map((code) => (
-                              <span key={code} className="swiss-inline-room-pill">
-                                {code}
-                              </span>
-                            ))}
-                          </span>
+                        <div className="preno-row-line2 tabular-nums">
+                          <span className="preno-room-chip">{roomCodes}</span>
                           <span>
                             {nights}晚・{booking.adults}大
                             {booking.children > 0 ? `${booking.children}小` : ''}
                           </span>
+                          {booking.notes && (
+                            <span className="preno-row-note-snippet">
+                              · {booking.notes}
+                            </span>
+                          )}
                         </div>
                       </div>
                     </div>
 
                     <div className="preno-row-right">
-                      <div className="preno-money-col tabular-nums">
+                      <div className="preno-row-money tabular-nums">
                         {displayStatus.key === 'overdue' ? (
-                          <span className="preno-money is-overdue">
-                            期限 {booking.depositDueDate.slice(5).replace('-', '/')}
-                          </span>
-                        ) : displayStatus.key === 'awaiting' ? (
-                          <span className="preno-money is-amber">
-                            期限 {booking.depositDueDate.slice(5).replace('-', '/')}
+                          <span className="money-danger">
+                            逾期 ${booking.totalAmount.toLocaleString()}
                           </span>
                         ) : balance > 0 ? (
-                          <span className="preno-money is-amber">
+                          <span className="money-warn">
                             尾款 ${balance.toLocaleString()}
                           </span>
                         ) : (
-                          <span className="preno-money is-paid">已付清</span>
+                          <span className="money-paid">已付清</span>
                         )}
                       </div>
 
+                      {showQuickCheckIn && (
+                        <button
+                          type="button"
+                          className="preno-quick-action-btn is-checkin no-print"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleQuickAction(booking.id, 'checked_in');
+                          }}
+                        >
+                          <LogIn size={13} aria-hidden="true" />
+                          辦理入住
+                        </button>
+                      )}
+
+                      {showQuickCheckOut && (
+                        <button
+                          type="button"
+                          className="preno-quick-action-btn is-checkout no-print"
+                          disabled={isBusy}
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void handleQuickAction(booking.id, 'checked_out');
+                          }}
+                        >
+                          <LogOut size={13} aria-hidden="true" />
+                          辦理退房
+                        </button>
+                      )}
+
                       <a
                         href={telHref}
-                        className="preno-row-phone-btn"
-                        title={`撥打 ${booking.guestPhone}`}
-                        aria-label={`撥打電話給 ${booking.guestName}`}
+                        className="preno-call-icon-btn no-print"
+                        aria-label={`致電 ${booking.guestName}`}
                         onClick={(e) => e.stopPropagation()}
                       >
-                        <Phone size={17} />
+                        <Phone size={15} />
                       </a>
 
                       <ChevronRight
-                        size={18}
-                        color="var(--ink-faint)"
-                        style={{ flexShrink: 0 }}
+                        size={16}
+                        className="preno-row-chevron no-print"
                       />
                     </div>
                   </div>
                 );
               })}
             </div>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </section>
   );

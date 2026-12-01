@@ -1,3 +1,4 @@
+import { DEFAULT_REMITTANCE_CONFIG } from '../constants/labels';
 import {
   buildInitialDemoBookings,
   buildInitialDemoRoomBlocks,
@@ -9,6 +10,7 @@ import {
   findConflictForRoomBlock,
   findRoomBlockConflictForBooking,
   formatTaiwanPhone,
+  getBookingPaymentRecords,
   isValidDateISO,
   normalizeBookingRecord,
   normalizeEmail,
@@ -23,6 +25,9 @@ import type {
   BookingInput,
   BookingStatus,
   HousekeepingStatus,
+  PaymentMethod,
+  PaymentRecord,
+  RemittanceConfig,
   Room,
   RoomBlock,
   RoomBlockInput,
@@ -38,6 +43,7 @@ const STORAGE_KEY_BOOKINGS = 'xinyue_pms_v9_bookings';
 const STORAGE_KEY_BLOCKS = 'xinyue_pms_v9_blocks';
 const STORAGE_KEY_ACCESS = 'xinyue_pms_v9_access';
 const STORAGE_KEY_HOLIDAYS = 'xinyue_pms_v9_holidays';
+const STORAGE_KEY_REMITTANCE = 'xinyue_pms_v9_remittance';
 const STORAGE_KEY_AUTH = 'xinyue_pms_v9_auth';
 const SYNC_CHANNEL_NAME = 'xinyue_pms_realtime_sync_v9';
 
@@ -73,6 +79,7 @@ export function createDemoRepository(): GuesthouseRepository {
   const authListeners = new Set<(user: StaffUser | null) => void>();
   const accessListeners = new Set<(config: AccessControlConfig) => void>();
   const holidayListeners = new Set<(config: SpecialHolidaysConfig) => void>();
+  const remittanceListeners = new Set<(config: RemittanceConfig) => void>();
   const roomListeners = new Set<(rooms: Room[]) => void>();
   const bookingListeners = new Set<(bookings: Booking[]) => void>();
   const blockListeners = new Set<(blocks: RoomBlock[]) => void>();
@@ -131,6 +138,11 @@ export function createDemoRepository(): GuesthouseRepository {
       updatedByEmail: 'owner@xinyue.tw',
     }));
 
+  const getRemittanceConfig = (): RemittanceConfig =>
+    readJson<RemittanceConfig>(STORAGE_KEY_REMITTANCE, () => ({
+      ...DEFAULT_REMITTANCE_CONFIG,
+    }));
+
   const getAuthUser = (): StaffUser | null => {
     try {
       const raw = window.localStorage.getItem(STORAGE_KEY_AUTH);
@@ -165,13 +177,25 @@ export function createDemoRepository(): GuesthouseRepository {
     holidayListeners.forEach((cb) => cb(config));
   }
 
+  function emitRemittance(): void {
+    const config = getRemittanceConfig();
+    remittanceListeners.forEach((cb) => cb(config));
+  }
+
   function emitAuth(): void {
     const user = getAuthUser();
     authListeners.forEach((cb) => cb(user));
   }
 
   function broadcast(
-    topic: 'rooms' | 'bookings' | 'blocks' | 'access' | 'holidays' | 'auth'
+    topic:
+      | 'rooms'
+      | 'bookings'
+      | 'blocks'
+      | 'access'
+      | 'holidays'
+      | 'remittance'
+      | 'auth'
   ): void {
     channel?.postMessage({ topic });
   }
@@ -184,6 +208,7 @@ export function createDemoRepository(): GuesthouseRepository {
       if (topic === 'blocks') emitBlocks();
       if (topic === 'access') emitAccess();
       if (topic === 'holidays') emitHolidays();
+      if (topic === 'remittance') emitRemittance();
       if (topic === 'auth') emitAuth();
     };
   }
@@ -195,6 +220,7 @@ export function createDemoRepository(): GuesthouseRepository {
       if (event.key === STORAGE_KEY_BLOCKS) emitBlocks();
       if (event.key === STORAGE_KEY_ACCESS) emitAccess();
       if (event.key === STORAGE_KEY_HOLIDAYS) emitHolidays();
+      if (event.key === STORAGE_KEY_REMITTANCE) emitRemittance();
       if (event.key === STORAGE_KEY_AUTH) emitAuth();
     });
   }
@@ -277,6 +303,33 @@ export function createDemoRepository(): GuesthouseRepository {
       broadcast('holidays');
     },
 
+    subscribeRemittanceConfig(onChange) {
+      remittanceListeners.add(onChange);
+      onChange(getRemittanceConfig());
+      return () => {
+        remittanceListeners.delete(onChange);
+      };
+    },
+
+    async updateRemittanceConfig(config, actorEmail) {
+      const next: RemittanceConfig = {
+        bankCode: config.bankCode.trim() || DEFAULT_REMITTANCE_CONFIG.bankCode,
+        bankName: config.bankName.trim() || DEFAULT_REMITTANCE_CONFIG.bankName,
+        accountNumber:
+          config.accountNumber.trim() || DEFAULT_REMITTANCE_CONFIG.accountNumber,
+        accountHolder:
+          config.accountHolder.trim() || DEFAULT_REMITTANCE_CONFIG.accountHolder,
+        contactPhones:
+          config.contactPhones.trim() || DEFAULT_REMITTANCE_CONFIG.contactPhones,
+        extraLineNote: config.extraLineNote.trim(),
+        updatedAt: new Date().toISOString(),
+        updatedByEmail: normalizeEmail(actorEmail),
+      };
+      writeJson(STORAGE_KEY_REMITTANCE, next);
+      emitRemittance();
+      broadcast('remittance');
+    },
+
     subscribeRooms(onChange) {
       roomListeners.add(onChange);
       onChange(getRooms());
@@ -303,10 +356,33 @@ export function createDemoRepository(): GuesthouseRepository {
       broadcast('rooms');
     },
 
-    async updateRoomHousekeeping(roomId: string, status: HousekeepingStatus) {
+    async updateRoomHousekeeping(
+      roomId: string,
+      status: HousekeepingStatus,
+      note?: string
+    ) {
       const rooms = getRooms();
       const updated = rooms.map((r) =>
-        r.id === roomId ? { ...r, housekeepingStatus: status } : r
+        r.id === roomId
+          ? {
+              ...r,
+              housekeepingStatus: status,
+              ...(note !== undefined ? { housekeepingNote: note.trim() } : {}),
+            }
+          : r
+      );
+      writeJson(STORAGE_KEY_ROOMS, updated);
+      emitRooms();
+      broadcast('rooms');
+    },
+
+    async bulkUpdateRoomHousekeeping(
+      roomIds: string[],
+      status: HousekeepingStatus
+    ) {
+      const targetSet = new Set(roomIds);
+      const updated = getRooms().map((r) =>
+        targetSet.has(r.id) ? { ...r, housekeepingStatus: status } : r
       );
       writeJson(STORAGE_KEY_ROOMS, updated);
       emitRooms();
@@ -387,6 +463,12 @@ export function createDemoRepository(): GuesthouseRepository {
         guestName: normalizedInput.guestName.trim(),
         guestPhone: formatTaiwanPhone(normalizedInput.guestPhone),
         notes: normalizedInput.notes.trim(),
+        bookingSource: normalizedInput.bookingSource || existing?.bookingSource || 'line',
+        roomLocked:
+          normalizedInput.roomLocked !== undefined
+            ? normalizedInput.roomLocked
+            : Boolean(existing?.roomLocked),
+        paymentRecords: normalizedInput.paymentRecords || existing?.paymentRecords,
         createdAt: existing?.createdAt || nowIso,
         updatedAt: nowIso,
         updatedByEmail: normalizeEmail(actorEmail),
@@ -461,14 +543,36 @@ export function createDemoRepository(): GuesthouseRepository {
       }
     },
 
+    async updateBookingRoomLock(
+      bookingId: string,
+      roomLocked: boolean,
+      actorEmail: string
+    ) {
+      const next = getBookings().map((b) =>
+        b.id === bookingId
+          ? {
+              ...b,
+              roomLocked,
+              updatedAt: new Date().toISOString(),
+              updatedByEmail: normalizeEmail(actorEmail),
+            }
+          : b
+      );
+      writeJson(STORAGE_KEY_BOOKINGS, next);
+      emitBookings();
+      broadcast('bookings');
+    },
+
     async recordBookingDeposit(
       bookingId: string,
       depositAmount: number,
       transferLastFour: string,
-      actorEmail: string
+      actorEmail: string,
+      method: PaymentMethod = 'bank_transfer'
     ) {
       const bookings = getBookings();
       const amount = Math.max(0, Math.round(depositAmount));
+      const nowIso = new Date().toISOString();
       const next = bookings.map((b) => {
         if (b.id !== bookingId) return b;
         const paymentStatus =
@@ -477,12 +581,34 @@ export function createDemoRepository(): GuesthouseRepository {
             : amount > 0
               ? ('deposit_paid' as const)
               : ('unpaid' as const);
+        const existingRecords = getBookingPaymentRecords(b).filter(
+          (r) => r.type !== 'deposit'
+        );
+        const nextRecords: PaymentRecord[] =
+          amount > 0
+            ? [
+                ...existingRecords,
+                {
+                  id: createId('pay'),
+                  type:
+                    paymentStatus === 'paid_in_full' ? 'balance' : 'deposit',
+                  amount,
+                  method,
+                  recordedAt: nowIso,
+                  transferLastFour: transferLastFour.trim() || undefined,
+                  recordedByEmail: normalizeEmail(actorEmail),
+                },
+              ]
+            : existingRecords;
         return {
           ...b,
           depositPaid: amount,
           transferLastFour: transferLastFour.trim() || b.transferLastFour || '',
+          balancePaymentMethod:
+            paymentStatus === 'paid_in_full' ? method : b.balancePaymentMethod,
+          paymentRecords: nextRecords,
           paymentStatus,
-          updatedAt: new Date().toISOString(),
+          updatedAt: nowIso,
           updatedByEmail: normalizeEmail(actorEmail),
         };
       });
@@ -491,19 +617,41 @@ export function createDemoRepository(): GuesthouseRepository {
       broadcast('bookings');
     },
 
-    async markBookingPaidInFull(bookingId: string, actorEmail: string) {
+    async markBookingPaidInFull(
+      bookingId: string,
+      actorEmail: string,
+      method: PaymentMethod = 'cash'
+    ) {
       const bookings = getBookings();
-      const next = bookings.map((b) =>
-        b.id === bookingId
-          ? {
-              ...b,
-              depositPaid: b.totalAmount,
-              paymentStatus: 'paid_in_full' as const,
-              updatedAt: new Date().toISOString(),
-              updatedByEmail: normalizeEmail(actorEmail),
-            }
-          : b
-      );
+      const nowIso = new Date().toISOString();
+      const next = bookings.map((b) => {
+        if (b.id !== bookingId) return b;
+        const remaining = Math.max(0, b.totalAmount - b.depositPaid);
+        const prevRecords = getBookingPaymentRecords(b);
+        const nextRecords: PaymentRecord[] =
+          remaining > 0
+            ? [
+                ...prevRecords,
+                {
+                  id: createId('pay'),
+                  type: 'balance',
+                  amount: remaining,
+                  method,
+                  recordedAt: nowIso,
+                  recordedByEmail: normalizeEmail(actorEmail),
+                },
+              ]
+            : prevRecords;
+        return {
+          ...b,
+          depositPaid: b.totalAmount,
+          balancePaymentMethod: method,
+          paymentRecords: nextRecords,
+          paymentStatus: 'paid_in_full' as const,
+          updatedAt: nowIso,
+          updatedByEmail: normalizeEmail(actorEmail),
+        };
+      });
       writeJson(STORAGE_KEY_BOOKINGS, next);
       emitBookings();
       broadcast('bookings');
@@ -583,14 +731,17 @@ export function createDemoRepository(): GuesthouseRepository {
         updatedAt: new Date().toISOString(),
         updatedByEmail: 'owner@xinyue.tw',
       });
+      writeJson(STORAGE_KEY_REMITTANCE, { ...DEFAULT_REMITTANCE_CONFIG });
       emitRooms();
       emitBookings();
       emitBlocks();
       emitHolidays();
+      emitRemittance();
       broadcast('rooms');
       broadcast('bookings');
       broadcast('blocks');
       broadcast('holidays');
+      broadcast('remittance');
     },
   };
 }

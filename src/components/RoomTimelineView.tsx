@@ -18,13 +18,13 @@ import {
   LayoutGrid,
   Lock,
   Phone,
-  Plus,
   Search,
   Star,
   Users,
   X,
 } from 'lucide-react';
 import {
+  BOOKING_SOURCE_LABELS,
   BUILDING_LABELS,
   HOUSEKEEPING_LABELS,
   WEEKDAY_ZH,
@@ -88,16 +88,19 @@ interface RoomTimelineViewProps {
     nextInput: BookingInput,
     summaryLabel: string
   ) => Promise<void>;
+  onCreateRoomBlockAt?: (roomId: string, startDate: string) => void;
   onInspectRoomBlock: (block: RoomBlock) => void;
   onToggleHousekeeping: (
     roomId: string,
-    nextStatus: HousekeepingStatus
+    nextStatus: HousekeepingStatus,
+    note?: string
   ) => Promise<void>;
   onNotifyError: (message: string) => void;
 }
 
 type GanttScale = 'week' | 'fortnight' | 'month';
 type PrenoColorMode = 'status' | 'groups' | 'payments' | 'guests';
+type GridRowDensity = 'standard' | 'compact';
 type PendingScrollAction =
   | { kind: 'date'; dateISO: string; offsetCols: number; behavior: ScrollBehavior }
   | { kind: 'delta'; deltaPx: number }
@@ -173,6 +176,7 @@ export function RoomTimelineView({
   onCreateBookingAt,
   onInspectBooking,
   onMoveBooking,
+  onCreateRoomBlockAt,
   onInspectRoomBlock,
   onToggleHousekeeping,
   onNotifyError,
@@ -188,6 +192,7 @@ export function RoomTimelineView({
 
   const [scale, setScale] = useState<GanttScale>('fortnight');
   const [colorMode, setColorMode] = useState<PrenoColorMode>('status');
+  const [rowDensity, setRowDensity] = useState<GridRowDensity>('standard');
   const [anchorDate, setAnchorDate] = useState<string>(todayISO);
   const [windowStart, setWindowStart] = useState<string>(() =>
     addDaysISO(todayISO, -TIMELINE_INITIAL_PAST_DAYS)
@@ -203,6 +208,8 @@ export function RoomTimelineView({
 
   const [hoveredBookingId, setHoveredBookingId] = useState<string | null>(null);
   const [popover, setPopover] = useState<HoverPopoverState | null>(null);
+  const [activeRoomModalId, setActiveRoomModalId] = useState<string | null>(null);
+  const [roomNoteDraft, setRoomNoteDraft] = useState('');
 
   const [dragCreate, setDragCreate] = useState<DragCreateState | null>(null);
   const [dragMove, setDragMove] = useState<DragMoveState | null>(null);
@@ -808,6 +815,10 @@ export function RoomTimelineView({
       transferLastFour: booking.transferLastFour || '',
       paymentStatus: booking.paymentStatus,
       status: booking.status,
+      bookingSource: booking.bookingSource,
+      balancePaymentMethod: booking.balancePaymentMethod,
+      paymentRecords: booking.paymentRecords,
+      roomLocked: booking.roomLocked,
       notes: booking.notes,
     };
 
@@ -855,7 +866,7 @@ export function RoomTimelineView({
     }
   };
 
-  /* Resolve Preno native bar color class based on active colorMode */
+  /* Resolve authentic Preno Grid bar color class based on active colorMode */
   const resolveBarColorClass = (booking: Booking): string => {
     const depState = getDepositTrackingState(booking, todayISO);
     const isReturning = returningPhoneSet.has(
@@ -874,8 +885,11 @@ export function RoomTimelineView({
     if (colorMode === 'guests') {
       return isReturning ? 'bar-teal' : 'bar-muted';
     }
-    /* Default: Unified Single-Status Mode */
-    return getBookingDisplayStatus(booking, todayISO).barClass;
+    /* Default: Preno Native Status Palette (Arriving Today=Green, In-House=Blue, Future=Sky Blue, Out=Grey) */
+    if (booking.status === 'checked_out') return 'bar-preno-out';
+    if (booking.status === 'checked_in') return 'bar-preno-inhouse';
+    if (booking.checkInDate === todayISO) return 'bar-preno-arriving';
+    return 'bar-preno-future';
   };
 
   const openPopoverForBar = (
@@ -1116,16 +1130,6 @@ export function RoomTimelineView({
               </button>
             )}
           </div>
-
-          <button
-            id="btn-grid-new-booking"
-            type="button"
-            className="btn btn-primary preno-topbar-cta preno-toolbar-cta-end desktop-only-flex"
-            onClick={() => onCreateBookingAt({ checkInDate: anchorDate })}
-          >
-            <Plus size={15} />
-            <span>新增訂房</span>
-          </button>
         </div>
       </div>
 
@@ -1217,6 +1221,27 @@ export function RoomTimelineView({
                 {m.label}
               </button>
             ))}
+          </div>
+
+          <span className="preno-toolbar-divider" aria-hidden="true" />
+
+          <div className="preno-range-group" role="group" aria-label="格線行高密度">
+            <button
+              id="btn-density-standard"
+              type="button"
+              className={`preno-range-btn ${rowDensity === 'standard' ? 'active' : ''}`}
+              onClick={() => setRowDensity('standard')}
+            >
+              標準行高
+            </button>
+            <button
+              id="btn-density-compact"
+              type="button"
+              className={`preno-range-btn ${rowDensity === 'compact' ? 'active' : ''}`}
+              onClick={() => setRowDensity('compact')}
+            >
+              精簡行高
+            </button>
           </div>
         </div>
       )}
@@ -1508,7 +1533,9 @@ export function RoomTimelineView({
             }}
           >
             <div
-              className="preno-grid-table"
+              className={`preno-grid-table ${
+                rowDensity === 'compact' ? 'is-compact' : ''
+              }`}
               style={{
                 gridTemplateColumns: `${roomColWidthPx}px repeat(${totalCols}, ${colWidthPx}px)`,
               }}
@@ -1524,7 +1551,7 @@ export function RoomTimelineView({
                 </span>
               </div>
 
-              {/* Date Columns Header (Frozen Top + M/D Month/Day Format) */}
+              {/* Date Columns Header (Frozen Top + M/D Month/Day Format + Vacancy & Occupancy %) */}
               {ganttDates.map((dateISO) => {
                 const parsed = parseDateISO(dateISO);
                 const isSpecial = specialHolidayDates.includes(dateISO);
@@ -1533,6 +1560,10 @@ export function RoomTimelineView({
                 const isMonthStart = parsed.getDate() === 1;
                 const unavailable = ganttUnavailableByDate.get(dateISO) || 0;
                 const vacant = Math.max(0, activeRooms.length - unavailable);
+                const occPct =
+                  activeRooms.length > 0
+                    ? Math.round((unavailable / activeRooms.length) * 100)
+                    : 0;
                 const mdLabel = `${parsed.getMonth() + 1}/${parsed.getDate()}`;
 
                 return (
@@ -1544,9 +1575,9 @@ export function RoomTimelineView({
                     } ${isToday ? 'is-today' : ''} ${
                       isMonthStart ? 'is-month-start' : ''
                     }`}
-                    title={`點擊檢視 ${dateISO} ${
-                      isTabletOrDesktop ? '3D 園區房況' : '當日空房明細'
-                    }${isSpecial ? '（特殊假日）' : ''}`}
+                    title={`點擊檢視 ${dateISO}（住房率 ${occPct}%｜餘 ${vacant} 間）${
+                      isSpecial ? '（特殊假日）' : ''
+                    }`}
                     onClick={() => {
                       setAnchorDate(dateISO);
                       if (isTabletOrDesktop) {
@@ -1570,6 +1601,9 @@ export function RoomTimelineView({
                       }`}
                     >
                       {vacant === 0 ? '滿' : `餘${vacant}`}
+                      {isTabletOrDesktop && scale !== 'month' && (
+                        <span className="preno-col-occ">·{occPct}%</span>
+                      )}
                     </span>
                   </button>
                 );
@@ -1587,7 +1621,7 @@ export function RoomTimelineView({
                   {group.items.map((room) => {
                     const roomBookings = ganttBookingsByRoom.get(room.id) || [];
                     const blocksForRoom = ganttBlocksByRoom.get(room.id) || [];
-                    const isDirty = room.housekeepingStatus === 'dirty';
+                    const hkStatus = room.housekeepingStatus;
 
                     const createRange =
                       dragCreate &&
@@ -1609,22 +1643,25 @@ export function RoomTimelineView({
 
                     return (
                       <div key={room.id} className="preno-grid-row">
-                        {/* Sticky Left Room Cell (Pure Preno slim single-line code + subtle dirty dot) */}
-                        <div
-                          className="preno-room-cell"
-                          title={`${room.name}｜${room.floorLabel}｜平日 $${room.standardRate.toLocaleString()}｜${HOUSEKEEPING_LABELS[room.housekeepingStatus]}`}
+                        {/* Sticky Left Room Cell (Preno native clickable tile -> quick housekeeping & closure menu) */}
+                        <button
+                          type="button"
+                          className="preno-room-cell is-clickable"
+                          title={`點擊快速切換「${room.name}」房務狀態或排程鎖房（目前：${HOUSEKEEPING_LABELS[hkStatus]}）`}
+                          onClick={() => {
+                            setActiveRoomModalId(room.id);
+                            setRoomNoteDraft(room.housekeepingNote || '');
+                          }}
                         >
                           <span className="preno-room-cell-code">
                             {room.code}
                           </span>
-                          {isDirty && (
-                            <span
-                              className="preno-dirty-dot"
-                              title="待打掃"
-                              aria-label="待打掃"
-                            />
-                          )}
-                        </div>
+                          <span
+                            className={`preno-hk-status-dot is-${hkStatus}`}
+                            title={HOUSEKEEPING_LABELS[hkStatus]}
+                            aria-label={HOUSEKEEPING_LABELS[hkStatus]}
+                          />
+                        </button>
 
                         {/* Day Cells Track */}
                         <div
@@ -1772,28 +1809,46 @@ export function RoomTimelineView({
                             </button>
                           ))}
 
-                          {/* Authentic Preno Half-Day Booking Bars */}
+                          {/* Full-Night Booking Bars with Preno Native Status Colors + Payment/Note Indicators */}
                           {roomBookings.map((booking) => {
                             const barClass = resolveBarColorClass(booking);
+                            const depState = getDepositTrackingState(
+                              booking,
+                              todayISO
+                            );
                             const isReturning = returningPhoneSet.has(
                               booking.guestPhone.replace(/\D/g, '')
                             );
+                            const hasNotes = booking.notes.trim().length > 0;
                             const isGroupHovered =
                               hoveredBookingId === booking.id;
                             const isDragging =
                               dragMove?.booking.id === booking.id;
                             const canDrag =
                               isTabletOrDesktop &&
-                              booking.status !== 'checked_out';
+                              booking.status !== 'checked_out' &&
+                              !booking.roomLocked;
+
+                            const rimClass =
+                              colorMode === 'status' &&
+                              booking.status !== 'checked_out'
+                                ? depState === 'deposit_overdue'
+                                  ? 'is-overdue-rim'
+                                  : depState === 'awaiting_deposit'
+                                    ? 'is-awaiting-rim'
+                                    : ''
+                                : '';
 
                             return (
                               <button
                                 key={`${booking.id}-${room.id}`}
                                 type="button"
                                 draggable={canDrag}
-                                className={`preno-booking-bar ${barClass} ${
-                                  isGroupHovered ? 'is-linked' : ''
-                                } ${isDragging ? 'is-dragging' : ''}`}
+                                className={`preno-booking-bar ${barClass} ${rimClass} ${
+                                  hasNotes ? 'has-note-flag' : ''
+                                } ${isGroupHovered ? 'is-linked' : ''} ${
+                                  isDragging ? 'is-dragging' : ''
+                                }`}
                                 style={computeFullNightBarStyle(
                                   booking.checkInDate,
                                   booking.checkOutDate
@@ -1831,6 +1886,13 @@ export function RoomTimelineView({
                                   onInspectBooking(booking);
                                 }}
                               >
+                                {booking.roomLocked && (
+                                  <Lock
+                                    size={10}
+                                    style={{ flexShrink: 0, opacity: 0.9 }}
+                                    aria-label="已鎖定房號"
+                                  />
+                                )}
                                 {isReturning && (
                                   <Star
                                     size={11}
@@ -1841,6 +1903,19 @@ export function RoomTimelineView({
                                 <span className="preno-bar-text">
                                   {booking.guestName}
                                 </span>
+                                {colorMode === 'status' &&
+                                  depState === 'deposit_overdue' && (
+                                    <span
+                                      className="preno-bar-overdue-corner"
+                                      aria-hidden="true"
+                                    />
+                                  )}
+                                {hasNotes && (
+                                  <span
+                                    className="preno-bar-note-corner"
+                                    aria-hidden="true"
+                                  />
+                                )}
                               </button>
                             );
                           })}
@@ -1853,7 +1928,7 @@ export function RoomTimelineView({
             </div>
           </div>
 
-          {/* Clean Preno Bottom Legend Bar */}
+          {/* Authentic Preno Bottom Legend Bar */}
           <div className="preno-grid-legend">
             {colorMode === 'payments' ? (
               <>
@@ -1898,24 +1973,32 @@ export function RoomTimelineView({
             ) : (
               <>
                 <span className="preno-legend-item">
-                  <span className="preno-swatch bar-blue" />
-                  已預訂
+                  <span className="preno-swatch bar-preno-arriving" />
+                  今日入住
                 </span>
                 <span className="preno-legend-item">
-                  <span className="preno-swatch bar-green" />
+                  <span className="preno-swatch bar-preno-inhouse" />
                   入住中
                 </span>
                 <span className="preno-legend-item">
-                  <span className="preno-swatch bar-amber" />
-                  待付訂
+                  <span className="preno-swatch bar-preno-future" />
+                  未來已訂
                 </span>
                 <span className="preno-legend-item">
-                  <span className="preno-swatch bar-red" />
-                  逾期未匯
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch bar-gray" />
+                  <span className="preno-swatch bar-preno-out" />
                   已退房
+                </span>
+                <span className="preno-legend-item">
+                  <span className="preno-swatch is-overdue-sample" />
+                  紅框＝逾期未匯
+                </span>
+                <span className="preno-legend-item">
+                  <span className="preno-swatch is-awaiting-sample" />
+                  橘框＝待付訂
+                </span>
+                <span className="preno-legend-item">
+                  <span className="preno-swatch is-note-sample" />
+                  黃角＝有備註
                 </span>
               </>
             )}
@@ -1924,8 +2007,10 @@ export function RoomTimelineView({
               鎖房／維修
             </span>
             <span className="preno-legend-item">
-              <span className="preno-dirty-dot" />
-              橘點＝待打掃
+              <span className="preno-hk-status-dot is-dirty" />
+              紅點待掃・
+              <span className="preno-hk-status-dot is-cleaning" />
+              橘點清掃中
             </span>
           </div>
         </>
@@ -1958,7 +2043,8 @@ export function RoomTimelineView({
             <div className="gantt-pop-meta tabular-nums">
               <span>
                 {formatShortDateZh(b.checkInDate, WEEKDAY_ZH)} →{' '}
-                {formatShortDateZh(b.checkOutDate, WEEKDAY_ZH)}（{nights} 晚）
+                {formatShortDateZh(b.checkOutDate, WEEKDAY_ZH)}（{nights} 晚）·{' '}
+                {BOOKING_SOURCE_LABELS[b.bookingSource || 'line']}
               </span>
               <span className="gantt-pop-line">
                 <Users size={12} />
@@ -1983,6 +2069,121 @@ export function RoomTimelineView({
             </div>
             {b.notes && <div className="gantt-pop-notes">{b.notes}</div>}
           </div>
+        );
+      })()}
+
+      {/* Preno Native Room Tile Quick-Status & Closure Modal */}
+      {activeRoomModalId && (() => {
+        const targetRoom = roomMap.get(activeRoomModalId);
+        if (!targetRoom) return null;
+        return (
+          <NativeModalDialog
+            labelledBy="grid-room-quick-title"
+            maxWidth={440}
+            onClose={() => setActiveRoomModalId(null)}
+          >
+            <div className="modal-card">
+              <div className="modal-header">
+                <div>
+                  <h3 id="grid-room-quick-title" className="modal-title">
+                    {targetRoom.code} · {targetRoom.name}
+                  </h3>
+                  <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginTop: 2 }}>
+                    {targetRoom.floorLabel}｜平日 {formatCurrencyTWD(targetRoom.standardRate)}｜假日{' '}
+                    {formatCurrencyTWD(targetRoom.weekendRate)}
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-icon"
+                  aria-label="關閉"
+                  onClick={() => setActiveRoomModalId(null)}
+                >
+                  <X size={18} />
+                </button>
+              </div>
+
+              <div className="modal-body" style={{ gap: 14 }}>
+                <div className="field-group">
+                  <span className="field-label">房務清潔狀態</span>
+                  <div className="preno-hk-status-seg is-large" role="group">
+                    {(['dirty', 'cleaning', 'clean'] as HousekeepingStatus[]).map(
+                      (st) => (
+                        <button
+                          key={st}
+                          type="button"
+                          aria-pressed={targetRoom.housekeepingStatus === st}
+                          className={`preno-hk-seg-btn is-${st} ${
+                            targetRoom.housekeepingStatus === st ? 'active' : ''
+                          }`}
+                          onClick={() =>
+                            void onToggleHousekeeping(targetRoom.id, st)
+                          }
+                        >
+                          {HOUSEKEEPING_LABELS[st]}
+                        </button>
+                      )
+                    )}
+                  </div>
+                </div>
+
+                <div className="field-group">
+                  <label htmlFor="grid-room-hk-note" className="field-label">
+                    房務備註（同步顯示於房務頁）
+                  </label>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <input
+                      id="grid-room-hk-note"
+                      type="text"
+                      className="input"
+                      placeholder="例：加兒童澡盆、冷氣濾網待清…"
+                      value={roomNoteDraft}
+                      onChange={(e) => setRoomNoteDraft(e.target.value)}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-primary btn-sm"
+                      onClick={async () => {
+                        await onToggleHousekeeping(
+                          targetRoom.id,
+                          targetRoom.housekeepingStatus,
+                          roomNoteDraft
+                        );
+                        setActiveRoomModalId(null);
+                      }}
+                    >
+                      儲存
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="modal-footer" style={{ justifyContent: 'space-between' }}>
+                {onCreateRoomBlockAt ? (
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    onClick={() => {
+                      const rid = targetRoom.id;
+                      setActiveRoomModalId(null);
+                      onCreateRoomBlockAt(rid, anchorDate);
+                    }}
+                  >
+                    <Lock size={14} /> 排程鎖房／維護
+                  </button>
+                ) : (
+                  <span />
+                )}
+                <button
+                  type="button"
+                  className="btn btn-secondary"
+                  onClick={() => setActiveRoomModalId(null)}
+                >
+                  完成
+                </button>
+              </div>
+            </div>
+          </NativeModalDialog>
         );
       })()}
 

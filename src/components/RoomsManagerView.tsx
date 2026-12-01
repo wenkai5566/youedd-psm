@@ -14,6 +14,7 @@ import type {
   RoomBlock,
   RoomInput,
 } from '../types/domain';
+import { ConfirmDialog } from './ConfirmDialog';
 import { NativeModalDialog } from './NativeModalDialog';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
 
@@ -57,6 +58,7 @@ export function RoomsManagerView({
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [form, setForm] = useState<RoomInput>(EMPTY_ROOM_INPUT);
   const [saving, setSaving] = useState(false);
+  const [pendingDeleteRoom, setPendingDeleteRoom] = useState<Room | null>(null);
 
   const roomMap = useMemo(
     () => new Map(rooms.map((room) => [room.id, room])),
@@ -162,9 +164,7 @@ export function RoomsManagerView({
   };
 
   const handleDelete = (room: Room) => {
-    if (window.confirm(`確定要刪除房型「${room.name}」嗎？`)) {
-      void onDeleteRoom(room.id);
-    }
+    setPendingDeleteRoom(room);
   };
 
   const xinyueRooms = rooms.filter((r) => r.building === 'xinyue');
@@ -700,6 +700,22 @@ export function RoomsManagerView({
           </form>
         </NativeModalDialog>
       )}
+
+      <ConfirmDialog
+        open={Boolean(pendingDeleteRoom)}
+        tone="danger"
+        title="確定刪除房型？"
+        description={`確定要刪除房型「${pendingDeleteRoom?.name || ''}」嗎？若此房型仍有有效訂單將自動阻擋刪除。`}
+        confirmLabel="確認刪除"
+        onCancel={() => setPendingDeleteRoom(null)}
+        onConfirm={async () => {
+          const id = pendingDeleteRoom?.id;
+          setPendingDeleteRoom(null);
+          if (id) {
+            await onDeleteRoom(id);
+          }
+        }}
+      />
     </section>
   );
 }

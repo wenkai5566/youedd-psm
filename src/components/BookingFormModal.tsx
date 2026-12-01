@@ -1,7 +1,11 @@
 import { useMemo, useState, type FormEvent } from 'react';
 import { AlertTriangle, RotateCcw, UserCheck, X } from 'lucide-react';
 import {
+  BOOKING_SOURCE_LABELS,
+  BOOKING_SOURCE_ORDER,
   BOOKING_STATUS_LABELS,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_METHOD_ORDER,
   WEEKDAY_ZH,
 } from '../constants/labels';
 import {
@@ -25,7 +29,9 @@ import {
 import type {
   Booking,
   BookingInput,
+  BookingSource,
   BookingStatus,
+  PaymentMethod,
   PaymentStatus,
   Room,
   RoomAllocation,
@@ -107,6 +113,9 @@ export function BookingFormModal({
         transferLastFour: editingBooking.transferLastFour || '',
         paymentStatus: editingBooking.paymentStatus,
         status: editingBooking.status,
+        bookingSource: editingBooking.bookingSource || 'line',
+        balancePaymentMethod: editingBooking.balancePaymentMethod,
+        roomLocked: editingBooking.roomLocked,
         notes: editingBooking.notes,
       };
     }
@@ -141,6 +150,9 @@ export function BookingFormModal({
       transferLastFour: '',
       paymentStatus: 'unpaid',
       status: 'confirmed',
+      bookingSource: 'line',
+      balancePaymentMethod: undefined,
+      roomLocked: false,
       notes: '',
     };
   });
@@ -1147,26 +1159,52 @@ export function BookingFormModal({
                       >
                         全額已結清 {formatCurrencyTWD(form.totalAmount)}
                       </div>
-                      <input
-                        name="transferLastFour"
-                        type="text"
-                        maxLength={12}
-                        autoComplete="off"
-                        spellCheck={false}
-                        aria-label="後四碼或付款方式"
-                        className="input tabular-nums"
-                        placeholder="後四碼 / 付款方式（選填）"
-                        value={form.transferLastFour || ''}
+                      <select
+                        aria-label="全額收款方式"
+                        className="select"
+                        value={form.balancePaymentMethod || 'bank_transfer'}
                         onChange={(e) =>
                           setForm((prev) => ({
                             ...prev,
-                            transferLastFour: e.target.value,
+                            balancePaymentMethod: e.target.value as PaymentMethod,
                           }))
                         }
-                      />
+                      >
+                        {PAYMENT_METHOD_ORDER.map((m) => (
+                          <option key={m} value={m}>
+                            收款方式：{PAYMENT_METHOD_LABELS[m]}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 )}
+              </div>
+
+              {/* Preno Booking Source Quick Pills (default: LINE 官方) */}
+              <div className="field-group">
+                <span className="field-label">訂房來源</span>
+                <div className="quick-note-chips" role="group" aria-label="訂房來源">
+                  {BOOKING_SOURCE_ORDER.map((src) => {
+                    const active = (form.bookingSource || 'line') === src;
+                    return (
+                      <button
+                        key={src}
+                        type="button"
+                        aria-pressed={active}
+                        className={`quick-note-chip is-stay ${active ? 'is-active' : ''}`}
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            bookingSource: src as BookingSource,
+                          }))
+                        }
+                      >
+                        {BOOKING_SOURCE_LABELS[src]}
+                      </button>
+                    );
+                  })}
+                </div>
               </div>
 
               {editingBooking && (

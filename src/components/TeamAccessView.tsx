@@ -14,6 +14,7 @@ import type {
   BackendMode,
   StaffUser,
 } from '../types/domain';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface TeamAccessViewProps {
   mode: BackendMode;
@@ -35,6 +36,10 @@ export function TeamAccessView({
   const [newEmail, setNewEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pendingRemoveEmail, setPendingRemoveEmail] = useState<string | null>(
+    null
+  );
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
 
   const emails = accessConfig.allowedEmails;
 
@@ -61,14 +66,18 @@ export function TeamAccessView({
     }
   };
 
-  const handleRemoveEmail = async (target: string) => {
+  const handleRemoveEmail = (target: string) => {
     if (target === currentUser.email) {
       setError('無法移除目前正在登入中的自己的帳號，避免鎖定系統');
       return;
     }
-    if (!window.confirm(`確定要移除「${target}」的存取權限嗎？`)) {
-      return;
-    }
+    setPendingRemoveEmail(target);
+  };
+
+  const confirmRemoveEmail = async () => {
+    if (!pendingRemoveEmail) return;
+    const target = pendingRemoveEmail;
+    setPendingRemoveEmail(null);
     try {
       setBusy(true);
       setError(null);
@@ -118,7 +127,7 @@ export function TeamAccessView({
                 title="移除授權"
                 aria-label={`移除 ${email}`}
                 disabled={busy || email === currentUser.email}
-                onClick={() => void handleRemoveEmail(email)}
+                onClick={() => handleRemoveEmail(email)}
               >
                 <Trash2 size={15} />
               </button>
@@ -192,11 +201,7 @@ export function TeamAccessView({
                 id="btn-reset-demo-data"
                 type="button"
                 className="btn btn-secondary"
-                onClick={() => {
-                  if (window.confirm('確定要重設為預設房型與展示訂房紀錄嗎？')) {
-                    void onResetDemoData();
-                  }
-                }}
+                onClick={() => setConfirmResetOpen(true)}
               >
                 <RotateCcw size={15} />
                 重設展示資料
@@ -219,28 +224,55 @@ export function TeamAccessView({
         <div className="preno-section-block">
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Smartphone size={19} color="var(--brand-teal)" />
-            <h2 style={{ fontSize: 16, fontWeight: 700 }}>手機加入主畫面（App 模式）</h2>
+            <h2 style={{ fontSize: 16, fontWeight: 700 }}>
+              安裝至手機桌面（PWA 應用程式）
+            </h2>
           </div>
-          <ul
+          <ol
             style={{
-              margin: 0,
               paddingLeft: 18,
-              fontSize: 13.5,
-              color: 'var(--ink-secondary)',
               display: 'flex',
               flexDirection: 'column',
               gap: 6,
+              fontSize: 13.5,
+              color: 'var(--ink-secondary)',
             }}
           >
             <li>
-              <strong>iPhone（Safari）</strong>：點擊底部「分享」按鈕 → 選擇「加入主畫面」，即可從桌面以全螢幕 App 開啟。
+              <strong>iPhone / iPad (Safari)：</strong>點選下方「分享」圖示 → 選擇「加入主畫面」。
             </li>
             <li>
-              <strong>Android（Chrome）</strong>：點擊右上角選單 → 選擇「安裝應用程式」或「加到主畫面」。
+              <strong>Android (Chrome)：</strong>點選右上角選單 → 選擇「安裝應用程式」或「加到主畫面」。
             </li>
-          </ul>
+            <li>
+              <strong>電腦版 (Chrome / Edge)：</strong>點選網址列右側的「安裝」圖示即可獨立視窗操作。
+            </li>
+          </ol>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingRemoveEmail)}
+        tone="danger"
+        title="移除團隊授權帳號？"
+        description={`確定要移除「${pendingRemoveEmail || ''}」的系統存取權限嗎？移除後該帳號將立即無法存取旅客與訂房資料。`}
+        confirmLabel="確認移除"
+        onCancel={() => setPendingRemoveEmail(null)}
+        onConfirm={confirmRemoveEmail}
+      />
+
+      <ConfirmDialog
+        open={confirmResetOpen}
+        tone="danger"
+        title="重設展示資料？"
+        description="將把房型、鎖房、特殊假日、匯款設定與展示訂房紀錄全部還原為初始預設值，此操作無法復原。"
+        confirmLabel="確認重設"
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={async () => {
+          setConfirmResetOpen(false);
+          await onResetDemoData?.();
+        }}
+      />
     </section>
   );
 }

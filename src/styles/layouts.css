@@ -383,7 +383,7 @@
     background-color: #ffffff;
     border-top: 1px solid var(--border-subtle);
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-template-columns: repeat(5, 1fr);
   }
 
   .preno-mobile-tab {
@@ -5770,3 +5770,1838 @@
     max-height: 88dvh;
   }
 }
+
+/* ============================================================================
+   PRENO 2026 COMMERCIAL POLISH — TOP NAVBAR, GRID PALETTE, HOUSEKEEPING,
+   SORTABLE DATA TABLES, REPORTS, WIDE 2-COLUMN BOOKING VIEW, PRINT STYLESHEET
+   ============================================================================ */
+
+/* 1. Authentic Preno Desktop 56px Dark Slate-Navy Top Navigation Bar */
+.preno-shell.preno-shell-topnav {
+  flex-direction: column;
+}
+
+.preno-desktop-topnav {
+  height: 56px;
+  flex-shrink: 0;
+  background-color: #1c2a3a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  padding: 0 20px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  z-index: 40;
+  user-select: none;
+}
+
+.preno-topnav-left {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  min-width: 0;
+}
+
+.preno-topnav-brand {
+  border: none;
+  background: transparent;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 6px 4px 0;
+  color: #ffffff;
+  cursor: pointer;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.preno-topnav-brand:hover {
+  opacity: 0.92;
+}
+
+.preno-topnav-logo {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  object-fit: cover;
+  display: block;
+}
+
+.preno-topnav-brand-name {
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  color: #ffffff;
+  white-space: nowrap;
+}
+
+.preno-topnav-links {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  height: 56px;
+}
+
+.preno-topnav-link {
+  position: relative;
+  border: none;
+  background: transparent;
+  color: rgba(255, 255, 255, 0.74);
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 13px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 130ms var(--ease-out), background-color 130ms var(--ease-out);
+}
+
+.preno-topnav-link:hover {
+  color: #ffffff;
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.preno-topnav-link.active,
+.preno-topnav-link[aria-current='page'] {
+  color: #ffffff;
+  font-weight: 700;
+  background-color: rgba(255, 255, 255, 0.05);
+}
+
+.preno-topnav-link.active::after,
+.preno-topnav-link[aria-current='page']::after {
+  content: '';
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 0;
+  height: 3px;
+  border-radius: 3px 3px 0 0;
+  background-color: var(--brand-teal);
+}
+
+.preno-topnav-badge {
+  min-width: 18px;
+  height: 18px;
+  padding: 0 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--brand-teal);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.preno-topnav-badge.is-amber {
+  background-color: #d97706;
+}
+
+.preno-topnav-badge.is-danger {
+  background-color: #dc2626;
+}
+
+.preno-topnav-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.preno-topnav-cta {
+  height: 34px;
+  min-height: 34px;
+  padding: 0 14px;
+  font-size: 13.5px;
+  font-weight: 700;
+  border-radius: var(--radius-sm);
+  gap: 6px;
+}
+
+.preno-topnav-divider {
+  width: 1px;
+  height: 22px;
+  background-color: rgba(255, 255, 255, 0.14);
+  margin: 0 2px;
+}
+
+.preno-topnav-sync {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  color: rgba(255, 255, 255, 0.72);
+  padding: 4px 8px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(255, 255, 255, 0.06);
+}
+
+.preno-topnav-user {
+  font-size: 13px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.85);
+  max-width: 110px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.preno-topnav-signout {
+  width: 32px;
+  height: 32px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: rgba(255, 255, 255, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 130ms var(--ease-out), color 130ms var(--ease-out);
+}
+
+.preno-topnav-signout:hover {
+  background-color: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.preno-mobile-header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.preno-mobile-icon-btn {
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  color: rgba(255, 255, 255, 0.88);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.preno-mobile-icon-btn.active {
+  background-color: var(--brand-teal);
+  color: #ffffff;
+}
+
+@media (max-width: 1024px) {
+  .preno-desktop-topnav {
+    padding: 0 12px;
+    gap: 10px;
+  }
+
+  .preno-topnav-brand-name,
+  .preno-topnav-sync-label,
+  .preno-topnav-user {
+    display: none;
+  }
+
+  .preno-topnav-link {
+    padding: 0 9px;
+    font-size: 13px;
+  }
+}
+
+@media (max-width: 767px) {
+  .preno-desktop-topnav {
+    display: none;
+  }
+
+  .preno-mobile-tab {
+    font-size: 11px;
+    padding: 0 2px;
+  }
+}
+
+/* 2. Authentic Preno Native Grid Palette, Alert Corners, Compact Mode & Room Cell */
+.bar-preno-arriving {
+  background-color: #2ecc71;
+  color: #ffffff;
+}
+
+.bar-preno-inhouse {
+  background-color: #2563eb;
+  color: #ffffff;
+}
+
+.bar-preno-future {
+  background-color: #3898ec;
+  color: #ffffff;
+}
+
+.bar-preno-out {
+  background-color: #cbd5e1;
+  color: #334155;
+}
+
+.preno-booking-bar.is-overdue-rim {
+  box-shadow: inset 0 0 0 2px #dc2626, 0 1px 3px rgba(220, 38, 38, 0.25);
+}
+
+.preno-booking-bar.is-awaiting-rim {
+  box-shadow: inset 0 0 0 1.5px #f59e0b, 0 1px 2px rgba(245, 158, 11, 0.2);
+}
+
+.preno-booking-bar.is-locked-bar {
+  cursor: pointer;
+}
+
+.preno-bar-overdue-corner {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  border-top: 10px solid #dc2626;
+  border-right: 10px solid transparent;
+  pointer-events: none;
+}
+
+.preno-bar-note-corner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 10px solid #facc15;
+  border-left: 10px solid transparent;
+  pointer-events: none;
+}
+
+.preno-col-occ {
+  font-size: 10px;
+  font-weight: 500;
+  color: var(--ink-faint);
+  margin-left: 1px;
+}
+
+.preno-date-col-head.is-today .preno-col-occ {
+  color: rgba(255, 255, 255, 0.85);
+}
+
+/* Clickable Room Cell + 3-state Housekeeping Status Dot */
+.preno-room-cell {
+  border: none;
+  border-right: 1px solid var(--border-strong);
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 110ms var(--ease-out);
+}
+
+.preno-room-cell:hover {
+  background-color: #f1f5f9;
+}
+
+.preno-hk-status-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: inline-block;
+}
+
+.preno-hk-status-dot.is-dirty {
+  background-color: #ef4444;
+  box-shadow: 0 0 0 2px #fee2e2;
+}
+
+.preno-hk-status-dot.is-cleaning {
+  background-color: #f59e0b;
+  box-shadow: 0 0 0 2px #fef3c7;
+}
+
+.preno-hk-status-dot.is-clean {
+  background-color: #10b981;
+  box-shadow: 0 0 0 2px #d1fae5;
+}
+
+/* Compact Row Height Toggle on Gantt */
+.preno-grid-table.is-compact .preno-room-cell,
+.preno-grid-table.is-compact .preno-cells-track,
+.preno-grid-table.is-compact .preno-day-cell {
+  min-height: 30px;
+}
+
+.preno-grid-table.is-compact .preno-room-cell {
+  padding-top: 2px;
+  padding-bottom: 2px;
+}
+
+.preno-grid-table.is-compact .preno-room-cell-code {
+  font-size: 12.5px;
+}
+
+.preno-grid-table.is-compact .preno-booking-bar,
+.preno-grid-table.is-compact .preno-block-bar {
+  top: 3px;
+  bottom: 3px;
+  font-size: 12px;
+  padding: 0 7px;
+}
+
+.preno-swatch.is-overdue-sample {
+  background-color: #3898ec;
+  box-shadow: inset 0 0 0 2px #dc2626;
+}
+
+.preno-swatch.is-awaiting-sample {
+  background-color: #3898ec;
+  box-shadow: inset 0 0 0 2px #f59e0b;
+}
+
+.preno-swatch.is-note-sample {
+  position: relative;
+  background-color: #3898ec;
+  overflow: hidden;
+}
+
+.preno-swatch.is-note-sample::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 0;
+  height: 0;
+  border-top: 7px solid #facc15;
+  border-left: 7px solid transparent;
+}
+
+/* 3. Today Operations Quick Action Buttons & Housekeeping Shortcut */
+.preno-today-occ-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.preno-today-hk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #fed7aa;
+  background-color: #fff7ed;
+  color: #c2410c;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease-out);
+}
+
+.preno-today-hk-chip:hover {
+  background-color: #ffedd5;
+}
+
+.preno-today-hk-chip.is-clean {
+  border-color: #a7f3d0;
+  background-color: #ecfdf5;
+  color: #047857;
+}
+
+.preno-today-hk-chip.is-clean:hover {
+  background-color: #d1fae5;
+}
+
+.preno-quick-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  border: 1px solid transparent;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease-out), transform 100ms var(--ease-out);
+}
+
+.preno-quick-action-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.preno-quick-action-btn.is-checkin {
+  background-color: var(--brand-teal);
+  color: #ffffff;
+}
+
+.preno-quick-action-btn.is-checkin:hover:not(:disabled) {
+  background-color: var(--brand-teal-hover);
+}
+
+.preno-quick-action-btn.is-checkout {
+  background-color: #eff6ff;
+  color: #1d4ed8;
+  border-color: #bfdbfe;
+}
+
+.preno-quick-action-btn.is-checkout:hover:not(:disabled) {
+  background-color: #dbeafe;
+}
+
+.preno-row-note-snippet {
+  font-size: 12px;
+  color: var(--ink-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 240px;
+}
+
+/* 4. Dedicated Preno 2026 Housekeeping Workbench */
+.preno-hk-topbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.preno-hk-subbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+}
+
+.preno-hk-filter-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preno-hk-bulk-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.preno-search-sm {
+  height: 32px;
+  font-size: 13px;
+  width: 170px;
+}
+
+.preno-hk-section-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.preno-hk-section-desc {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.preno-hk-main-col {
+  gap: 5px;
+}
+
+.preno-hk-context-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preno-hk-guest-link {
+  border: none;
+  background: transparent;
+  padding: 0 4px;
+  color: var(--brand-teal-ink);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.preno-hk-guest-link:hover {
+  text-decoration: underline;
+  background-color: var(--brand-teal-soft);
+}
+
+.preno-hk-notes-wrap {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.preno-hk-booking-note {
+  font-size: 12px;
+  color: #92400e;
+  background-color: #fef3c7;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.preno-hk-room-note-chip {
+  font-size: 12px;
+  color: #1e40af;
+  background-color: #eff6ff;
+  border: 1px solid #dbeafe;
+  padding: 2px 8px;
+  border-radius: 4px;
+}
+
+.preno-hk-note-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  max-width: 440px;
+}
+
+.preno-hk-note-input {
+  height: 30px;
+  min-height: 30px;
+  font-size: 13px;
+  padding: 0 10px;
+}
+
+.preno-hk-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.preno-hk-status-seg {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+}
+
+.preno-hk-status-seg.is-large {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+}
+
+.preno-hk-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 5px 10px;
+  border-radius: 4px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
+}
+
+.preno-hk-status-seg.is-large .preno-hk-seg-btn {
+  padding: 8px 10px;
+  font-size: 13.5px;
+}
+
+.preno-hk-seg-btn:hover:not(.active) {
+  background-color: rgba(255, 255, 255, 0.7);
+  color: var(--ink-primary);
+}
+
+.preno-hk-seg-btn.active.is-dirty {
+  background-color: #dc2626;
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.preno-hk-seg-btn.active.is-cleaning {
+  background-color: #f59e0b;
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+.preno-hk-seg-btn.active.is-clean {
+  background-color: #10b981;
+  color: #ffffff;
+  box-shadow: var(--shadow-xs);
+}
+
+@media (max-width: 767px) {
+  .preno-hk-subbar {
+    padding: 10px 12px;
+  }
+
+  .preno-search-sm {
+    width: 100%;
+  }
+
+  .preno-hk-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 10px;
+  }
+
+  .preno-hk-controls {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .preno-hk-status-seg {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+/* 5. Accessible Preno Sortable Business Data Table (Bookings & Reports) */
+.preno-bookings-table-card,
+.preno-report-card {
+  overflow: hidden;
+}
+
+.preno-bookings-sum-pill {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--brand-teal-ink);
+  background-color: var(--brand-teal-soft);
+  padding: 4px 10px;
+  border-radius: var(--radius-pill);
+  white-space: nowrap;
+}
+
+.preno-table-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+.preno-table-scroll:focus-visible {
+  outline: 2px solid var(--brand-teal);
+  outline-offset: -2px;
+}
+
+.preno-data-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+  text-align: left;
+}
+
+.preno-data-table thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background-color: #f8fafc;
+  border-bottom: 1px solid var(--border-strong);
+  color: var(--ink-secondary);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  padding: 10px 12px;
+  white-space: nowrap;
+}
+
+/* Modern Web Guidance sortable-table: drop th padding when button fills cell */
+.preno-data-table thead th:has(> button) {
+  padding: 0;
+}
+
+.preno-data-table thead th.is-num,
+.preno-data-table tbody td.is-num {
+  text-align: right;
+}
+
+.preno-th-sort-btn {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 10px 12px;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 110ms var(--ease-out), color 110ms var(--ease-out);
+}
+
+.preno-th-sort-btn.is-num {
+  justify-content: flex-end;
+}
+
+.preno-th-sort-btn:hover {
+  background-color: #eef2f7;
+  color: var(--ink-primary);
+}
+
+.preno-sort-icon {
+  display: inline-flex;
+  align-items: center;
+  opacity: 0.45;
+  flex-shrink: 0;
+}
+
+.preno-data-table thead th[aria-sort] {
+  color: var(--brand-teal-ink);
+  background-color: #f0fdfa;
+}
+
+.preno-data-table thead th[aria-sort] .preno-sort-icon {
+  opacity: 1;
+  color: var(--brand-teal);
+}
+
+.preno-data-table tbody tr {
+  border-bottom: 1px solid var(--border-subtle);
+  transition: background-color 100ms var(--ease-out);
+}
+
+.preno-data-table tbody tr:last-child {
+  border-bottom: none;
+}
+
+.preno-data-table tbody tr[role='button'],
+.preno-data-table tbody tr[tabindex='0'] {
+  cursor: pointer;
+}
+
+.preno-data-table tbody tr:hover {
+  background-color: #f8fafc;
+}
+
+.preno-data-table tbody tr.preno-tr-tone-overdue {
+  background-color: #fff8f8;
+}
+
+.preno-data-table tbody tr.preno-tr-tone-overdue:hover {
+  background-color: #fef2f2;
+}
+
+.preno-data-table tbody tr.preno-tr-tone-cancelled {
+  opacity: 0.68;
+}
+
+.preno-data-table tbody td {
+  padding: 11px 12px;
+  vertical-align: middle;
+  color: var(--ink-primary);
+}
+
+.preno-td-guest {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 120px;
+}
+
+.preno-td-guest-name {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-td-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.preno-td-strong {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-td-muted {
+  color: var(--ink-muted);
+}
+
+.preno-source-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-subtle);
+  color: var(--ink-secondary);
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 6. Preno 2026 Reports Dashboard (KPI, Bar Chart, Method Grid, Share Bars) */
+.preno-reports-topbar {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.preno-report-date-range {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.preno-range-sep {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.preno-report-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.preno-kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.preno-kpi-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preno-kpi-label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+}
+
+.preno-kpi-value {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.preno-kpi-value.is-teal {
+  color: var(--brand-teal-ink);
+}
+
+.preno-kpi-value.is-amber {
+  color: #b45309;
+}
+
+.preno-kpi-sub {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.preno-bar-chart {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  height: 170px;
+  padding: 16px 18px 14px;
+  overflow-x: auto;
+}
+
+.preno-bar-col {
+  flex: 1;
+  min-width: 30px;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.preno-bar-track {
+  width: 100%;
+  max-width: 34px;
+  flex: 1;
+  background-color: #f1f5f9;
+  border-radius: 5px 5px 2px 2px;
+  display: flex;
+  align-items: flex-end;
+  overflow: hidden;
+}
+
+.preno-bar-fill {
+  width: 100%;
+  background: linear-gradient(180deg, #00b8a9 0%, #0d9488 100%);
+  border-radius: 5px 5px 0 0;
+  transition: height 220ms var(--ease-out);
+}
+
+.preno-bar-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  white-space: nowrap;
+}
+
+.preno-method-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 10px;
+  padding: 14px 16px;
+}
+
+.preno-method-card {
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: #f8fafc;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.preno-method-name {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--ink-secondary);
+}
+
+.preno-method-amount {
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.preno-method-count {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+}
+
+.preno-share-cell {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 120px;
+}
+
+.preno-share-track {
+  width: 72px;
+  height: 7px;
+  border-radius: var(--radius-pill);
+  background-color: #e2e8f0;
+  overflow: hidden;
+}
+
+.preno-share-fill {
+  height: 100%;
+  background-color: var(--brand-teal);
+  border-radius: var(--radius-pill);
+}
+
+.preno-returning-badge-inline {
+  margin-left: 6px;
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: var(--radius-pill);
+  background-color: #fef3c7;
+  color: #92400e;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+@media (max-width: 900px) {
+  .preno-kpi-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 767px) {
+  .preno-kpi-card {
+    padding: 12px;
+  }
+
+  .preno-kpi-value {
+    font-size: 18px;
+  }
+
+  .preno-report-date-range {
+    width: 100%;
+    flex-wrap: wrap;
+  }
+}
+
+/* 7. Wide 960px Preno 2-Column Booking View (BookingDetailDrawer) */
+.preno-booking-view {
+  width: 100%;
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  background-color: #f8fafc;
+}
+
+.preno-bv-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 16px 22px;
+  background-color: var(--bg-surface);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.preno-bv-title-group {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.preno-bv-name-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preno-bv-guest-name {
+  font-size: 20px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.preno-bv-sub {
+  font-size: 13.5px;
+  color: var(--ink-secondary);
+  font-weight: 500;
+}
+
+.preno-bv-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+  flex-wrap: wrap;
+}
+
+.preno-bv-grid {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 18px 22px;
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.preno-bv-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+.preno-bv-card {
+  background-color: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.preno-bv-contact-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.preno-bv-accordion-trigger {
+  width: 100%;
+  border: none;
+  background: transparent;
+  padding: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 13.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  cursor: pointer;
+  text-align: left;
+}
+
+.preno-bv-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.preno-bv-history-item {
+  width: 100%;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background-color: #f8fafc;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  font-size: 12.5px;
+}
+
+.preno-bv-history-item:hover {
+  border-color: var(--brand-teal);
+  background-color: var(--brand-teal-soft);
+}
+
+.preno-bv-history-dates {
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-bv-history-note {
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.preno-bv-history-empty {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+  padding-top: 4px;
+}
+
+.preno-bv-pay-row {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.preno-bv-balance-box {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-strong);
+}
+
+.preno-bv-method-pills {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.preno-bv-ledger {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.preno-bv-ledger-title {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.03em;
+}
+
+.preno-bv-ledger-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.preno-bv-ledger-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 7px 10px;
+  border-radius: var(--radius-sm);
+  background-color: #f8fafc;
+  font-size: 12.5px;
+}
+
+.preno-bv-ledger-empty {
+  font-size: 12.5px;
+  color: var(--ink-muted);
+}
+
+.preno-bv-meta {
+  font-size: 12px;
+  color: var(--ink-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.preno-bv-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 14px 22px;
+  background-color: var(--bg-surface);
+  border-top: 1px solid var(--border-subtle);
+  padding-bottom: calc(14px + var(--safe-bottom));
+}
+
+@media (max-width: 860px) {
+  .preno-bv-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 14px;
+  }
+
+  .preno-bv-header {
+    padding: 14px;
+    flex-direction: column;
+  }
+
+  .preno-bv-pay-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .preno-bv-footer {
+    padding: 12px 14px calc(12px + var(--safe-bottom));
+  }
+}
+
+/* 8. SettingsView Remittance & LINE Notice Live Preview */
+.preno-remittance-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr);
+  gap: 16px;
+  align-items: start;
+}
+
+.preno-remit-preview {
+  margin: 0;
+  padding: 14px;
+  border-radius: var(--radius-sm);
+  background-color: #f8fafc;
+  border: 1px solid var(--border-subtle);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--ink-primary);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+@media (max-width: 860px) {
+  .preno-remittance-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* 9. Clean A4 Print / PDF Stylesheet */
+.print-only-header {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4;
+    margin: 12mm;
+  }
+
+  body,
+  html,
+  .preno-shell,
+  .preno-main,
+  .preno-workspace,
+  .preno-page,
+  .preno-page-scroll {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+
+  .preno-desktop-topnav,
+  .preno-mobile-header,
+  .preno-mobile-tabs,
+  .toast-stack,
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-header {
+    display: block !important;
+    margin-bottom: 14px;
+    padding-bottom: 10px;
+    border-bottom: 2px solid #1e293b;
+  }
+
+  .print-only-header h1 {
+    font-size: 18px;
+    font-weight: 800;
+    margin-bottom: 4px;
+  }
+
+  .print-only-header p {
+    font-size: 12px;
+    color: #334155;
+  }
+
+  .swiss-page-body {
+    max-width: 100% !important;
+    padding: 0 !important;
+  }
+
+  .swiss-surface-card {
+    box-shadow: none !important;
+    border: 1px solid #cbd5e1 !important;
+    break-inside: avoid;
+  }
+
+  .desktop-only-block {
+    display: block !important;
+  }
+
+  .mobile-only-stack {
+    display: none !important;
+  }
+}
+
+/* ==================== PRENO 2026 VISUAL POLISH FIXES ==================== */
+.preno-btn-teal {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background-color: var(--brand-teal);
+  color: #ffffff;
+  font-weight: 700;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 130ms var(--ease-out), transform 90ms var(--ease-out);
+}
+
+.preno-btn-teal:hover {
+  background-color: var(--brand-teal-hover);
+}
+
+.preno-btn-teal:active {
+  transform: translateY(0.5px);
+}
+
+/* Anchor search icon strictly inside .preno-search-box */
+.preno-search-box {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.preno-search-box .preno-search-input {
+  width: 100%;
+  height: 36px;
+  min-height: 36px;
+  padding: 0 30px 0 34px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 13.5px;
+  transition: border-color 120ms var(--ease-out), box-shadow 120ms var(--ease-out);
+}
+
+.preno-search-box .preno-search-input.preno-search-sm {
+  height: 32px;
+  min-height: 32px;
+  font-size: 13px;
+  padding: 0 28px 0 30px;
+}
+
+.preno-search-box .preno-search-input:focus {
+  outline: none;
+  border-color: var(--brand-teal);
+  box-shadow: 0 0 0 3px rgba(0, 184, 169, 0.14);
+}
+
+/* Clean Preno Segmented Controls & Filter Pills */
+.preno-segmented {
+  display: inline-flex;
+  align-items: center;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 2px;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
+.preno-segmented > button,
+.preno-seg-btn {
+  border: none;
+  background: transparent;
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 11px;
+  border-radius: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
+    box-shadow 120ms var(--ease-out);
+}
+
+.preno-segmented > button:hover:not(.active),
+.preno-seg-btn:hover:not(.active) {
+  color: var(--ink-primary);
+  background-color: rgba(255, 255, 255, 0.65);
+}
+
+.preno-segmented > button.active,
+.preno-seg-btn.active {
+  background-color: var(--bg-surface);
+  color: var(--brand-teal-ink);
+  box-shadow: var(--shadow-xs);
+}
+
+.preno-scope-chips {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preno-filter-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 30px;
+  padding: 0 11px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out),
+    color 120ms var(--ease-out);
+}
+
+.preno-filter-pill:hover:not(.active) {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.preno-filter-pill.active {
+  border-color: var(--brand-teal);
+  background-color: var(--brand-teal-soft);
+  color: var(--brand-teal-ink);
+  font-weight: 700;
+}
+
+.preno-month-select {
+  height: 32px;
+  padding: 0 26px 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preno-date-filter-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.preno-date-filter-btn.active {
+  border-color: var(--brand-teal);
+  background-color: var(--brand-teal-soft);
+  color: var(--brand-teal-ink);
+}
+
+.preno-date-filter-native {
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: inherit;
+  cursor: pointer;
+}
+
+.preno-date-filter-native:focus {
+  outline: none;
+}
+
+/* Crisp Date Nav buttons & Floor Badge */
+.preno-date-nav {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.preno-date-nav .preno-icon-btn {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.preno-date-nav .preno-icon-btn:hover {
+  background-color: var(--bg-subtle);
+  color: var(--ink-primary);
+}
+
+.preno-date-nav .preno-date-heading {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-surface);
+  color: var(--ink-primary);
+  font-size: 14px;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.preno-date-nav .preno-date-heading:hover {
+  background-color: var(--bg-subtle);
+}
+
+.preno-floor-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1.4;
+  flex-shrink: 0;
+}
+
+/* Bookings & Reports Data Table polish */
+.preno-data-table tbody th {
+  padding: 11px 12px;
+  vertical-align: middle;
+  font-weight: 500;
+  text-align: left;
+  color: var(--ink-primary);
+}
+
+.preno-data-table tbody tr.is-clickable {
+  cursor: pointer;
+}
+
+.preno-td-guest {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  min-width: 140px;
+}
+
+.preno-td-guest-name {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-source-chip {
+  align-self: flex-start;
+  flex-shrink: 0;
+}
+
+.preno-data-table .preno-mini-state,
+.preno-data-table td .money-paid,
+.preno-data-table td .money-warn,
+.preno-data-table td .money-danger {
+  white-space: nowrap;
+}
+
+/* Booking View KV & Finance Row Alignment Polish */
+.preno-bv-card .drawer-section-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--ink-primary);
+  letter-spacing: 0.01em;
+  margin-bottom: 2px;
+}
+
+.preno-bv-card .drawer-kv-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.preno-bv-card .drawer-kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 14px;
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+
+.preno-bv-card .drawer-k {
+  color: var(--ink-muted);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.preno-bv-card .drawer-v {
+  color: var(--ink-primary);
+  font-weight: 600;
+  text-align: right;
+}
+
+.preno-bv-card .drawer-finance-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 14px;
+  color: var(--ink-secondary);
+}
+
+.preno-bv-card .drawer-finance-row strong {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--ink-primary);
+}
+
+.preno-bv-card .drawer-finance-balance {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-bv-card .drawer-finance-balance strong {
+  font-size: 18px;
+}
+
+/* Desktop Reports 31-day bar chart fits cleanly in 1040px container */
+@media (min-width: 768px) {
+  .preno-bar-chart {
+    gap: 4px;
+    padding: 16px 14px 12px;
+  }
+
+  .preno-bar-col {
+    min-width: 24px;
+    gap: 4px;
+  }
+
+  .preno-bar-label {
+    font-size: 9.5px;
+  }
+}
+
+/* Mobile 390px Housekeeping & Reports Topbar Wrap Polish */
+@media (max-width: 767px) {
+  .preno-hk-topbar,
+  .preno-reports-topbar {
+    height: auto !important;
+    min-height: 0;
+    padding: 10px 12px !important;
+    gap: 8px;
+    align-items: stretch;
+  }
+
+  .preno-hk-topbar .preno-topbar-left,
+  .preno-reports-topbar .preno-topbar-left {
+    flex-wrap: wrap;
+    width: 100%;
+    gap: 8px;
+  }
+
+  .preno-hk-topbar .preno-topbar-right,
+  .preno-reports-topbar .preno-topbar-right {
+    width: 100%;
+    justify-content: flex-start;
+    gap: 8px;
+  }
+
+  .preno-report-date-range {
+    width: 100%;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+
+  .preno-report-date-range .input {
+    width: 100%;
+    min-width: 0;
+    height: 32px;
+    min-height: 32px;
+    padding: 0 8px;
+    font-size: 12.5px;
+  }
+}
+
+
+

@@ -7,6 +7,8 @@ import {
   type BookingDraftPreset,
 } from './components/BookingFormModal';
 import { BookingsListView } from './components/BookingsListView';
+import { HousekeepingView } from './components/HousekeepingView';
+import { ReportsView } from './components/ReportsView';
 import {
   RoomBlockModal,
   type RoomBlockDraftPreset,
@@ -61,6 +63,7 @@ export default function App() {
     isAuthorized,
     accessConfig,
     specialHolidayDates,
+    remittanceConfig,
     rooms,
     bookings,
     roomBlocks,
@@ -70,15 +73,18 @@ export default function App() {
     signOut,
     saveBooking,
     updateBookingStatus,
+    updateBookingRoomLock,
     recordBookingDeposit,
     markBookingPaidInFull,
     saveRoom,
     updateRoomHousekeeping,
+    bulkUpdateRoomHousekeeping,
     deleteRoom,
     saveRoomBlock,
     deleteRoomBlock,
     updateAllowedEmails,
     updateSpecialHolidays,
+    updateRemittanceConfig,
     resetDemoData,
   } = useGuesthouseData();
 
@@ -173,7 +179,7 @@ export default function App() {
 
   const dirtyRoomCount = useMemo(
     () =>
-      rooms.filter((r) => r.isActive && r.housekeepingStatus === 'dirty').length,
+      rooms.filter((r) => r.isActive && r.housekeepingStatus !== 'clean').length,
     [rooms]
   );
 
@@ -254,12 +260,11 @@ export default function App() {
           <TodayOperationsView
             rooms={rooms}
             bookings={bookings}
-            roomBlocks={roomBlocks}
             selectedDate={todayDate}
             onChangeDate={setTodayDate}
-            onCreateBooking={() => openNewBooking({ checkInDate: todayDate })}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
-            onToggleHousekeeping={updateRoomHousekeeping}
+            onQuickStatusChange={updateBookingStatus}
+            onNavigateHousekeeping={() => handleSelectView('housekeeping')}
           />
         )}
 
@@ -277,6 +282,9 @@ export default function App() {
             onCreateBookingAt={(preset) => openNewBooking(preset)}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
             onMoveBooking={handleMoveBooking}
+            onCreateRoomBlockAt={(roomId, startDate) =>
+              openNewRoomBlock({ roomId, startDate })
+            }
             onInspectRoomBlock={openInspectRoomBlock}
             onToggleHousekeeping={updateRoomHousekeeping}
             onNotifyError={(msg) => pushToast(msg, 'error')}
@@ -287,8 +295,28 @@ export default function App() {
           <BookingsListView
             rooms={rooms}
             bookings={bookings}
-            onCreateBooking={() => openNewBooking()}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onNotify={(msg) => pushToast(msg, 'success')}
+          />
+        )}
+
+        {activeView === 'housekeeping' && (
+          <HousekeepingView
+            rooms={rooms}
+            bookings={bookings}
+            roomBlocks={roomBlocks}
+            onUpdateHousekeeping={updateRoomHousekeeping}
+            onBulkUpdateHousekeeping={bulkUpdateRoomHousekeeping}
+            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+          />
+        )}
+
+        {activeView === 'reports' && (
+          <ReportsView
+            rooms={rooms}
+            bookings={bookings}
+            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onNotify={(msg) => pushToast(msg, 'success')}
           />
         )}
 
@@ -300,12 +328,14 @@ export default function App() {
             roomBlocks={roomBlocks}
             accessConfig={accessConfig}
             specialHolidayDates={specialHolidayDates}
+            remittanceConfig={remittanceConfig}
             onSaveRoom={saveRoom}
             onDeleteRoom={deleteRoom}
             onCreateRoomBlock={openNewRoomBlock}
             onInspectRoomBlock={openInspectRoomBlock}
             onUpdateAllowedEmails={updateAllowedEmails}
             onUpdateSpecialHolidays={updateSpecialHolidays}
+            onUpdateRemittanceConfig={updateRemittanceConfig}
             onResetDemoData={resetDemoData}
             onSignOut={signOut}
           />
@@ -316,9 +346,12 @@ export default function App() {
         booking={inspectedBooking}
         allBookings={bookings}
         rooms={rooms}
+        remittanceConfig={remittanceConfig}
         onClose={() => setInspectedBookingId(null)}
+        onInspectOtherBooking={(b) => setInspectedBookingId(b.id)}
         onEdit={openEditBooking}
         onStatusChange={updateBookingStatus}
+        onToggleRoomLock={updateBookingRoomLock}
         onRecordDeposit={recordBookingDeposit}
         onMarkPaidInFull={markBookingPaidInFull}
         onNotify={(msg) => pushToast(msg, 'success')}

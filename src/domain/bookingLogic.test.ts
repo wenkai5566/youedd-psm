@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { INITIAL_XINYUE_ROOMS } from '../constants/seedData';
 import {
+  buildInitialDemoBookings,
+  buildInitialDemoRoomBlocks,
+  INITIAL_XINYUE_ROOMS,
+} from '../constants/seedData';
+import {
+  addDaysISO,
   buildConfirmationMessageZh,
   calculateBreakfastSummary,
   calculateMonthlyStats,
@@ -17,8 +22,10 @@ import {
   getBalanceDue,
   getDepositTrackingState,
   getRoomRateOptions,
+  getTodayISO,
   isEmailWhitelisted,
   isHolidayNight,
+  parseDateISO,
   parseFlexibleDateInput,
   syncExtraBedNotes,
   syncRoomAllocations,
@@ -420,5 +427,51 @@ describe('bookingLogic room blocks & daily breakfast count', () => {
     expect(summary.dietaryNotes).toHaveLength(2);
     expect(summary.dietaryNotes[0].roomCodes).toBe('A+A1');
     expect(summary.dietaryNotes[1].roomCodes).toBe('D');
+  });
+});
+
+describe('seedData 1-month demo schedule & room naming integrity', () => {
+  it('uses consistent Chinese numerals for 景觀四人木屋', () => {
+    const view4 = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-cabin-view-4');
+    expect(view4?.code).toBe('景觀四人木屋');
+  });
+
+  it('generates a conflict-free 1-month schedule with 2-3 rooms/weekday and 10-15 rooms/Saturday', () => {
+    const bookings = buildInitialDemoBookings();
+    const blocks = buildInitialDemoRoomBlocks();
+    const active = bookings.filter((b) => b.status !== 'cancelled');
+
+    // Verify zero booking-vs-booking and zero booking-vs-block conflicts
+    for (const b of active) {
+      expect(findBookingConflict(b, active, b.id)).toBeNull();
+      expect(findRoomBlockConflictForBooking(b, blocks)).toBeNull();
+    }
+
+    // Verify occupancy distribution across 31 nights (today .. today + 30)
+    const today = getTodayISO();
+    let weekdayNights = 0;
+    let saturdayNights = 0;
+    for (let offset = 0; offset < 31; offset += 1) {
+      const dateISO = addDaysISO(today, offset);
+      const occupiedRoomIds = new Set<string>();
+      for (const b of active) {
+        if (b.checkInDate <= dateISO && b.checkOutDate > dateISO) {
+          b.roomIds.forEach((rid) => occupiedRoomIds.add(rid));
+        }
+      }
+      const isSat = parseDateISO(dateISO).getDay() === 6;
+      if (isSat) {
+        saturdayNights += 1;
+        expect(occupiedRoomIds.size).toBeGreaterThanOrEqual(10);
+        expect(occupiedRoomIds.size).toBeLessThanOrEqual(15);
+      } else {
+        weekdayNights += 1;
+        expect(occupiedRoomIds.size).toBeGreaterThanOrEqual(2);
+        expect(occupiedRoomIds.size).toBeLessThanOrEqual(3);
+      }
+    }
+
+    expect(weekdayNights).toBeGreaterThanOrEqual(25);
+    expect(saturdayNights).toBeGreaterThanOrEqual(4);
   });
 });

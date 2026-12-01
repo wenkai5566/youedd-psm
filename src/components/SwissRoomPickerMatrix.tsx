@@ -1,4 +1,4 @@
-import { Check, Lock } from 'lucide-react';
+import { Check, Lock, User } from 'lucide-react';
 import { groupRoomsByBuilding } from '../domain/roomLayout';
 import type { Room } from '../types/domain';
 
@@ -101,7 +101,9 @@ export function SwissRoomPickerMatrix({
                         ) : conflict ? (
                           isBlocked ? (
                             <Lock size={10} />
-                          ) : null
+                          ) : (
+                            <User size={11} />
+                          )
                         ) : null}
                       </span>
 

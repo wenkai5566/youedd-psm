@@ -5114,6 +5114,24 @@
   background-color: #cbd5e1;
 }
 
+.dense-room-row.is-picker-row.tone-vacant {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+.dense-room-row.is-picker-row.tone-vacant::before {
+  background-color: var(--brand-teal);
+  inline-size: 3px;
+}
+.dense-room-row.is-picker-row.tone-vacant .dense-pick-box {
+  border-color: var(--brand-teal);
+}
+@media (hover: hover) and (pointer: fine) {
+  .dense-room-row.is-picker-row.tone-vacant:hover {
+    background-color: #f4fdfb;
+    filter: none;
+  }
+}
+
 .dense-room-row.tone-confirmed {
   background-color: #f3f9ff;
 }
@@ -5150,47 +5168,28 @@
   background-color: #94a3b8;
 }
 
-/* High-contrast Booked/Conflicted row in Room Picker so unavailable rooms stand out unmistakably from white vacant rows */
-.dense-room-row.tone-conflicted {
-  background-color: #e4e9f0;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 7px,
-    rgba(71, 85, 105, 0.065) 7px,
-    rgba(71, 85, 105, 0.065) 14px
-  );
-  color: #475569;
-  border-bottom-color: #d5dde6;
+/* Refined 1: Unified calm cool-slate grey for BOTH booked & blocked unavailable rows (zero stripes, zero strikethrough) */
+.dense-room-row.tone-conflicted,
+.dense-room-row.tone-blocked {
+  background-color: #ecf0f5;
+  color: #64748b;
+  border-bottom-color: #dfe5ee;
 }
-.dense-room-row.tone-conflicted::before {
-  background-color: #64748b;
+.dense-room-row.tone-conflicted::before,
+.dense-room-row.tone-blocked::before {
+  background-color: #cbd5e1;
+  inline-size: 3px;
 }
 .dense-room-row.tone-conflicted .dense-floor-pill,
 .dense-room-row.tone-blocked .dense-floor-pill {
-  background-color: rgba(255, 255, 255, 0.55);
-  border-color: #cbd5e1;
+  background-color: rgba(255, 255, 255, 0.68);
+  border-color: #d4dce6;
   color: #64748b;
 }
 .dense-room-row.tone-conflicted .dense-room-name,
 .dense-room-row.tone-blocked .dense-room-name {
-  color: #475569;
-}
-
-.dense-room-row.tone-blocked {
-  background-color: #e7e5e4;
-  background-image: repeating-linear-gradient(
-    -45deg,
-    transparent,
-    transparent 6px,
-    rgba(100, 116, 139, 0.1) 6px,
-    rgba(100, 116, 139, 0.1) 12px
-  );
-  color: #57534e;
-  border-bottom-color: #d6d3d1;
-}
-.dense-room-row.tone-blocked::before {
-  background-color: #78716c;
+  color: #64748b;
+  font-weight: 600;
 }
 
 .dense-room-row.tone-clean::before {
@@ -5202,9 +5201,15 @@
 .dense-room-row.tone-selected:active:not(:disabled) {
   background-color: #e6f9f6;
   color: var(--ink-primary);
+  filter: none;
 }
 .dense-room-row.tone-selected::before {
   background-color: var(--brand-teal);
+}
+.dense-room-row.tone-selected .dense-floor-pill {
+  background-color: #ffffff;
+  border-color: #b5eae5;
+  color: var(--brand-teal-ink);
 }
 
 .dense-row-left {
@@ -5283,9 +5288,10 @@
   color: var(--ink-muted);
 }
 
-.dense-room-row.tone-conflicted .dense-row-detail.is-muted {
-  color: #475569;
-  font-weight: 600;
+.dense-room-row.tone-conflicted .dense-row-detail.is-muted,
+.dense-room-row.tone-blocked .dense-row-detail.is-muted {
+  color: #64748b;
+  font-weight: 500;
 }
 
 .dense-rate-text {
@@ -5343,14 +5349,12 @@
   color: #475569;
 }
 
-.dense-status-pill.tone-conflicted {
-  background-color: #475569;
-  color: #ffffff;
-}
-
+.dense-status-pill.tone-conflicted,
 .dense-status-pill.tone-blocked {
-  background-color: #78716c;
-  color: #ffffff;
+  background-color: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #475569;
+  font-weight: 600;
 }
 
 .dense-status-pill.tone-clean {
@@ -5377,9 +5381,9 @@
 }
 
 .dense-pick-box.is-disabled {
-  background-color: #cbd5e1;
-  border-color: #94a3b8;
-  color: #475569;
+  background-color: #dde3ec;
+  border-color: transparent;
+  color: #64748b;
 }
 
 /* ==================== MOBILE SWIPE PAGE-SLIDE TRANSITIONS (M3 Shared Axis X / HIG) ==================== */

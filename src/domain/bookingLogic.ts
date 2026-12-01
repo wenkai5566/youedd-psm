@@ -198,7 +198,7 @@ export function isHolidayNight(
 
 /**
  * Builds the selectable base occupancy pricing plans for a room per xinyue.tw:
- * - Tiered rooms (e.g. 獨棟別墅 8人以下/9~10人, 獨棟木屋 2人/4人, 景觀4人木屋 2人/4人): each official occupancy tier
+ * - Tiered rooms (e.g. 獨棟別墅 8人以下/9~10人, 獨棟木屋 2人/4人, 景觀四人木屋 2人/4人): each official occupancy tier
  * - Fixed-capacity rooms (A~F 4人套房, A1~E1 2人套房, 景觀四人兩房木屋 4人): single official standard tier
  * Extra beds / extra guests are handled orthogonally via extraBedCount (+$500/person/night).
  */
@@ -229,7 +229,7 @@ export function getRoomRateOptions(room: Room): RoomRateOption[] {
 
 /**
  * Returns the default base occupancy plan for a newly selected room.
- * For multi-tier rooms, prefers the tier matching standardCapacity (e.g., 9~10人 for villa, 4人 for 景觀4人木屋, 2人 for 獨棟木屋).
+ * For multi-tier rooms, prefers the tier matching standardCapacity (e.g., 9~10人 for villa, 4人 for 景觀四人木屋, 2人 for 獨棟木屋).
  */
 export function getDefaultRoomRateOption(room: Room): RoomRateOption {
   const options = getRoomRateOptions(room);

@@ -314,7 +314,7 @@ const STANDARD_CODES = new Set([
   '獨棟別墅',
   '獨棟木屋',
   '景觀四人兩房木屋',
-  '景觀4人木屋',
+  '景觀四人木屋',
 ]);
 
 interface Room3DEntry {
@@ -2174,7 +2174,7 @@ export function Campus3DFloorplan({
       addWindowOutline(deckGroup, 2.1, 1.1, 3.05, 1.5, 2.06);
       registerInteractiveRoom(
         deckGroup,
-        '景觀4人木屋',
+        '景觀四人木屋',
         'lower-cabins',
         4.9,
         2.8,

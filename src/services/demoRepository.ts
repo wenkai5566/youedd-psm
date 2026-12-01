@@ -33,13 +33,13 @@ import type {
 import { getEnvAllowedEmails } from './firebaseConfig';
 import type { DemoSignInAccount, GuesthouseRepository } from './repository';
 
-const STORAGE_KEY_ROOMS = 'xinyue_pms_v7_rooms';
-const STORAGE_KEY_BOOKINGS = 'xinyue_pms_v7_bookings';
-const STORAGE_KEY_BLOCKS = 'xinyue_pms_v7_blocks';
-const STORAGE_KEY_ACCESS = 'xinyue_pms_v7_access';
-const STORAGE_KEY_HOLIDAYS = 'xinyue_pms_v7_holidays';
-const STORAGE_KEY_AUTH = 'xinyue_pms_v7_auth';
-const SYNC_CHANNEL_NAME = 'xinyue_pms_realtime_sync_v7';
+const STORAGE_KEY_ROOMS = 'xinyue_pms_v8_rooms';
+const STORAGE_KEY_BOOKINGS = 'xinyue_pms_v8_bookings';
+const STORAGE_KEY_BLOCKS = 'xinyue_pms_v8_blocks';
+const STORAGE_KEY_ACCESS = 'xinyue_pms_v8_access';
+const STORAGE_KEY_HOLIDAYS = 'xinyue_pms_v8_holidays';
+const STORAGE_KEY_AUTH = 'xinyue_pms_v8_auth';
+const SYNC_CHANNEL_NAME = 'xinyue_pms_realtime_sync_v8';
 
 function readJson<T>(key: string, fallback: () => T): T {
   try {

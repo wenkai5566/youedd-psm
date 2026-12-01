@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react';
 import {
   Cloud,
+  LogOut,
   Plus,
   RotateCcw,
   ShieldCheck,
@@ -20,6 +21,7 @@ interface TeamAccessViewProps {
   accessConfig: AccessControlConfig;
   onUpdateAllowedEmails: (emails: string[]) => Promise<void>;
   onResetDemoData?: () => Promise<void>;
+  onSignOut?: () => Promise<void>;
 }
 
 export function TeamAccessView({
@@ -28,6 +30,7 @@ export function TeamAccessView({
   accessConfig,
   onUpdateAllowedEmails,
   onResetDemoData,
+  onSignOut,
 }: TeamAccessViewProps) {
   const [newEmail, setNewEmail] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -183,21 +186,34 @@ export function TeamAccessView({
             )}
           </div>
 
-          {onResetDemoData && (
-            <button
-              id="btn-reset-demo-data"
-              type="button"
-              className="btn btn-secondary"
-              onClick={() => {
-                if (window.confirm('確定要重設為預設房型與展示訂房紀錄嗎？')) {
-                  void onResetDemoData();
-                }
-              }}
-            >
-              <RotateCcw size={15} />
-              重設展示資料
-            </button>
-          )}
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+            {onResetDemoData && (
+              <button
+                id="btn-reset-demo-data"
+                type="button"
+                className="btn btn-secondary"
+                onClick={() => {
+                  if (window.confirm('確定要重設為預設房型與展示訂房紀錄嗎？')) {
+                    void onResetDemoData();
+                  }
+                }}
+              >
+                <RotateCcw size={15} />
+                重設展示資料
+              </button>
+            )}
+            {onSignOut && (
+              <button
+                id="btn-settings-signout"
+                type="button"
+                className="btn btn-danger-outline"
+                onClick={() => void onSignOut()}
+              >
+                <LogOut size={15} />
+                登出帳號（{currentUser.email}）
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="preno-section-block">

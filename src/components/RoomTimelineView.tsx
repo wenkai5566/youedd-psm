@@ -3,12 +3,13 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
   LayoutGrid,
   Lock,
   Phone,
   Plus,
   Search,
-  Sparkles,
   Star,
   Users,
   X,
@@ -44,12 +45,10 @@ import type {
   RoomBlock,
 } from '../types/domain';
 import { useMediaQuery } from '../hooks/useMediaQuery';
-import { useSwipeGesture } from '../hooks/useSwipeGesture';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
 import { NativeModalDialog } from './NativeModalDialog';
 import type { RoomBlockDraftPreset } from './RoomBlockModal';
-import { RoomStatusMatrix } from './RoomStatusMatrix';
 import { SmartDateInput } from './SmartDateInput';
 
 const Campus3DFloorplan = lazy(() =>
@@ -86,7 +85,7 @@ interface RoomTimelineViewProps {
   onNotifyError: (message: string) => void;
 }
 
-type GanttScale = 'week' | 'fortnight' | 'month';
+type GanttScale = 'five' | 'week' | 'fortnight' | 'month';
 type PrenoColorMode = 'status' | 'groups' | 'payments' | 'guests';
 
 interface DragCreateState {
@@ -167,13 +166,27 @@ export function RoomTimelineView({
   const todayISO = getTodayISO();
   const isTabletOrDesktop = useMediaQuery('(min-width: 768px)');
   const [localDisplayMode, setLocalDisplayMode] = useState<GridDisplayMode>('grid');
-  const displayMode = controlledDisplayMode ?? localDisplayMode;
+  const rawDisplayMode = controlledDisplayMode ?? localDisplayMode;
+  const displayMode: GridDisplayMode =
+    rawDisplayMode === 'floorplan' && !isTabletOrDesktop
+      ? 'grid'
+      : rawDisplayMode;
   const setDisplayMode = (mode: GridDisplayMode) => {
-    setLocalDisplayMode(mode);
-    onDisplayModeChange?.(mode);
+    const safeMode = mode === 'floorplan' && !isTabletOrDesktop ? 'grid' : mode;
+    setLocalDisplayMode(safeMode);
+    onDisplayModeChange?.(safeMode);
   };
+
   const [selectedScale, setSelectedScale] = useState<GanttScale | null>(null);
-  const scale: GanttScale = selectedScale ?? (isDesktop ? 'fortnight' : 'week');
+  const scale: GanttScale = useMemo(() => {
+    if (isTabletOrDesktop) {
+      if (!selectedScale || selectedScale === 'five') return 'fortnight';
+      return selectedScale;
+    }
+    if (!selectedScale || selectedScale === 'month') return 'five';
+    return selectedScale;
+  }, [isTabletOrDesktop, selectedScale]);
+
   const [colorMode, setColorMode] = useState<PrenoColorMode>('status');
   const [anchorDate, setAnchorDate] = useState<string>(todayISO);
 
@@ -253,9 +266,17 @@ export function RoomTimelineView({
       .slice(0, 6);
   }, [searchQuery, activeBookings, roomMap]);
 
-  const shiftDate = (direction: -1 | 1) => {
+  const shiftSingleDay = (direction: -1 | 1) => {
+    setAnchorDate((d) => addDaysISO(d, direction));
+  };
+
+  const shiftWindow = (direction: -1 | 1) => {
     if (displayMode === 'floorplan') {
-      setAnchorDate((d) => addDaysISO(d, direction));
+      setAnchorDate((d) => addDaysISO(d, direction * 7));
+      return;
+    }
+    if (scale === 'five') {
+      setAnchorDate((d) => addDaysISO(d, direction * 5));
       return;
     }
     if (scale === 'week') {
@@ -266,15 +287,7 @@ export function RoomTimelineView({
       setAnchorDate((d) => addDaysISO(d, direction * 14));
       return;
     }
-    const parsed = parseDateISO(anchorDate);
-    const shifted = new Date(
-      parsed.getFullYear(),
-      parsed.getMonth() + direction,
-      1
-    );
-    setAnchorDate(
-      `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}-01`
-    );
+    setAnchorDate((d) => addDaysISO(d, direction * 30));
   };
 
   const parsedAnchor = parseDateISO(anchorDate);
@@ -282,39 +295,27 @@ export function RoomTimelineView({
   const monthIndex = parsedAnchor.getMonth();
 
   const { ganttStartDate, ganttDates } = useMemo(() => {
-    if (scale === 'week') {
-      const start = addDaysISO(anchorDate, -1);
-      return { ganttStartDate: start, ganttDates: generateDateRange(start, 7) };
-    }
-    if (scale === 'fortnight') {
-      const start = addDaysISO(anchorDate, -1);
-      return {
-        ganttStartDate: start,
-        ganttDates: generateDateRange(start, 14),
-      };
-    }
-    const daysInMonth = new Date(monthYear, monthIndex + 1, 0).getDate();
-    const start = `${monthYear}-${String(monthIndex + 1).padStart(2, '0')}-01`;
-    return {
-      ganttStartDate: start,
-      ganttDates: generateDateRange(start, daysInMonth),
-    };
-  }, [scale, anchorDate, monthYear, monthIndex]);
+    const start = addDaysISO(anchorDate, -1);
+    const days =
+      scale === 'five'
+        ? 5
+        : scale === 'week'
+          ? 7
+          : scale === 'fortnight'
+            ? 14
+            : 30;
+    return { ganttStartDate: start, ganttDates: generateDateRange(start, days) };
+  }, [scale, anchorDate]);
 
   const ganttEndExclusive = addDaysISO(ganttStartDate, ganttDates.length);
 
-  /* Auto-scroll month view near today */
+  /* Reset scrollLeft to start when scale changes so anchorDate stays immediately visible */
   useEffect(() => {
-    if (displayMode !== 'grid' || scale !== 'month' || !timelineScrollRef.current) {
+    if (displayMode !== 'grid' || !timelineScrollRef.current) {
       return;
     }
-    const todayIdx = ganttDates.indexOf(todayISO);
-    if (todayIdx > 2) {
-      timelineScrollRef.current.scrollLeft = Math.max(0, (todayIdx - 2) * 52);
-    } else {
-      timelineScrollRef.current.scrollLeft = 0;
-    }
-  }, [displayMode, scale, ganttStartDate, ganttDates, todayISO]);
+    timelineScrollRef.current.scrollLeft = 0;
+  }, [displayMode, scale]);
 
   /* Finalize horizontal drag-to-book */
   useEffect(() => {
@@ -651,24 +652,35 @@ export function RoomTimelineView({
   };
 
   const totalCols = ganttDates.length;
+  const isFluidFit =
+    (scale === 'week' && isTabletOrDesktop) ||
+    (scale === 'five' && !isTabletOrDesktop);
+
   const colWidthPx = isTabletOrDesktop
     ? scale === 'month'
-      ? 52
+      ? 54
       : scale === 'fortnight'
         ? 84
         : 112
-    : scale === 'month'
-      ? 42
-      : scale === 'fortnight'
-        ? 50
-        : 62;
+    : scale === 'fortnight'
+      ? 50
+      : scale === 'week'
+        ? 58
+        : 64;
   const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
 
-  const floorplanSwipe = useSwipeGesture({
-    onSwipeLeft: () => shiftDate(1),
-    onSwipeRight: () => shiftDate(-1),
-    disabled: isTabletOrDesktop,
-  });
+  const scaleOptions: Array<{ id: GanttScale; label: string }> =
+    isTabletOrDesktop
+      ? [
+          { id: 'week', label: '7天' },
+          { id: 'fortnight', label: '14天' },
+          { id: 'month', label: '30天' },
+        ]
+      : [
+          { id: 'five', label: '5天' },
+          { id: 'week', label: '7天' },
+          { id: 'fortnight', label: '14天' },
+        ];
 
   /* Authentic Half-Day Offset geometry: check-in starts at mid-day (+0.5), check-out ends at mid-day (+0.5) */
   const computeHalfDayBarStyle = (startDateISO: string, endDateISO: string) => {
@@ -684,7 +696,7 @@ export function RoomTimelineView({
     const leftPad = startsInside ? 3 : 1;
     const rightPad = endsInside ? 3 : 1;
 
-    if (scale === 'week' && isDesktop) {
+    if (isFluidFit) {
       const leftPct = (startCol / totalCols) * 100;
       const widthPct = Math.max(2, ((endCol - startCol) / totalCols) * 100);
       return {
@@ -708,7 +720,7 @@ export function RoomTimelineView({
     displayMode === 'floorplan'
       ? formatShortDateZh(anchorDate, WEEKDAY_ZH)
       : displayMode === 'calendar'
-        ? '月曆查空房'
+        ? '查空房'
         : `${monthYear} 年 ${monthIndex + 1} 月`;
 
   return (
@@ -716,7 +728,7 @@ export function RoomTimelineView({
       className={`preno-page preno-grid-page ${
         dragCreate ? 'is-drag-selecting' : ''
       }`}
-      aria-label="房態格"
+      aria-label="房況時間軸"
     >
       {/* Pure Preno Single White Top Utility Bar */}
       <div className="preno-grid-toolbar">
@@ -724,11 +736,22 @@ export function RoomTimelineView({
           {displayMode !== 'calendar' && (
             <div className="preno-date-pill-group">
               <button
-                id="btn-grid-prev"
+                id="btn-grid-prev-window"
                 type="button"
                 className="preno-step-btn"
                 aria-label="上一區間"
-                onClick={() => shiftDate(-1)}
+                title="往前切換整個區間"
+                onClick={() => shiftWindow(-1)}
+              >
+                <ChevronsLeft size={16} />
+              </button>
+              <button
+                id="btn-grid-prev"
+                type="button"
+                className="preno-step-btn"
+                aria-label="前一天"
+                title="往前一天"
+                onClick={() => shiftSingleDay(-1)}
               >
                 <ChevronLeft size={16} />
               </button>
@@ -744,10 +767,21 @@ export function RoomTimelineView({
                 id="btn-grid-next"
                 type="button"
                 className="preno-step-btn"
-                aria-label="下一區間"
-                onClick={() => shiftDate(1)}
+                aria-label="後一天"
+                title="往後一天"
+                onClick={() => shiftSingleDay(1)}
               >
                 <ChevronRight size={16} />
+              </button>
+              <button
+                id="btn-grid-next-window"
+                type="button"
+                className="preno-step-btn"
+                aria-label="下一區間"
+                title="往後切換整個區間"
+                onClick={() => shiftWindow(1)}
+              >
+                <ChevronsRight size={16} />
               </button>
             </div>
           )}
@@ -859,16 +893,10 @@ export function RoomTimelineView({
             </div>
           )}
 
-          {/* Range Switcher (7天 | 14天 | 整月) */}
+          {/* Range Switcher (Mobile: 5天|7天|14天; Desktop: 7天|14天|30天) */}
           {displayMode === 'grid' && (
             <div className="preno-range-group" role="tablist" aria-label="天數範圍">
-              {(
-                [
-                  { id: 'week', label: '7天' },
-                  { id: 'fortnight', label: '14天' },
-                  { id: 'month', label: '整月' },
-                ] as Array<{ id: GanttScale; label: string }>
-              ).map((opt) => (
+              {scaleOptions.map((opt) => (
                 <button
                   key={opt.id}
                   id={`btn-scale-${opt.id}`}
@@ -884,7 +912,7 @@ export function RoomTimelineView({
             </div>
           )}
 
-          {/* 3-Way Mode Switcher: 時間軸 | 月曆 | 樓層平面 */}
+          {/* Mode Switcher: Mobile (時間軸 | 查空房) / Desktop (時間軸 | 查空房 | 3D 園區) */}
           <div className="preno-range-group" role="tablist" aria-label="檢視方式">
             <button
               id="btn-mode-grid"
@@ -905,19 +933,21 @@ export function RoomTimelineView({
               onClick={() => setDisplayMode('calendar')}
             >
               <CalendarDays size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
-              月曆
+              查空房
             </button>
-            <button
-              id="btn-toggle-floorplan"
-              type="button"
-              role="tab"
-              aria-selected={displayMode === 'floorplan'}
-              className={`preno-range-btn ${displayMode === 'floorplan' ? 'active' : ''}`}
-              onClick={() => setDisplayMode('floorplan')}
-            >
-              <LayoutGrid size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
-              平面
-            </button>
+            {isTabletOrDesktop && (
+              <button
+                id="btn-toggle-floorplan"
+                type="button"
+                role="tab"
+                aria-selected={displayMode === 'floorplan'}
+                className={`preno-range-btn ${displayMode === 'floorplan' ? 'active' : ''}`}
+                onClick={() => setDisplayMode('floorplan')}
+              >
+                <LayoutGrid size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
+                3D 園區
+              </button>
+            )}
           </div>
 
           <button
@@ -942,7 +972,7 @@ export function RoomTimelineView({
         </div>
       </div>
 
-      {/* ==================== MONTHLY AVAILABILITY CALENDAR VIEW ==================== */}
+      {/* ==================== 3-IN-1 查空房 AVAILABILITY VIEW ==================== */}
       {displayMode === 'calendar' ? (
         <AvailabilityCalendarView
           rooms={activeRooms}
@@ -955,19 +985,23 @@ export function RoomTimelineView({
           mobileSheetOpen={calendarSheetOpen}
           onMobileSheetOpenChange={onCalendarSheetOpenChange}
           onSelectDateChange={setAnchorDate}
-          onJumpToFloorplan={(dateISO) => {
-            setAnchorDate(dateISO);
-            setDisplayMode('floorplan');
-          }}
+          onJumpToFloorplan={
+            isTabletOrDesktop
+              ? (dateISO) => {
+                  setAnchorDate(dateISO);
+                  setDisplayMode('floorplan');
+                }
+              : undefined
+          }
           onJumpToGrid={(dateISO) => {
             setAnchorDate(dateISO);
             setDisplayMode('grid');
           }}
-          onBookRoomOnDate={(room, dateISO) =>
+          onBookRoomOnDate={(room, checkInDate, checkOutDate) =>
             onCreateBookingAt({
               roomIds: [room.id],
-              checkInDate: dateISO,
-              checkOutDate: addDaysISO(dateISO, 1),
+              checkInDate,
+              checkOutDate,
             })
           }
           onInspectBooking={onInspectBooking}
@@ -1133,15 +1167,8 @@ export function RoomTimelineView({
         };
 
         return (
-          <div
-            className="preno-floorplan-wrap"
-            {...floorplanSwipe.swipeHandlers}
-          >
-            <div
-              className={`preno-fp-container ${
-                isTabletOrDesktop ? 'is-campus3d' : ''
-              }`}
-            >
+          <div className="preno-floorplan-wrap">
+            <div className="preno-fp-container is-campus3d">
               <div className="preno-fp-summary tabular-nums">
                 <span>
                   {formatShortDateZh(anchorDate, WEEKDAY_ZH)} 住房狀況：已訂{' '}
@@ -1166,60 +1193,33 @@ export function RoomTimelineView({
                 </span>
               </div>
 
-              {isTabletOrDesktop ? (
-                <Suspense
-                  fallback={
-                    <div className="preno-empty" style={{ minHeight: 360 }}>
-                      <div className="preno-empty-title">載入 3D 園區模型中…</div>
-                    </div>
-                  }
-                >
-                  <Campus3DFloorplan
-                    rooms={activeRooms}
-                    stayMap={floorplanData.stayMap}
-                    departMap={floorplanData.departMap}
-                    blockMap={floorplanData.blockMap}
-                    todayISO={todayISO}
-                    resolveBarColorClass={resolveBarColorClass}
-                    onSelectVacant={(room) =>
-                      onCreateBookingAt({
-                        roomIds: [room.id],
-                        checkInDate: anchorDate,
-                        checkOutDate: addDaysISO(anchorDate, 1),
-                      })
-                    }
-                    onInspectBooking={onInspectBooking}
-                    onInspectRoomBlock={onInspectRoomBlock}
-                    onToggleHousekeeping={onToggleHousekeeping}
-                    renderExtraRoom={renderFlatRoomTile}
-                  />
-                </Suspense>
-              ) : (
-                <div className="swipe-stage">
-                  <div
-                    key={`${anchorDate}-${floorplanSwipe.slideTick}`}
-                    className={floorplanSwipe.slideClassName}
-                    style={floorplanSwipe.dragStyle}
-                  >
-                    <RoomStatusMatrix
-                      rooms={activeRooms}
-                      stayMap={floorplanData.stayMap}
-                      departMap={floorplanData.departMap}
-                      blockMap={floorplanData.blockMap}
-                      todayISO={todayISO}
-                      onSelectVacant={(room) =>
-                        onCreateBookingAt({
-                          roomIds: [room.id],
-                          checkInDate: anchorDate,
-                          checkOutDate: addDaysISO(anchorDate, 1),
-                        })
-                      }
-                      onInspectBooking={onInspectBooking}
-                      onInspectRoomBlock={onInspectRoomBlock}
-                    />
+              <Suspense
+                fallback={
+                  <div className="preno-empty" style={{ minHeight: 360 }}>
+                    <div className="preno-empty-title">載入 3D 園區模型中…</div>
                   </div>
-                </div>
-              )}
+                }
+              >
+                <Campus3DFloorplan
+                  rooms={activeRooms}
+                  stayMap={floorplanData.stayMap}
+                  departMap={floorplanData.departMap}
+                  blockMap={floorplanData.blockMap}
+                  todayISO={todayISO}
+                  resolveBarColorClass={resolveBarColorClass}
+                  onSelectVacant={(room) =>
+                    onCreateBookingAt({
+                      roomIds: [room.id],
+                      checkInDate: anchorDate,
+                      checkOutDate: addDaysISO(anchorDate, 1),
+                    })
+                  }
+                  onInspectBooking={onInspectBooking}
+                  onInspectRoomBlock={onInspectRoomBlock}
+                  onToggleHousekeeping={onToggleHousekeeping}
+                  renderExtraRoom={renderFlatRoomTile}
+                />
+              </Suspense>
 
               <div className="preno-fp-legend">
                 <span className="preno-legend-item">
@@ -1263,10 +1263,10 @@ export function RoomTimelineView({
             <div
               className="preno-grid-table"
               style={{
-                gridTemplateColumns:
-                  scale === 'week' && isDesktop
-                    ? `${roomColWidthPx}px repeat(${totalCols}, minmax(112px, 1fr))`
-                    : `${roomColWidthPx}px repeat(${totalCols}, ${colWidthPx}px)`,
+                width: isFluidFit ? '100%' : undefined,
+                gridTemplateColumns: isFluidFit
+                  ? `${roomColWidthPx}px repeat(${totalCols}, minmax(${isTabletOrDesktop ? 112 : 54}px, 1fr))`
+                  : `${roomColWidthPx}px repeat(${totalCols}, ${colWidthPx}px)`,
               }}
             >
               {/* Top-left corner */}
@@ -1280,14 +1280,16 @@ export function RoomTimelineView({
                 </span>
               </div>
 
-              {/* Date Columns Header */}
+              {/* Date Columns Header (Frozen Top + M/D Month/Day Format) */}
               {ganttDates.map((dateISO) => {
                 const parsed = parseDateISO(dateISO);
                 const isSpecial = specialHolidayDates.includes(dateISO);
                 const holiday = isHolidayNight(dateISO, specialHolidayDates);
                 const isToday = dateISO === todayISO;
+                const isMonthStart = parsed.getDate() === 1;
                 const unavailable = ganttUnavailableByDate.get(dateISO) || 0;
                 const vacant = Math.max(0, activeRooms.length - unavailable);
+                const mdLabel = `${parsed.getMonth() + 1}/${parsed.getDate()}`;
 
                 return (
                   <button
@@ -1295,11 +1297,20 @@ export function RoomTimelineView({
                     type="button"
                     className={`preno-date-col-head ${
                       holiday ? 'is-weekend' : ''
-                    } ${isToday ? 'is-today' : ''}`}
-                    title={`點擊檢視 ${dateISO} 樓層平面${isSpecial ? '（特殊假日）' : ''}`}
+                    } ${isToday ? 'is-today' : ''} ${
+                      isMonthStart ? 'is-month-start' : ''
+                    }`}
+                    title={`點擊檢視 ${dateISO} ${
+                      isTabletOrDesktop ? '3D 園區房況' : '當日空房明細'
+                    }${isSpecial ? '（特殊假日）' : ''}`}
                     onClick={() => {
                       setAnchorDate(dateISO);
-                      setDisplayMode('floorplan');
+                      if (isTabletOrDesktop) {
+                        setDisplayMode('floorplan');
+                      } else {
+                        setDisplayMode('calendar');
+                        onCalendarSheetOpenChange?.(true);
+                      }
                     }}
                   >
                     <span className="preno-col-dow">
@@ -1307,7 +1318,7 @@ export function RoomTimelineView({
                       {isSpecial ? '★' : ''}
                     </span>
                     <span className="preno-col-day tabular-nums">
-                      {parsed.getDate()}
+                      {mdLabel}
                     </span>
                     <span
                       className={`preno-col-avail tabular-nums ${
@@ -1372,10 +1383,9 @@ export function RoomTimelineView({
                           className="preno-cells-track"
                           style={{
                             gridColumn: `2 / span ${totalCols}`,
-                            gridTemplateColumns:
-                              scale === 'week' && isDesktop
-                                ? `repeat(${totalCols}, minmax(0, 1fr))`
-                                : `repeat(${totalCols}, ${colWidthPx}px)`,
+                            gridTemplateColumns: isFluidFit
+                              ? `repeat(${totalCols}, minmax(0, 1fr))`
+                              : `repeat(${totalCols}, ${colWidthPx}px)`,
                           }}
                         >
                           {ganttDates.map((dateISO) => {
@@ -1660,8 +1670,8 @@ export function RoomTimelineView({
               鎖房／維修
             </span>
             <span className="preno-legend-item">
-              <Sparkles size={12} color="#F39C12" />
-              橘色掃把＝待打掃
+              <span className="preno-dirty-dot" />
+              橘點＝待打掃
             </span>
           </div>
         </>

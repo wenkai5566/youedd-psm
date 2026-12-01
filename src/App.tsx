@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { AppShell } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { BookingDetailDrawer } from './components/BookingDetailDrawer';
@@ -7,7 +7,6 @@ import {
   type BookingDraftPreset,
 } from './components/BookingFormModal';
 import { BookingsListView } from './components/BookingsListView';
-import { HousekeepingView } from './components/HousekeepingView';
 import {
   RoomBlockModal,
   type RoomBlockDraftPreset,
@@ -19,7 +18,7 @@ import {
 import { SettingsView } from './components/SettingsView';
 import { ToastContainer } from './components/ToastContainer';
 import { TodayOperationsView } from './components/TodayOperationsView';
-import { getTodayISO } from './domain/bookingLogic';
+import { getDepositTrackingState, getTodayISO } from './domain/bookingLogic';
 import { useGuesthouseData } from './hooks/useGuesthouseData';
 import { useMediaQuery } from './hooks/useMediaQuery';
 import { consumeOverlayPopState } from './hooks/useOverlayBackDismiss';
@@ -32,17 +31,16 @@ interface AppNavHistoryState {
   };
 }
 
+const DEFAULT_HOME_VIEW: AppView = 'today';
+
 export default function App() {
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  const defaultHomeView: AppView = isDesktop ? 'timeline' : 'today';
-  const [selectedView, setSelectedView] = useState<AppView | null>(null);
-  const activeView: AppView = selectedView ?? defaultHomeView;
+  const [activeView, setActiveView] = useState<AppView>(DEFAULT_HOME_VIEW);
 
   const [todayDate, setTodayDate] = useState<string>(() => getTodayISO());
   const [timelineDisplayMode, setTimelineDisplayMode] =
     useState<GridDisplayMode>('grid');
   const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const [inspectedBookingId, setInspectedBookingId] = useState<string | null>(
     null
@@ -55,11 +53,6 @@ export default function App() {
   const [editingBlock, setEditingBlock] = useState<RoomBlock | null>(null);
   const [blockDraftPreset, setBlockDraftPreset] =
     useState<RoomBlockDraftPreset | null>(null);
-
-  const defaultHomeViewRef = useRef<AppView>(defaultHomeView);
-  useEffect(() => {
-    defaultHomeViewRef.current = defaultHomeView;
-  }, [defaultHomeView]);
 
   const {
     mode,
@@ -115,7 +108,7 @@ export default function App() {
       if (activeView !== nextView) {
         pushNavHistory(nextView, timelineDisplayMode);
       }
-      setSelectedView(nextView);
+      setActiveView(nextView);
     },
     [activeView, pushNavHistory, timelineDisplayMode]
   );
@@ -144,12 +137,11 @@ export default function App() {
 
       const nav = (event.state as AppNavHistoryState | null)?.youeddNav;
       setCalendarSheetOpen(false);
-      setMobileMenuOpen(false);
       if (nav) {
-        setSelectedView(nav.view);
+        setActiveView(nav.view);
         setTimelineDisplayMode(nav.displayMode);
       } else {
-        setSelectedView(defaultHomeViewRef.current);
+        setActiveView(DEFAULT_HOME_VIEW);
         setTimelineDisplayMode('grid');
       }
     };
@@ -160,14 +152,23 @@ export default function App() {
     };
   }, []);
 
-  const todayActionCount = useMemo(() => {
+  const { todayActionCount, overdueDepositCount } = useMemo(() => {
     const today = getTodayISO();
-    return bookings.filter(
-      (b) =>
-        b.status !== 'cancelled' &&
-        ((b.checkInDate === today && b.status === 'confirmed') ||
-          (b.checkOutDate === today && b.status === 'checked_in'))
-    ).length;
+    let actions = 0;
+    let overdue = 0;
+    for (const b of bookings) {
+      if (b.status === 'cancelled') continue;
+      if (
+        (b.checkInDate === today && b.status === 'confirmed') ||
+        (b.checkOutDate === today && b.status === 'checked_in')
+      ) {
+        actions += 1;
+      }
+      if (getDepositTrackingState(b, today) === 'deposit_overdue') {
+        overdue += 1;
+      }
+    }
+    return { todayActionCount: actions, overdueDepositCount: overdue };
   }, [bookings]);
 
   const dirtyRoomCount = useMemo(
@@ -244,12 +245,24 @@ export default function App() {
         onCreateBooking={() => openNewBooking()}
         todayActionCount={todayActionCount}
         dirtyRoomCount={dirtyRoomCount}
+        overdueDepositCount={overdueDepositCount}
         mode={mode}
         user={user}
         onSignOut={signOut}
-        mobileMenuOpen={mobileMenuOpen}
-        onMobileMenuOpenChange={setMobileMenuOpen}
       >
+        {activeView === 'today' && (
+          <TodayOperationsView
+            rooms={rooms}
+            bookings={bookings}
+            roomBlocks={roomBlocks}
+            selectedDate={todayDate}
+            onChangeDate={setTodayDate}
+            onCreateBooking={() => openNewBooking({ checkInDate: todayDate })}
+            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onToggleHousekeeping={updateRoomHousekeeping}
+          />
+        )}
+
         {activeView === 'timeline' && (
           <RoomTimelineView
             rooms={rooms}
@@ -271,32 +284,12 @@ export default function App() {
           />
         )}
 
-        {activeView === 'today' && (
-          <TodayOperationsView
-            rooms={rooms}
-            bookings={bookings}
-            selectedDate={todayDate}
-            onChangeDate={setTodayDate}
-            onCreateBooking={() => openNewBooking({ checkInDate: todayDate })}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
-          />
-        )}
-
         {activeView === 'bookings' && (
           <BookingsListView
             rooms={rooms}
             bookings={bookings}
             onCreateBooking={() => openNewBooking()}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
-          />
-        )}
-
-        {activeView === 'housekeeping' && (
-          <HousekeepingView
-            rooms={rooms}
-            bookings={bookings}
-            roomBlocks={roomBlocks}
-            onToggleHousekeeping={updateRoomHousekeeping}
           />
         )}
 
@@ -312,6 +305,7 @@ export default function App() {
             onUpdateAllowedEmails={updateAllowedEmails}
             onUpdateSpecialHolidays={updateSpecialHolidays}
             onResetDemoData={resetDemoData}
+            onSignOut={signOut}
           />
         )}
       </AppShell>

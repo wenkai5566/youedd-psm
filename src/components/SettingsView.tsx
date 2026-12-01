@@ -29,6 +29,7 @@ interface SettingsViewProps {
   onUpdateAllowedEmails: (emails: string[]) => Promise<void>;
   onUpdateSpecialHolidays: (dates: string[]) => Promise<void>;
   onResetDemoData?: () => Promise<void>;
+  onSignOut?: () => Promise<void>;
 }
 
 type SettingsTab = 'rooms' | 'holidays' | 'access';
@@ -44,6 +45,7 @@ export function SettingsView({
   onUpdateAllowedEmails,
   onUpdateSpecialHolidays,
   onResetDemoData,
+  onSignOut,
 }: SettingsViewProps) {
   const [activeTab, setActiveTab] = useState<SettingsTab>('rooms');
   const todayISO = getTodayISO();
@@ -151,7 +153,7 @@ export function SettingsView({
                   marginTop: 4,
                 }}
               >
-                週五與週六預設為假日價。國定連假週日、農曆春節或旺季加入下方後，開單即自動套用假日房價。
+                週六晚上預設為假日價（週五為平日價）。國定連假、農曆春節或旺季加入下方後，開單即自動套用假日房價。
               </p>
             </div>
 
@@ -198,7 +200,7 @@ export function SettingsView({
                   padding: '8px 0',
                 }}
               >
-                尚未設定自訂特殊假日（目前僅週五、週六套用假日價）。
+                尚未設定自訂特殊假日（目前僅週六晚上套用假日價）。
               </div>
             ) : (
               <div className="holiday-chip-list">
@@ -227,6 +229,7 @@ export function SettingsView({
             accessConfig={accessConfig}
             onUpdateAllowedEmails={onUpdateAllowedEmails}
             onResetDemoData={onResetDemoData}
+            onSignOut={onSignOut}
           />
         )}
       </div>

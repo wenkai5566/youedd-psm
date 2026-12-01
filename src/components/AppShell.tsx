@@ -1,17 +1,13 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import {
   CalendarCheck,
   ClipboardList,
   Grid,
   LogOut,
-  Menu,
   Plus,
   Settings,
-  Sparkles,
-  X,
 } from 'lucide-react';
 import { APP_BRAND, NAV_LABELS } from '../constants/labels';
-import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type { AppView, BackendMode, StaffUser } from '../types/domain';
 
 interface AppShellProps {
@@ -20,33 +16,22 @@ interface AppShellProps {
   onCreateBooking: () => void;
   todayActionCount: number;
   dirtyRoomCount: number;
+  overdueDepositCount: number;
   mode: BackendMode;
   user: StaffUser;
   onSignOut: () => Promise<void>;
-  mobileMenuOpen?: boolean;
-  onMobileMenuOpenChange?: (open: boolean) => void;
   children: ReactNode;
 }
 
-const DESKTOP_NAV_ITEMS: Array<{
+/* Unified 4-tab order across BOTH Desktop Icon Rail and Mobile Bottom Tab Bar (Option 4-A) */
+const NAV_ITEMS: Array<{
   id: AppView;
   icon: typeof Grid;
 }> = [
-  { id: 'timeline', icon: Grid },
   { id: 'today', icon: CalendarCheck },
+  { id: 'timeline', icon: Grid },
   { id: 'bookings', icon: ClipboardList },
-  { id: 'housekeeping', icon: Sparkles },
   { id: 'settings', icon: Settings },
-];
-
-const MOBILE_NAV_ITEMS: Array<{
-  id: AppView;
-  icon: typeof Grid;
-}> = [
-  { id: 'today', icon: CalendarCheck },
-  { id: 'timeline', icon: Grid },
-  { id: 'bookings', icon: ClipboardList },
-  { id: 'housekeeping', icon: Sparkles },
 ];
 
 export function AppShell({
@@ -55,24 +40,13 @@ export function AppShell({
   onCreateBooking,
   todayActionCount,
   dirtyRoomCount,
+  overdueDepositCount,
   mode,
   user,
   onSignOut,
-  mobileMenuOpen: controlledMenuOpen,
-  onMobileMenuOpenChange,
   children,
 }: AppShellProps) {
-  const [localMenuOpen, setLocalMenuOpen] = useState(false);
-  const mobileMenuOpen = controlledMenuOpen ?? localMenuOpen;
-  const setMobileMenuOpen = (open: boolean) => {
-    setLocalMenuOpen(open);
-    onMobileMenuOpenChange?.(open);
-  };
-
-  useOverlayBackDismiss({
-    active: mobileMenuOpen,
-    onClose: () => setMobileMenuOpen(false),
-  });
+  const todayBadgeCount = todayActionCount + dirtyRoomCount;
 
   return (
     <div className="preno-shell">
@@ -82,7 +56,7 @@ export function AppShell({
           type="button"
           className="preno-rail-brand"
           title={APP_BRAND.title}
-          onClick={() => onSelectView('timeline')}
+          onClick={() => onSelectView('today')}
         >
           <img
             src="./icons/icon-192.png"
@@ -94,15 +68,21 @@ export function AppShell({
         </button>
 
         <nav className="preno-rail-nav">
-          {DESKTOP_NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.map((item) => {
             const Icon = item.icon;
             const isActive = activeView === item.id;
             const badge =
-              item.id === 'today' && todayActionCount > 0
-                ? todayActionCount
-                : item.id === 'housekeeping' && dirtyRoomCount > 0
-                  ? dirtyRoomCount
+              item.id === 'today' && todayBadgeCount > 0
+                ? todayBadgeCount
+                : item.id === 'bookings' && overdueDepositCount > 0
+                  ? overdueDepositCount
                   : 0;
+            const badgeToneClass =
+              item.id === 'bookings'
+                ? 'is-danger'
+                : item.id === 'today' && todayActionCount === 0 && dirtyRoomCount > 0
+                  ? 'is-amber'
+                  : '';
 
             return (
               <button
@@ -116,9 +96,7 @@ export function AppShell({
                   <Icon size={20} strokeWidth={isActive ? 2.2 : 1.85} />
                   {badge > 0 && (
                     <span
-                      className={`preno-rail-badge tabular-nums ${
-                        item.id === 'housekeeping' ? 'is-amber' : ''
-                      }`}
+                      className={`preno-rail-badge tabular-nums ${badgeToneClass}`}
                     >
                       {badge}
                     </span>
@@ -158,13 +136,28 @@ export function AppShell({
         {/* Mobile Only: Authentic Preno Dark Slate-Navy Top Header */}
         <header className="preno-mobile-header">
           <button
-            id="btn-mobile-menu"
             type="button"
-            className="preno-mobile-header-btn"
-            aria-label="開啟設定選單"
-            onClick={() => setMobileMenuOpen(true)}
+            className="preno-mobile-brand-btn"
+            aria-label={APP_BRAND.shortTitle}
+            title={
+              mode === 'firebase'
+                ? `雲端同步中｜${user.email}`
+                : `本機預覽｜${user.email}`
+            }
+            onClick={() => onSelectView('today')}
           >
-            <Menu size={22} />
+            <img
+              src="./icons/icon-192.png"
+              alt=""
+              width={28}
+              height={28}
+              className="preno-mobile-brand-logo"
+            />
+            <span
+              className={`preno-sync-pip preno-mobile-sync-pip ${
+                mode === 'demo' ? 'is-demo' : ''
+              }`}
+            />
           </button>
 
           <h1 className="preno-mobile-title">{NAV_LABELS[activeView]}</h1>
@@ -183,15 +176,16 @@ export function AppShell({
         <main className="preno-workspace">{children}</main>
       </div>
 
-      {/* Mobile Bottom 4-Tab Bar (Pure White, Thin Top Hairline, Teal Active) */}
+      {/* Mobile Bottom 4-Tab Bar (Unified Order: 今日 → 房況 → 訂單 → 設定) */}
       <nav className="preno-mobile-tabs" aria-label="行動版底部導覽">
-        {MOBILE_NAV_ITEMS.map((item) => {
+        {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const isActive = activeView === item.id;
-          const badge =
-            item.id === 'housekeeping' && dirtyRoomCount > 0
-              ? dirtyRoomCount
-              : 0;
+          const showDot =
+            (item.id === 'today' && dirtyRoomCount > 0) ||
+            (item.id === 'bookings' && overdueDepositCount > 0);
+          const dotTone = item.id === 'bookings' ? 'is-danger' : '';
+
           return (
             <button
               key={item.id}
@@ -202,95 +196,13 @@ export function AppShell({
             >
               <span className="preno-mobile-tab-icon">
                 <Icon size={21} strokeWidth={isActive ? 2.2 : 1.8} />
-                {badge > 0 && <span className="preno-mobile-dot" />}
+                {showDot && <span className={`preno-mobile-dot ${dotTone}`} />}
               </span>
               <span>{NAV_LABELS[item.id]}</span>
             </button>
           );
         })}
       </nav>
-
-      {/* Mobile Left Slide Menu (Settings & Account) */}
-      {mobileMenuOpen && (
-        <div
-          className="drawer-backdrop drawer-backdrop-left"
-          role="dialog"
-          aria-modal="true"
-          aria-label="系統選單"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setMobileMenuOpen(false);
-          }}
-        >
-          <aside className="preno-mobile-drawer">
-            <div className="preno-mobile-drawer-head">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-                <img
-                  src="./icons/icon-192.png"
-                  alt={APP_BRAND.title}
-                  width={36}
-                  height={36}
-                  className="preno-rail-logo"
-                />
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 15, color: '#fff' }}>
-                    {APP_BRAND.shortTitle}
-                  </div>
-                  <div style={{ fontSize: 12, color: 'rgba(255,255,255,0.68)' }}>
-                    {user.email}
-                  </div>
-                </div>
-              </div>
-              <button
-                type="button"
-                className="preno-mobile-header-btn"
-                aria-label="關閉選單"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                <X size={20} />
-              </button>
-            </div>
-
-            <div className="preno-mobile-drawer-list">
-              <button
-                type="button"
-                className={`preno-mobile-drawer-item ${
-                  activeView === 'settings' ? 'active' : ''
-                }`}
-                onClick={() => {
-                  onSelectView('settings');
-                  setMobileMenuOpen(false);
-                }}
-              >
-                <Settings size={18} />
-                <span>房型、特殊假日與白名單設定</span>
-              </button>
-
-              <button
-                type="button"
-                className="preno-mobile-drawer-item is-danger"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  void onSignOut();
-                }}
-              >
-                <LogOut size={18} />
-                <span>登出系統</span>
-              </button>
-            </div>
-
-            <div className="preno-mobile-drawer-foot">
-              <span
-                className={`preno-sync-pip ${mode === 'demo' ? 'is-demo' : ''}`}
-              />
-              <span>
-                {mode === 'firebase'
-                  ? 'Cloud Firestore 即時同步中'
-                  : '本機預覽模式'}
-              </span>
-            </div>
-          </aside>
-        </div>
-      )}
     </div>
   );
 }

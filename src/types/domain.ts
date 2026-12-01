@@ -20,7 +20,6 @@ export type AppView =
   | 'today'
   | 'timeline'
   | 'bookings'
-  | 'housekeeping'
   | 'settings';
 
 export type BackendMode = 'firebase' | 'demo';

@@ -1,10 +1,13 @@
 import { useMemo, useState } from 'react';
 import {
+  Check,
+  CheckCheck,
   ChevronLeft,
   ChevronRight,
   Coffee,
   Phone,
   Plus,
+  Sparkles,
   Star,
 } from 'lucide-react';
 import {
@@ -22,32 +25,52 @@ import {
   getTodayISO,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
+import { groupRoomsByBuilding } from '../domain/roomLayout';
 import { useSwipeGesture } from '../hooks/useSwipeGesture';
-import type { Booking, Room } from '../types/domain';
+import type {
+  Booking,
+  HousekeepingStatus,
+  Room,
+  RoomBlock,
+} from '../types/domain';
 import { SmartDateInput } from './SmartDateInput';
 
 interface TodayOperationsViewProps {
   rooms: Room[];
   bookings: Booking[];
+  roomBlocks: RoomBlock[];
   selectedDate: string;
   onChangeDate: (dateISO: string) => void;
   onCreateBooking: () => void;
   onInspectBooking: (booking: Booking) => void;
+  onToggleHousekeeping: (
+    roomId: string,
+    nextStatus: HousekeepingStatus
+  ) => Promise<void>;
 }
 
-type TodayTab = 'arrivals' | 'departures' | 'in_house' | 'deposits';
-const TODAY_TAB_ORDER: TodayTab[] = ['arrivals', 'departures', 'in_house', 'deposits'];
+type TodayTab = 'arrivals' | 'departures' | 'in_house' | 'housekeeping';
+type HkFilter = 'all' | 'dirty' | 'clean';
+const TODAY_TAB_ORDER: TodayTab[] = [
+  'arrivals',
+  'departures',
+  'in_house',
+  'housekeeping',
+];
 
 export function TodayOperationsView({
   rooms,
   bookings,
+  roomBlocks,
   selectedDate,
   onChangeDate,
   onCreateBooking,
   onInspectBooking,
+  onToggleHousekeeping,
 }: TodayOperationsViewProps) {
   const todayISO = getTodayISO();
   const [activeTab, setActiveTab] = useState<TodayTab>('arrivals');
+  const [hkFilter, setHkFilter] = useState<HkFilter>('all');
 
   const stepTab = (delta: -1 | 1) => {
     setActiveTab((prev) => {
@@ -76,6 +99,7 @@ export function TodayOperationsView({
     setActiveTab(nextTab);
   };
 
+  const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
   const roomMap = useMemo(
     () => new Map(rooms.map((room) => [room.id, room])),
     [rooms]
@@ -103,45 +127,95 @@ export function TodayOperationsView({
     [selectedDate, bookings, rooms]
   );
 
-  const { arrivals, departures, inHouse, pendingDeposits, overdueCount } =
-    useMemo(() => {
-      const active = bookings.filter((b) => b.status !== 'cancelled');
+  const { arrivals, departures, inHouse } = useMemo(() => {
+    const active = bookings.filter((b) => b.status !== 'cancelled');
 
-      const arrivalList = active
-        .filter((b) => b.checkInDate === selectedDate)
-        .sort((a, b) =>
-          a.status === 'confirmed' && b.status !== 'confirmed' ? -1 : 1
-        );
-
-      const departureList = active
-        .filter((b) => b.checkOutDate === selectedDate)
-        .sort((a, b) =>
-          a.status === 'checked_in' && b.status !== 'checked_in' ? -1 : 1
-        );
-
-      const inHouseList = active.filter(
-        (b) => b.checkInDate < selectedDate && b.checkOutDate > selectedDate
+    const arrivalList = active
+      .filter((b) => b.checkInDate === selectedDate)
+      .sort((a, b) =>
+        a.status === 'confirmed' && b.status !== 'confirmed' ? -1 : 1
       );
 
-      const depositList = active
-        .filter((b) => {
-          const state = getDepositTrackingState(b, todayISO);
-          return state === 'deposit_overdue' || state === 'awaiting_deposit';
-        })
-        .sort((a, b) => a.depositDueDate.localeCompare(b.depositDueDate));
+    const departureList = active
+      .filter((b) => b.checkOutDate === selectedDate)
+      .sort((a, b) =>
+        a.status === 'checked_in' && b.status !== 'checked_in' ? -1 : 1
+      );
 
-      const overdue = depositList.filter(
-        (b) => getDepositTrackingState(b, todayISO) === 'deposit_overdue'
-      ).length;
+    const inHouseList = active.filter(
+      (b) => b.checkInDate < selectedDate && b.checkOutDate > selectedDate
+    );
 
-      return {
-        arrivals: arrivalList,
-        departures: departureList,
-        inHouse: inHouseList,
-        pendingDeposits: depositList,
-        overdueCount: overdue,
-      };
-    }, [bookings, selectedDate, todayISO]);
+    return {
+      arrivals: arrivalList,
+      departures: departureList,
+      inHouse: inHouseList,
+    };
+  }, [bookings, selectedDate]);
+
+  /* Housekeeping room context reactive to selectedDate (enables previewing tomorrow's turnovers) */
+  const roomContextMap = useMemo(() => {
+    const active = bookings.filter((b) => b.status !== 'cancelled');
+    const map = new Map<
+      string,
+      {
+        departing?: Booking;
+        arriving?: Booking;
+        staying?: Booking;
+        block?: RoomBlock;
+      }
+    >();
+
+    for (const room of activeRooms) {
+      map.set(room.id, {});
+    }
+
+    for (const b of active) {
+      for (const rid of b.roomIds) {
+        const entry = map.get(rid);
+        if (!entry) continue;
+        if (b.checkOutDate === selectedDate) entry.departing = b;
+        if (b.checkInDate === selectedDate) entry.arriving = b;
+        if (b.checkInDate < selectedDate && b.checkOutDate > selectedDate) {
+          entry.staying = b;
+        }
+      }
+    }
+
+    for (const blk of roomBlocks) {
+      if (blk.startDate <= selectedDate && blk.endDate > selectedDate) {
+        const entry = map.get(blk.roomId);
+        if (entry) entry.block = blk;
+      }
+    }
+
+    return map;
+  }, [activeRooms, bookings, roomBlocks, selectedDate]);
+
+  const dirtyCount = useMemo(
+    () => activeRooms.filter((r) => r.housekeepingStatus === 'dirty').length,
+    [activeRooms]
+  );
+  const cleanCount = activeRooms.length - dirtyCount;
+
+  const filteredHkRooms = useMemo(() => {
+    if (hkFilter === 'all') return activeRooms;
+    return activeRooms.filter((r) => r.housekeepingStatus === hkFilter);
+  }, [activeRooms, hkFilter]);
+
+  const hkGroups = useMemo(
+    () => groupRoomsByBuilding(filteredHkRooms),
+    [filteredHkRooms]
+  );
+
+  const handleMarkAllClean = async () => {
+    const dirtyRooms = activeRooms.filter(
+      (r) => r.housekeepingStatus === 'dirty'
+    );
+    for (const r of dirtyRooms) {
+      await onToggleHousekeeping(r.id, 'clean');
+    }
+  };
 
   const isToday = selectedDate === todayISO;
 
@@ -150,9 +224,7 @@ export function TodayOperationsView({
       ? arrivals
       : activeTab === 'departures'
         ? departures
-        : activeTab === 'in_house'
-          ? inHouse
-          : pendingDeposits;
+        : inHouse;
 
   const resolveDotClass = (booking: Booking): string => {
     const dep = getDepositTrackingState(booking, todayISO);
@@ -164,7 +236,7 @@ export function TodayOperationsView({
   };
 
   return (
-    <section className="preno-page" aria-label="今日房務">
+    <section className="preno-page" aria-label="今日房務與清潔">
       {/* Desktop/Tablet Clean White Top Bar (Mobile uses AppShell dark header + swipeable date bar below) */}
       <div className="preno-topbar preno-today-topbar" {...dateSwipe.swipeHandlers}>
         <div className="preno-date-nav">
@@ -231,7 +303,7 @@ export function TodayOperationsView({
         </div>
       </div>
 
-      {/* Preno Native Underline Tabs */}
+      {/* Preno Native Underline Tabs: 入住｜退房｜在館｜房務清潔 */}
       <div className="preno-underline-tabs" role="tablist" aria-label="今日分類">
         {(
           [
@@ -239,16 +311,16 @@ export function TodayOperationsView({
             { id: 'departures', label: '退房', count: departures.length },
             { id: 'in_house', label: '在館', count: inHouse.length },
             {
-              id: 'deposits',
-              label: '追訂金',
-              count: pendingDeposits.length,
-              alert: overdueCount > 0,
+              id: 'housekeeping',
+              label: '房務清潔',
+              count: dirtyCount,
+              warn: dirtyCount > 0,
             },
           ] as Array<{
             id: TodayTab;
             label: string;
             count: number;
-            alert?: boolean;
+            warn?: boolean;
           }>
         ).map((tab) => (
           <button
@@ -263,7 +335,7 @@ export function TodayOperationsView({
             <span>{tab.label}</span>
             <span
               className={`preno-tab-count tabular-nums ${
-                tab.alert ? 'is-alert' : ''
+                tab.warn ? 'is-warn' : ''
               }`}
             >
               {tab.count}
@@ -272,184 +344,356 @@ export function TodayOperationsView({
         ))}
       </div>
 
-      {/* Compact Single-Line Morning Breakfast Strip */}
-      <div className="preno-breakfast-line tabular-nums" aria-label="今日早餐份數">
-        <div className="preno-breakfast-left">
-          <Coffee size={15} color="var(--brand-teal)" style={{ flexShrink: 0 }} />
-          <span>
-            {isToday ? '今日早餐' : `${formatShortDateZh(selectedDate, WEEKDAY_ZH)} 早餐`}：
-            <strong>共 {breakfastSummary.totalPortions} 份</strong>
-            {breakfastSummary.totalPortions > 0 ? (
-              <span className="preno-muted-inline">
-                （大人 {breakfastSummary.totalAdults}
-                {breakfastSummary.totalChildren > 0
-                  ? `、孩童 ${breakfastSummary.totalChildren}`
-                  : ''}
-                {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
-                  ? `；另 ${breakfastSummary.skippedBreakfastRooms} 房不需早餐`
-                  : ''}
-                ）
-              </span>
-            ) : (
-              <span className="preno-muted-inline">
-                {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
-                  ? `（${breakfastSummary.skippedBreakfastRooms} 房皆不需早餐）`
-                  : '（無過夜旅客）'}
-              </span>
-            )}
-          </span>
-        </div>
-
-        {breakfastSummary.dietaryNotes.length > 0 && (
-          <div className="preno-dietary-tags">
-            {breakfastSummary.dietaryNotes.map((item) => {
-              const target = bookings.find((b) => b.id === item.bookingId);
-              return (
-                <button
-                  key={item.bookingId}
-                  type="button"
-                  className="preno-dietary-chip"
-                  onClick={() => {
-                    if (target) onInspectBooking(target);
-                  }}
-                >
-                  <strong>{item.roomCodes}</strong>：{item.note}
-                </button>
-              );
-            })}
+      {/* Compact Single-Line Morning Breakfast Strip (shown for Arrivals/Departures/In-House) */}
+      {activeTab !== 'housekeeping' && (
+        <div className="preno-breakfast-line tabular-nums" aria-label="今日早餐份數">
+          <div className="preno-breakfast-left">
+            <Coffee size={15} color="var(--brand-teal)" style={{ flexShrink: 0 }} />
+            <span>
+              {isToday ? '今日早餐' : `${formatShortDateZh(selectedDate, WEEKDAY_ZH)} 早餐`}：
+              <strong>共 {breakfastSummary.totalPortions} 份</strong>
+              {breakfastSummary.totalPortions > 0 ? (
+                <span className="preno-muted-inline">
+                  （大人 {breakfastSummary.totalAdults}
+                  {breakfastSummary.totalChildren > 0
+                    ? `、孩童 ${breakfastSummary.totalChildren}`
+                    : ''}
+                  {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
+                    ? `；另 ${breakfastSummary.skippedBreakfastRooms} 房不需早餐`
+                    : ''}
+                  ）
+                </span>
+              ) : (
+                <span className="preno-muted-inline">
+                  {(breakfastSummary.skippedBreakfastRooms ?? 0) > 0
+                    ? `（${breakfastSummary.skippedBreakfastRooms} 房皆不需早餐）`
+                    : '（無過夜旅客）'}
+                </span>
+              )}
+            </span>
           </div>
-        )}
-      </div>
 
-      {/* Unified Swiss Crisp Guest List (framed surface card + 3.5px left semantic accent bar) */}
-      <div className="preno-page-scroll swiss-page-body swipe-stage" {...listSwipe.swipeHandlers}>
+          {breakfastSummary.dietaryNotes.length > 0 && (
+            <div className="preno-dietary-tags">
+              {breakfastSummary.dietaryNotes.map((item) => {
+                const target = bookings.find((b) => b.id === item.bookingId);
+                return (
+                  <button
+                    key={item.bookingId}
+                    type="button"
+                    className="preno-dietary-chip"
+                    onClick={() => {
+                      if (target) onInspectBooking(target);
+                    }}
+                  >
+                    <strong>{item.roomCodes}</strong>：{item.note}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Housekeeping Filter Sub-Bar (shown inside 房務清潔 sub-tab) */}
+      {activeTab === 'housekeeping' && (
+        <div className="preno-hk-subbar">
+          <div
+            className="preno-cal-filters"
+            role="tablist"
+            aria-label="房務狀態篩選"
+            data-no-swipe="true"
+          >
+            {(
+              [
+                { id: 'all', label: `全部 ${activeRooms.length}` },
+                { id: 'dirty', label: `待打掃 ${dirtyCount}` },
+                { id: 'clean', label: `已清潔 ${cleanCount}` },
+              ] as Array<{ id: HkFilter; label: string }>
+            ).map((opt) => (
+              <button
+                key={opt.id}
+                type="button"
+                role="tab"
+                aria-selected={hkFilter === opt.id}
+                className={`preno-cal-chip tabular-nums ${
+                  hkFilter === opt.id ? 'is-active' : ''
+                }`}
+                onClick={() => setHkFilter(opt.id)}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+
+          {dirtyCount > 0 && (
+            <button
+              id="btn-mark-all-clean"
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => void handleMarkAllClean()}
+            >
+              <CheckCheck size={15} />
+              全部標為已清潔
+            </button>
+          )}
+        </div>
+      )}
+
+      {/* Main Content Stage */}
+      <div
+        className="preno-page-scroll swiss-page-body swipe-stage"
+        {...listSwipe.swipeHandlers}
+      >
         <div
           key={`${activeTab}-${selectedDate}-${listSwipe.slideTick}`}
           className={listSwipe.slideClassName}
           style={listSwipe.dragStyle}
         >
-        {currentList.length === 0 ? (
-          <div className="preno-empty swiss-surface-card">
-            <div className="preno-empty-title">此項目目前無訂房紀錄</div>
-          </div>
-        ) : (
-          <div className="preno-flat-list swiss-surface-card">
-            {currentList.map((booking) => {
-              const roomCodes = booking.roomIds
-                .map((rid) => roomMap.get(rid)?.code || rid);
-              const nights = getNightsCount(
-                booking.checkInDate,
-                booking.checkOutDate
-              );
-              const balance = getBalanceDue(booking);
-              const depState = getDepositTrackingState(booking, todayISO);
-              const isReturning = returningPhoneSet.has(
-                booking.guestPhone.replace(/\D/g, '')
-              );
-              const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
-
-              const isCompleted =
-                (activeTab === 'arrivals' && booking.status === 'checked_in') ||
-                (activeTab === 'departures' && booking.status === 'checked_out');
-
-              return (
-                <div
-                  key={booking.id}
-                  className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)} ${
-                    isCompleted ? 'is-completed' : ''
-                  }`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onInspectBooking(booking)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onInspectBooking(booking);
-                    }
-                  }}
-                >
-                  <div className="preno-row-left">
-                    <div className="preno-row-text">
-                      <div className="preno-row-title">
-                        {isReturning && (
-                          <Star
-                            size={14}
-                            fill="#F39C12"
-                            color="#F39C12"
-                            style={{ flexShrink: 0 }}
-                          />
-                        )}
-                        <strong className="preno-guest-name">
-                          {booking.guestName}
-                        </strong>
-                        <span className={`preno-mini-state state-${booking.status}`}>
-                          {BOOKING_STATUS_LABELS[booking.status]}
-                        </span>
-                      </div>
-
-                      <div className="preno-row-sub tabular-nums">
-                        <span className="swiss-inline-rooms">
-                          {roomCodes.map((code) => (
-                            <span key={code} className="swiss-inline-room-pill">
-                              {code}
-                            </span>
-                          ))}
-                        </span>
-                        <span>
-                          {nights}晚・{booking.adults}大
-                          {booking.children > 0 ? `${booking.children}小` : ''}
-                        </span>
-                        {activeTab === 'deposits' && (
-                          <span className="preno-sub-due">
-                            ｜入住 {formatShortDateZh(booking.checkInDate, WEEKDAY_ZH)}・期限{' '}
-                            {formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="preno-row-right">
-                    <div className="preno-money-col tabular-nums">
-                      {depState === 'deposit_overdue' ? (
-                        <span className="preno-money is-overdue">
-                          逾期 ${booking.totalAmount.toLocaleString()}
-                        </span>
-                      ) : depState === 'awaiting_deposit' ? (
-                        <span className="preno-money is-amber">
-                          {DEPOSIT_TRACKING_LABELS.awaiting_deposit} $
-                          {booking.totalAmount.toLocaleString()}
-                        </span>
-                      ) : balance > 0 ? (
-                        <span className="preno-money is-amber">
-                          待收 ${balance.toLocaleString()}
-                        </span>
-                      ) : (
-                        <span className="preno-money is-paid">已付清</span>
-                      )}
-                    </div>
-
-                    <a
-                      href={telHref}
-                      className="preno-row-phone-btn"
-                      title={`撥打 ${booking.guestPhone}`}
-                      aria-label={`撥打電話給 ${booking.guestName}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Phone size={17} />
-                    </a>
-
-                    <ChevronRight
-                      size={18}
-                      color="var(--ink-faint)"
-                      style={{ flexShrink: 0 }}
-                    />
-                  </div>
+          {activeTab === 'housekeeping' ? (
+            filteredHkRooms.length === 0 ? (
+              <div className="preno-empty swiss-surface-card">
+                <Sparkles size={28} color="var(--brand-teal)" />
+                <div className="preno-empty-title">
+                  {hkFilter === 'dirty'
+                    ? '所有房間皆已清潔完成'
+                    : '目前無符合條件的房間'}
                 </div>
-              );
-            })}
-          </div>
-        )}
+              </div>
+            ) : (
+              <div className="dense-rooms-wrap">
+                <div className="dense-hk-hint">
+                  點選任一房間列即可快速切換「待打掃 ↔ 已清潔」（右側顯示{' '}
+                  {isToday ? '今日' : formatShortDateZh(selectedDate, WEEKDAY_ZH)} 動態）
+                </div>
+
+                <div className="dense-rooms-grid">
+                  {hkGroups.map((group) => {
+                    const groupDirty = group.items.filter(
+                      (r) => r.housekeepingStatus === 'dirty'
+                    ).length;
+
+                    return (
+                      <section
+                        key={group.building}
+                        className="dense-room-card"
+                        aria-label={group.title}
+                      >
+                        <div className="dense-room-card-head">
+                          <span className="dense-room-card-title">
+                            {group.title}
+                          </span>
+                          <span className="dense-room-card-meta tabular-nums">
+                            {groupDirty > 0
+                              ? `待打掃 ${groupDirty} / ${group.items.length} 間`
+                              : `${group.items.length} 間全淨`}
+                          </span>
+                        </div>
+
+                        <div className="dense-room-list">
+                          {group.items.map((room) => {
+                            const ctx = roomContextMap.get(room.id);
+                            const isDirty = room.housekeepingStatus === 'dirty';
+                            const isTurnover = Boolean(
+                              ctx?.departing && ctx?.arriving
+                            );
+
+                            const emptyLabel = isToday ? '今日空房' : '當日空房';
+                            let contextText = emptyLabel;
+                            if (ctx?.block) {
+                              contextText = `鎖房：${ctx.block.reason}`;
+                            } else if (isTurnover) {
+                              contextText = `退→入 ${ctx?.arriving?.guestName ?? ''}`;
+                            } else if (ctx?.departing) {
+                              contextText = `退 ${ctx.departing.guestName}`;
+                            } else if (ctx?.arriving) {
+                              contextText = `入 ${ctx.arriving.guestName}`;
+                            } else if (ctx?.staying) {
+                              contextText = `續住 ${ctx.staying.guestName}`;
+                            }
+
+                            const tone = isDirty
+                              ? isTurnover
+                                ? 'overdue'
+                                : 'awaiting'
+                              : 'clean';
+
+                            return (
+                              <button
+                                key={room.id}
+                                type="button"
+                                aria-pressed={isDirty}
+                                className={`dense-room-row tone-${tone}`}
+                                title={`${room.name}｜${isDirty ? '待打掃（點擊標為已清潔）' : '已清潔（點擊標為待打掃）'}｜${contextText}`}
+                                onClick={() =>
+                                  void onToggleHousekeeping(
+                                    room.id,
+                                    isDirty ? 'clean' : 'dirty'
+                                  )
+                                }
+                              >
+                                <div className="dense-row-left">
+                                  <span className="dense-floor-pill tabular-nums">
+                                    {room.floorLabel}
+                                  </span>
+                                  <strong className="dense-room-name">
+                                    {room.code}
+                                  </strong>
+                                </div>
+
+                                <div className="dense-row-right">
+                                  <span
+                                    className={`dense-row-detail ${
+                                      contextText === emptyLabel ? 'is-vacant' : ''
+                                    }`}
+                                  >
+                                    {contextText}
+                                  </span>
+
+                                  <span className={`dense-status-pill tone-${tone}`}>
+                                    {isDirty ? (
+                                      <Sparkles size={11} aria-hidden="true" />
+                                    ) : (
+                                      <Check
+                                        size={11}
+                                        strokeWidth={2.8}
+                                        aria-hidden="true"
+                                      />
+                                    )}
+                                    {isDirty
+                                      ? isTurnover
+                                        ? '交接優先'
+                                        : '待打掃'
+                                      : '已清潔'}
+                                  </span>
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                      </section>
+                    );
+                  })}
+                </div>
+              </div>
+            )
+          ) : currentList.length === 0 ? (
+            <div className="preno-empty swiss-surface-card">
+              <div className="preno-empty-title">此項目目前無訂房紀錄</div>
+            </div>
+          ) : (
+            <div className="preno-flat-list swiss-surface-card">
+              {currentList.map((booking) => {
+                const roomCodes = booking.roomIds.map(
+                  (rid) => roomMap.get(rid)?.code || rid
+                );
+                const nights = getNightsCount(
+                  booking.checkInDate,
+                  booking.checkOutDate
+                );
+                const balance = getBalanceDue(booking);
+                const depState = getDepositTrackingState(booking, todayISO);
+                const isReturning = returningPhoneSet.has(
+                  booking.guestPhone.replace(/\D/g, '')
+                );
+                const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
+
+                const isCompleted =
+                  (activeTab === 'arrivals' && booking.status === 'checked_in') ||
+                  (activeTab === 'departures' && booking.status === 'checked_out');
+
+                return (
+                  <div
+                    key={booking.id}
+                    className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)} ${
+                      isCompleted ? 'is-completed' : ''
+                    }`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onInspectBooking(booking)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onInspectBooking(booking);
+                      }
+                    }}
+                  >
+                    <div className="preno-row-left">
+                      <div className="preno-row-text">
+                        <div className="preno-row-title">
+                          {isReturning && (
+                            <Star
+                              size={14}
+                              fill="#F39C12"
+                              color="#F39C12"
+                              style={{ flexShrink: 0 }}
+                            />
+                          )}
+                          <strong className="preno-guest-name">
+                            {booking.guestName}
+                          </strong>
+                          <span className={`preno-mini-state state-${booking.status}`}>
+                            {BOOKING_STATUS_LABELS[booking.status]}
+                          </span>
+                        </div>
+
+                        <div className="preno-row-sub tabular-nums">
+                          <span className="swiss-inline-rooms">
+                            {roomCodes.map((code) => (
+                              <span key={code} className="swiss-inline-room-pill">
+                                {code}
+                              </span>
+                            ))}
+                          </span>
+                          <span>
+                            {nights}晚・{booking.adults}大
+                            {booking.children > 0 ? `${booking.children}小` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="preno-row-right">
+                      <div className="preno-money-col tabular-nums">
+                        {depState === 'deposit_overdue' ? (
+                          <span className="preno-money is-overdue">
+                            逾期 ${booking.totalAmount.toLocaleString()}
+                          </span>
+                        ) : depState === 'awaiting_deposit' ? (
+                          <span className="preno-money is-amber">
+                            {DEPOSIT_TRACKING_LABELS.awaiting_deposit} $
+                            {booking.totalAmount.toLocaleString()}
+                          </span>
+                        ) : balance > 0 ? (
+                          <span className="preno-money is-amber">
+                            待收 ${balance.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="preno-money is-paid">已付清</span>
+                        )}
+                      </div>
+
+                      <a
+                        href={telHref}
+                        className="preno-row-phone-btn"
+                        title={`撥打 ${booking.guestPhone}`}
+                        aria-label={`撥打電話給 ${booking.guestName}`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Phone size={17} />
+                      </a>
+
+                      <ChevronRight
+                        size={18}
+                        color="var(--ink-faint)"
+                        style={{ flexShrink: 0 }}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

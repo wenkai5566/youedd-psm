@@ -176,15 +176,15 @@ export function generateDateRange(startDate: string, days: number): string[] {
 }
 
 /**
- * Taiwanese guesthouse weekend convention: Friday (5) and Saturday (6) nights use weekend rates.
+ * Guesthouse holiday convention: only Saturday (6) nights default to holiday/weekend rates.
  */
 export function isWeekendNight(dateISO: string): boolean {
   const day = parseDateISO(dateISO).getDay();
-  return day === 5 || day === 6;
+  return day === 6;
 }
 
 /**
- * Returns true if a night should use holiday pricing (Friday/Saturday OR custom special holiday/peak date).
+ * Returns true if a night should use holiday pricing (Saturday OR custom special holiday/peak date).
  */
 export function isHolidayNight(
   dateISO: string,

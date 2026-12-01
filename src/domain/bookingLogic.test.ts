@@ -117,16 +117,30 @@ describe('bookingLogic room pricing options & special holidays', () => {
     ).toBe(4000);
   });
 
+  it('treats only Saturday night as default holiday rate (Friday uses weekday rate)', () => {
+    const roomA = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-a')!;
+    const standard = getRoomRateOptions(roomA).find((o) => o.key === 'standard')!;
+    // 2026-12-04 is Friday (weekday $4,000), 2026-12-05 is Saturday (holiday $5,000)
+    expect(isHolidayNight('2026-12-04', [])).toBe(false);
+    expect(isHolidayNight('2026-12-05', [])).toBe(true);
+    expect(calculateRoomOptionStayPrice(standard, '2026-12-04', '2026-12-05', [])).toBe(4000);
+    expect(calculateRoomOptionStayPrice(standard, '2026-12-05', '2026-12-06', [])).toBe(5000);
+    // Fri + Sat = $4,000 + $5,000 = $9,000
+    expect(calculateRoomOptionStayPrice(standard, '2026-12-04', '2026-12-06', [])).toBe(9000);
+  });
+
   it('matches official xinyue.tw occupancy plans and multi-person extra beds (+$500/person/night)', () => {
     const roomA = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-a')!;
     const roomAOpts = getRoomRateOptions(roomA);
     expect(roomAOpts).toHaveLength(1);
     expect(roomAOpts[0].label).toBe('4人');
-    // 2026-12-03 Thu ($4,000) + 2026-12-04 Fri ($5,000) = $9,000
-    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 0, '2026-12-03', '2026-12-05')).toBe(9000);
+    // 2026-12-04 Fri ($4,000) + 2026-12-05 Sat ($5,000) = $9,000
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 0, '2026-12-04', '2026-12-06')).toBe(9000);
     // +1 extra bed * 2 nights = +$1,000 -> $10,000; +2 extra beds * 2 nights = +$2,000 -> $11,000
-    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 1, '2026-12-03', '2026-12-05')).toBe(10000);
-    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 2, '2026-12-03', '2026-12-05')).toBe(11000);
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 1, '2026-12-04', '2026-12-06')).toBe(10000);
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 2, '2026-12-04', '2026-12-06')).toBe(11000);
+    // 2026-12-03 Thu ($4,000) + 2026-12-04 Fri ($4,000) = $8,000
+    expect(calculateRoomAllocationStayPrice(roomAOpts[0], 0, '2026-12-03', '2026-12-05')).toBe(8000);
 
     const cabin = INITIAL_XINYUE_ROOMS.find((r) => r.id === 'room-cabin-24')!;
     const cabinOpts = getRoomRateOptions(cabin);

@@ -57,10 +57,9 @@ export const DEPOSIT_TRACKING_LABELS: Record<DepositTrackingState, string> = {
 };
 
 export const NAV_LABELS: Record<AppView, string> = {
-  timeline: '房態格',
   today: '今日',
+  timeline: '房況',
   bookings: '訂單',
-  housekeeping: '房務',
   settings: '設定',
 };
 

@@ -12,6 +12,8 @@ interface RoomStatusMatrixProps {
   stayMap: Map<string, Booking>;
   departMap?: Map<string, Booking>;
   blockMap: Map<string, RoomBlock>;
+  vacantPriceMap?: Map<string, number>;
+  nights?: number;
   todayISO: string;
   compact?: boolean;
   onSelectVacant: (room: Room) => void;
@@ -65,6 +67,8 @@ export function RoomStatusMatrix({
   stayMap,
   departMap,
   blockMap,
+  vacantPriceMap,
+  nights = 1,
   todayISO,
   compact = false,
   onSelectVacant,
@@ -105,6 +109,7 @@ export function RoomStatusMatrix({
                     activeBlock,
                     todayISO
                   );
+                  const stayPrice = vacantPriceMap?.get(room.id);
 
                   const handleClick = () => {
                     if (!staying && activeBlock) {
@@ -118,11 +123,19 @@ export function RoomStatusMatrix({
                     onSelectVacant(room);
                   };
 
+                  const capText = room.rateTiers
+                    ? `${room.standardCapacity}~${room.maxCapacity}人`
+                    : `${room.standardCapacity}人`;
+
                   const tooltip = staying
                     ? `${room.name}｜${statusLabel}：${staying.guestName}`
                     : activeBlock
                       ? `${room.name}｜鎖房：${activeBlock.reason}`
-                      : `${room.name}｜空房（${HOUSEKEEPING_LABELS[room.housekeepingStatus]}）`;
+                      : `${room.name}｜空房（${HOUSEKEEPING_LABELS[room.housekeepingStatus]}）${
+                          stayPrice !== undefined
+                            ? `｜${nights}晚 $${stayPrice.toLocaleString()}`
+                            : ''
+                        }`;
 
                   return (
                     <button
@@ -158,11 +171,13 @@ export function RoomStatusMatrix({
                           <span className="dense-row-detail is-muted">
                             {activeBlock.reason}
                           </span>
+                        ) : stayPrice !== undefined ? (
+                          <span className="dense-rate-text tabular-nums">
+                            {capText} · ${stayPrice.toLocaleString()}
+                          </span>
                         ) : (
                           <span className="dense-row-detail is-vacant tabular-nums">
-                            {room.rateTiers
-                              ? `${room.standardCapacity}~${room.maxCapacity}人`
-                              : `${room.standardCapacity}人`}
+                            {capText}
                           </span>
                         )}
 
@@ -170,7 +185,9 @@ export function RoomStatusMatrix({
                           {!staying && activeBlock && (
                             <Lock size={10} aria-hidden="true" />
                           )}
-                          {statusLabel}
+                          {!staying && !activeBlock && nights > 1
+                            ? '可連住'
+                            : statusLabel}
                         </span>
                       </div>
                     </button>

@@ -37,6 +37,7 @@ interface SettingsViewProps {
   accessConfig: AccessControlConfig;
   specialHolidayDates: string[];
   remittanceConfig: RemittanceConfig;
+  initialTab?: SettingsTab;
   onSaveRoom: (input: RoomInput, existingRoomId?: string) => Promise<void>;
   onDeleteRoom: (roomId: string) => Promise<void>;
   onCreateRoomBlock: (preset?: RoomBlockDraftPreset) => void;
@@ -60,6 +61,7 @@ export function SettingsView({
   accessConfig,
   specialHolidayDates,
   remittanceConfig,
+  initialTab = 'rooms',
   onSaveRoom,
   onDeleteRoom,
   onCreateRoomBlock,
@@ -70,7 +72,7 @@ export function SettingsView({
   onResetDemoData,
   onSignOut,
 }: SettingsViewProps) {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('rooms');
+  const [activeTab, setActiveTab] = useState<SettingsTab>(initialTab);
   const todayISO = getTodayISO();
   const [rangeStart, setRangeStart] = useState<string>(todayISO);
   const [rangeEnd, setRangeEnd] = useState<string>(todayISO);

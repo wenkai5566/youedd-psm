@@ -6,6 +6,7 @@ interface NativeModalDialogProps {
   label?: string;
   maxWidth?: number;
   dismissible?: boolean;
+  className?: string;
   onClose: () => void;
   children: ReactNode;
 }
@@ -22,6 +23,7 @@ export function NativeModalDialog({
   label,
   maxWidth = 640,
   dismissible = true,
+  className,
   onClose,
   children,
 }: NativeModalDialogProps) {
@@ -127,7 +129,7 @@ export function NativeModalDialog({
   return (
     <dialog
       ref={dialogRef}
-      className="native-modal-dialog"
+      className={`native-modal-dialog ${className || ''}`.trim()}
       aria-labelledby={labelledBy}
       aria-label={!labelledBy ? label : undefined}
       style={{ maxWidth }}

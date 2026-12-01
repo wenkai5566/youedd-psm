@@ -159,9 +159,11 @@ export function BookingDetailDrawer({
       <NativeModalDialog
         labelledBy="drawer-guest-title"
         maxWidth={960}
+        className="is-mobile-sheet"
         onClose={onClose}
       >
         <div className="modal-card preno-booking-view">
+          <div className="mobile-sheet-grabber" aria-hidden="true" />
           {/* Preno Native Top Action Bar */}
           <div className="preno-bv-header">
             <div className="preno-bv-title-group">
@@ -192,6 +194,15 @@ export function BookingDetailDrawer({
                 （{nights} 晚）
               </div>
             </div>
+
+            <button
+              type="button"
+              className="btn btn-ghost btn-icon preno-bv-close-btn"
+              aria-label="關閉訂房詳情"
+              onClick={onClose}
+            >
+              <X size={19} />
+            </button>
 
             <div className="preno-bv-header-actions">
               {onToggleRoomLock && booking.status !== 'cancelled' && (
@@ -254,15 +265,6 @@ export function BookingDetailDrawer({
                   <RotateCcw size={14} /> 復原狀態
                 </button>
               )}
-
-              <button
-                type="button"
-                className="btn btn-ghost btn-icon"
-                aria-label="關閉訂房詳情"
-                onClick={onClose}
-              >
-                <X size={19} />
-              </button>
             </div>
           </div>
 

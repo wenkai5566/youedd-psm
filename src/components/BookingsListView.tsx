@@ -8,6 +8,7 @@ import {
   Phone,
   Printer,
   Search,
+  SlidersHorizontal,
   Star,
   X,
 } from 'lucide-react';
@@ -85,6 +86,7 @@ export function BookingsListView({
   const [selectedMonth, setSelectedMonth] = useState<string>('');
   const [selectedDate, setSelectedDate] = useState<string>('');
   const [sourceFilter, setSourceFilter] = useState<'all' | BookingSource>('all');
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   /* Preno Sortable Table state */
   const [sortKey, setSortKey] = useState<SortKey>('checkInDate');
@@ -315,6 +317,12 @@ export function BookingsListView({
     [filtered]
   );
 
+  const activeFilterCount =
+    (selectedMonth ? 1 : 0) +
+    (selectedDate ? 1 : 0) +
+    (sourceFilter !== 'all' ? 1 : 0) +
+    (showTimeScopeChips && timeScope !== 'upcoming' ? 1 : 0);
+
   return (
     <section className="preno-page" aria-label="訂單列表">
       <div className="sr-only" role="status" aria-live="polite">
@@ -322,7 +330,7 @@ export function BookingsListView({
       </div>
 
       {/* Top Search & Export Toolbar */}
-      <div className="preno-topbar no-print">
+      <div className="preno-topbar preno-bookings-topbar no-print">
         <div className="preno-topbar-left" style={{ flex: 1 }}>
           <div className="preno-search-box" style={{ flex: 1, maxWidth: 420 }}>
             <Search size={15} className="preno-search-icon" />
@@ -355,9 +363,27 @@ export function BookingsListView({
 
         <div className="preno-topbar-right">
           <button
+            id="btn-bookings-mobile-filters"
+            type="button"
+            aria-expanded={mobileFiltersOpen}
+            className={`mobile-filter-toggle-btn ${
+              mobileFiltersOpen || activeFilterCount > 0 ? 'active' : ''
+            }`}
+            onClick={() => setMobileFiltersOpen((prev) => !prev)}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span>篩選</span>
+            {activeFilterCount > 0 && (
+              <span className="mobile-filter-badge tabular-nums">
+                {activeFilterCount}
+              </span>
+            )}
+          </button>
+
+          <button
             id="btn-bookings-export-csv"
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm desktop-only-flex"
             onClick={handleExportCsv}
           >
             <Download size={14} />
@@ -424,8 +450,13 @@ export function BookingsListView({
         })}
       </div>
 
-      {/* Secondary Time Scope + Month + Date + Source Filter Bar */}
-      <div className="preno-bookings-filterbar no-print" aria-label="日期與來源快速篩選">
+      {/* Secondary Time Scope + Month + Date + Source Filter Bar (Desktop always open; Mobile collapsible) */}
+      <div
+        className={`preno-bookings-filterbar no-print ${
+          mobileFiltersOpen ? 'is-mobile-open' : ''
+        }`}
+        aria-label="日期與來源快速篩選"
+      >
         {showTimeScopeChips && (
           <div className="preno-scope-chips" role="group" aria-label="時間範圍">
             {(
@@ -524,6 +555,24 @@ export function BookingsListView({
               <span>清除</span>
             </button>
           )}
+        </div>
+
+        <div className="mobile-filter-footer-actions">
+          <button
+            type="button"
+            className="btn btn-secondary btn-sm"
+            onClick={handleExportCsv}
+          >
+            <Download size={14} />
+            匯出 CSV
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setMobileFiltersOpen(false)}
+          >
+            完成
+          </button>
         </div>
       </div>
 

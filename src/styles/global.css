@@ -630,6 +630,14 @@ dialog.native-modal-dialog > .modal-card {
   display: none !important;
 }
 
+.mobile-only-inline {
+  display: none !important;
+}
+
+.mobile-sheet-grabber {
+  display: none;
+}
+
 @media (max-width: 767px) {
   .desktop-only-flex,
   .desktop-only-block,
@@ -639,6 +647,45 @@ dialog.native-modal-dialog > .modal-card {
 
   .mobile-only-stack {
     display: flex !important;
+  }
+
+  .mobile-only-inline {
+    display: inline !important;
+  }
+
+  dialog.native-modal-dialog.is-mobile-sheet {
+    width: 100%;
+    max-width: 100% !important;
+    max-height: 92dvh;
+    margin: auto 0 0 0;
+    border-radius: 18px 18px 0 0;
+  }
+
+  dialog.native-modal-dialog.is-mobile-sheet > .modal-card {
+    border-radius: 18px 18px 0 0;
+    max-height: 92dvh;
+    animation: mobileSheetUp 190ms var(--ease-out);
+  }
+
+  .mobile-sheet-grabber {
+    display: block;
+    width: 36px;
+    height: 4px;
+    border-radius: 999px;
+    background-color: #cbd5e1;
+    margin: 8px auto 2px;
+    flex-shrink: 0;
+  }
+}
+
+@keyframes mobileSheetUp {
+  from {
+    transform: translateY(28px);
+    opacity: 0.75;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
   }
 }
 

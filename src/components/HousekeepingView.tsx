@@ -10,6 +10,7 @@ import {
   MessageSquarePlus,
   Printer,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -75,6 +76,7 @@ export function HousekeepingView({
   const [editingNoteRoomId, setEditingNoteRoomId] = useState<string | null>(null);
   const [draftNote, setDraftNote] = useState('');
   const [busyBulk, setBusyBulk] = useState(false);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
   const sectionsMap = useMemo(
     () => classifyHousekeepingSections(selectedDate, rooms, bookings, roomBlocks),
@@ -378,6 +380,9 @@ export function HousekeepingView({
         )
       : buildingGroups.length > 0;
 
+  const activeMobileToolsCount =
+    (searchQuery.trim() ? 1 : 0) + (groupMode !== 'workflow' ? 1 : 0);
+
   return (
     <section className="preno-page" aria-label="房務清潔管理">
       {/* Top Date & View Switcher Bar */}
@@ -412,7 +417,7 @@ export function HousekeepingView({
             </button>
           </div>
 
-          <div className="preno-segmented no-print">
+          <div className="preno-segmented desktop-only-flex no-print">
             <button
               type="button"
               className={`preno-seg-btn ${selectedDate === todayISO ? 'active' : ''}`}
@@ -439,7 +444,11 @@ export function HousekeepingView({
 
           <span className="preno-topbar-divider desktop-only-flex" aria-hidden="true" />
 
-          <div className="preno-segmented no-print" role="group" aria-label="房務分組檢視">
+          <div
+            className="preno-segmented desktop-only-flex no-print"
+            role="group"
+            aria-label="房務分組檢視"
+          >
             <button
               id="btn-hk-mode-workflow"
               type="button"
@@ -463,9 +472,27 @@ export function HousekeepingView({
 
         <div className="preno-topbar-right no-print">
           <button
+            id="btn-hk-mobile-tools"
+            type="button"
+            aria-expanded={mobileToolsOpen}
+            className={`mobile-filter-toggle-btn ${
+              mobileToolsOpen || activeMobileToolsCount > 0 ? 'active' : ''
+            }`}
+            onClick={() => setMobileToolsOpen((prev) => !prev)}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span>工具</span>
+            {activeMobileToolsCount > 0 && (
+              <span className="mobile-filter-badge tabular-nums">
+                {activeMobileToolsCount}
+              </span>
+            )}
+          </button>
+
+          <button
             id="btn-hk-print"
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm desktop-only-flex"
             onClick={() => window.print()}
           >
             <Printer size={14} />
@@ -474,7 +501,7 @@ export function HousekeepingView({
         </div>
       </div>
 
-      {/* Filter & Bulk Action Sub-bar */}
+      {/* Filter & Bulk Action Sub-bar (Desktop full inline; Mobile compact single-line pills + collapsible tools) */}
       <div className="preno-hk-subbar no-print">
         <div className="preno-hk-filter-pills">
           <button
@@ -507,7 +534,7 @@ export function HousekeepingView({
           </button>
         </div>
 
-        <div className="preno-search-box" style={{ maxWidth: 230 }}>
+        <div className="preno-search-box desktop-only-flex" style={{ maxWidth: 230 }}>
           <Search size={14} className="preno-search-icon" />
           <input
             type="search"
@@ -528,7 +555,7 @@ export function HousekeepingView({
           )}
         </div>
 
-        <div className="preno-hk-bulk-actions">
+        <div className="preno-hk-bulk-actions desktop-only-flex">
           {counts.dirty + counts.cleaning > 0 && (
             <button
               type="button"
@@ -553,6 +580,103 @@ export function HousekeepingView({
           )}
         </div>
       </div>
+
+      {/* Mobile Collapsible Secondary Tools Panel */}
+      {mobileToolsOpen && (
+        <div className="mobile-tools-drawer no-print" aria-label="房務篩選與批次工具">
+          <div className="mobile-tools-row">
+            <div className="preno-segmented" role="group" aria-label="快速切換日期">
+              <button
+                type="button"
+                className={`preno-seg-btn ${selectedDate === todayISO ? 'active' : ''}`}
+                onClick={() => setSelectedDate(todayISO)}
+              >
+                今天
+              </button>
+              <button
+                type="button"
+                className={`preno-seg-btn ${selectedDate === tomorrowISO ? 'active' : ''}`}
+                onClick={() => setSelectedDate(tomorrowISO)}
+              >
+                明天
+              </button>
+            </div>
+
+            <div className="preno-segmented" role="group" aria-label="房務分組模式">
+              <button
+                type="button"
+                className={`preno-seg-btn ${groupMode === 'workflow' ? 'active' : ''}`}
+                onClick={() => setGroupMode('workflow')}
+              >
+                <ListChecks size={13} />
+                作業動線
+              </button>
+              <button
+                type="button"
+                className={`preno-seg-btn ${groupMode === 'building' ? 'active' : ''}`}
+                onClick={() => setGroupMode('building')}
+              >
+                <Layers size={13} />
+                館別樓層
+              </button>
+            </div>
+          </div>
+
+          <div className="preno-search-box">
+            <Search size={14} className="preno-search-icon" />
+            <input
+              type="search"
+              className="preno-search-input preno-search-sm"
+              placeholder="搜尋房號、房客或備註…"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="preno-search-clear"
+                aria-label="清除搜尋"
+                onClick={() => setSearchQuery('')}
+              >
+                <X size={13} />
+              </button>
+            )}
+          </div>
+
+          <div className="mobile-tools-actions">
+            {counts.dirty + counts.cleaning > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyBulk}
+                onClick={() => void handleBulkCleanAll()}
+              >
+                <CheckCheck size={14} />
+                全部標為已清潔
+              </button>
+            )}
+            {sectionsMap.turnovers.length + sectionsMap.departures.length > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={busyBulk}
+                onClick={() => void handleBulkDirtyTurnovers()}
+              >
+                <Sparkles size={14} />
+                退房房標為待打掃
+              </button>
+            )}
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={14} />
+              列印房務表
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Print-only Header */}
       <div className="print-only-header">

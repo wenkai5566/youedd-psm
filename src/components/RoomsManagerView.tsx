@@ -172,32 +172,32 @@ export function RoomsManagerView({
 
   return (
     <section aria-label="房型與房價管理">
-      <div className="preno-settings-bar">
-        <div style={{ fontSize: 14.5, color: 'var(--ink-secondary)' }}>
+      <div className="preno-settings-bar preno-rooms-toolbar">
+        <div className="preno-rooms-toolbar-count">
           管理中房型：
           <strong className="tabular-nums" style={{ color: 'var(--ink-primary)' }}>
             共 {rooms.length} 間
           </strong>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+        <div className="preno-rooms-toolbar-actions">
           <button
             id="btn-open-room-block"
             type="button"
-            className="btn btn-secondary"
+            className="btn btn-secondary btn-sm"
             onClick={() => onCreateRoomBlock({ startDate: todayISO })}
           >
-            <Lock size={15} />
+            <Lock size={14} />
             新增鎖房
           </button>
 
           <button
             id="btn-add-room"
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary btn-sm"
             onClick={openCreate}
           >
-            <Plus size={16} />
+            <Plus size={15} />
             新增房型
           </button>
         </div>

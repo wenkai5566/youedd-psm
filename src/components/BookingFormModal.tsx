@@ -545,12 +545,14 @@ export function BookingFormModal({
     <NativeModalDialog
       labelledBy="booking-modal-title"
       maxWidth={900}
+      className="is-mobile-sheet"
       onClose={onClose}
     >
       <form
         className="modal-card modal-card-workbench"
         onSubmit={(e) => void handleSubmit(e)}
       >
+        <div className="mobile-sheet-grabber" aria-hidden="true" />
         <div className="modal-header">
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <h2 id="booking-modal-title" style={{ fontSize: 17, fontWeight: 700 }}>

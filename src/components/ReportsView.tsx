@@ -5,6 +5,7 @@ import {
   Download,
   Printer,
   Share2,
+  SlidersHorizontal,
   Users,
   Wallet,
 } from 'lucide-react';
@@ -66,6 +67,7 @@ export function ReportsView({
   const initialBounds = getMonthBounds(nowYear, nowMonth - 1);
   const [startDate, setStartDate] = useState(initialBounds.start);
   const [endDate, setEndDate] = useState(initialBounds.end);
+  const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
 
   /* Sort state for Revenue Room Table */
   const [roomSortKey, setRoomSortKey] = useState<'roomCode' | 'roomNightsSold' | 'occupancyRate' | 'revenue' | 'adr'>('revenue');
@@ -217,7 +219,7 @@ export function ReportsView({
       {/* Top Period & Export Bar */}
       <div className="preno-topbar preno-reports-topbar">
         <div className="preno-topbar-left">
-          <div className="preno-segmented no-print" role="group" aria-label="報表期間快選">
+          <div className="preno-segmented preno-reports-presets no-print" role="group" aria-label="報表期間快選">
             {(
               [
                 { id: 'this_month', label: '本月' },
@@ -237,7 +239,7 @@ export function ReportsView({
             ))}
           </div>
 
-          <div className="preno-report-date-range no-print">
+          <div className="preno-report-date-range desktop-only-flex no-print">
             <div style={{ width: 142 }}>
               <SmartDateInput
                 value={startDate}
@@ -264,9 +266,22 @@ export function ReportsView({
 
         <div className="preno-topbar-right no-print">
           <button
+            id="btn-reports-mobile-tools"
+            type="button"
+            aria-expanded={mobileToolsOpen}
+            className={`mobile-filter-toggle-btn ${
+              mobileToolsOpen || preset === 'custom' ? 'active' : ''
+            }`}
+            onClick={() => setMobileToolsOpen((prev) => !prev)}
+          >
+            <SlidersHorizontal size={14} aria-hidden="true" />
+            <span>區間</span>
+          </button>
+
+          <button
             id="btn-report-export-csv"
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm desktop-only-flex"
             onClick={handleExportCsv}
           >
             <Download size={14} />
@@ -275,7 +290,7 @@ export function ReportsView({
           <button
             id="btn-report-print"
             type="button"
-            className="btn btn-secondary btn-sm"
+            className="btn btn-secondary btn-sm desktop-only-flex"
             onClick={() => window.print()}
           >
             <Printer size={14} />
@@ -283,6 +298,56 @@ export function ReportsView({
           </button>
         </div>
       </div>
+
+      {/* Mobile Collapsible Date Range & Export Drawer */}
+      {mobileToolsOpen && (
+        <div className="mobile-tools-drawer no-print" aria-label="自訂報表區間與匯出">
+          <div className="preno-report-date-range">
+            <SmartDateInput
+              value={startDate}
+              ariaLabel="報表開始日期"
+              onChange={(val) => {
+                setPreset('custom');
+                setStartDate(val);
+              }}
+            />
+            <span className="preno-range-sep">→</span>
+            <SmartDateInput
+              value={endDate}
+              ariaLabel="報表結束日期"
+              onChange={(val) => {
+                setPreset('custom');
+                setEndDate(val);
+              }}
+            />
+          </div>
+          <div className="mobile-tools-actions">
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={handleExportCsv}
+            >
+              <Download size={14} />
+              匯出 CSV
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              onClick={() => window.print()}
+            >
+              <Printer size={14} />
+              列印／PDF
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              onClick={() => setMobileToolsOpen(false)}
+            >
+              完成
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Preno 4 Report Underline Tabs */}
       <div className="preno-underline-tabs no-print" role="tablist" aria-label="報表類型">

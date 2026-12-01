@@ -170,7 +170,7 @@ export function TodayOperationsView({
   return (
     <section className="preno-page" aria-label="今日接待與早餐總覽">
       {/* Date Switcher Top Bar */}
-      <div className="preno-topbar" {...dateSwipe.swipeHandlers}>
+      <div className="preno-topbar preno-today-topbar" {...dateSwipe.swipeHandlers}>
         <div className="preno-topbar-left">
           <div className="preno-date-nav">
             <button
@@ -227,7 +227,10 @@ export function TodayOperationsView({
               onClick={onNavigateHousekeeping}
             >
               <Sparkles size={13} aria-hidden="true" />
-              <span>房務待整理 {pendingHkCount} 間</span>
+              <span className="desktop-only-inline">
+                房務待整理 {pendingHkCount} 間
+              </span>
+              <span className="mobile-only-inline">房務 {pendingHkCount}</span>
               <ArrowRight size={13} aria-hidden="true" />
             </button>
           )}
@@ -270,9 +273,12 @@ export function TodayOperationsView({
         })}
       </div>
 
-      {/* Slim Breakfast & Dietary Summary Line */}
+      {/* Desktop Sticky Breakfast Summary Line (Mobile renders inside scroll area to maximize list viewport) */}
       {breakfastSummary.roomCount > 0 && (
-        <div className="preno-breakfast-line tabular-nums" aria-label="今日早餐份數">
+        <div
+          className="preno-breakfast-line tabular-nums desktop-only-flex"
+          aria-label="今日早餐份數"
+        >
           <div className="preno-breakfast-left">
             <Coffee size={14} color="var(--brand-teal)" />
             <span>
@@ -319,6 +325,38 @@ export function TodayOperationsView({
         style={listSwipe.dragStyle}
         {...listSwipe.swipeHandlers}
       >
+        {/* Mobile Scrollable Compact Breakfast Card */}
+        {breakfastSummary.roomCount > 0 && (
+          <div
+            className="preno-mobile-breakfast-card tabular-nums mobile-only-stack"
+            aria-label="今日早餐份數"
+          >
+            <div className="preno-breakfast-left">
+              <Coffee size={14} color="var(--brand-teal)" />
+              <span>
+                {isToday
+                  ? '今日早餐'
+                  : `${formatShortDateZh(selectedDate, WEEKDAY_ZH)} 早餐`}
+                ：<strong>{breakfastSummary.totalPortions} 份</strong>（
+                {breakfastSummary.roomCount} 間・{breakfastSummary.totalAdults}大
+                {breakfastSummary.totalChildren > 0
+                  ? `${breakfastSummary.totalChildren}小`
+                  : ''}
+                ）
+              </span>
+            </div>
+            {breakfastSummary.dietaryNotes.length > 0 && (
+              <div className="preno-breakfast-notes">
+                {breakfastSummary.dietaryNotes.map((d) => (
+                  <span key={d.bookingId} className="preno-diet-tag">
+                    {d.roomCodes} {d.note}
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {activeGuestList.length === 0 ? (
           <div className="swiss-surface-card">
             <div className="preno-empty-list">
@@ -367,7 +405,7 @@ export function TodayOperationsView({
                 return (
                   <div
                     key={booking.id}
-                    className={`preno-flat-row preno-guest-row swiss-accent-row ${displayStatus.dotClass}`}
+                    className={`preno-flat-row preno-guest-row preno-today-guest-row swiss-accent-row ${displayStatus.dotClass}`}
                     role="button"
                     tabIndex={0}
                     onClick={() => onInspectBooking(booking)}
@@ -378,48 +416,48 @@ export function TodayOperationsView({
                       }
                     }}
                   >
-                    <div className="preno-row-main">
-                      <div>
-                        <div className="preno-row-line1">
-                          {isReturning && (
-                            <Star
-                              size={13}
-                              fill="#F39C12"
-                              color="#F39C12"
-                              style={{ flexShrink: 0 }}
-                            />
-                          )}
-                          <span className="preno-guest-name">
-                            {booking.guestName}
-                          </span>
-                          <span
-                            className={`preno-mini-state is-display-${displayStatus.key}`}
-                          >
-                            {displayStatus.label}
-                          </span>
-                          {booking.bookingSource && (
-                            <span className="preno-source-chip desktop-only-inline">
-                              {BOOKING_SOURCE_LABELS[booking.bookingSource]}
+                    <div className="preno-today-row-top">
+                      <div className="preno-row-main">
+                        <div>
+                          <div className="preno-row-line1">
+                            {isReturning && (
+                              <Star
+                                size={13}
+                                fill="#F39C12"
+                                color="#F39C12"
+                                style={{ flexShrink: 0 }}
+                              />
+                            )}
+                            <span className="preno-guest-name">
+                              {booking.guestName}
                             </span>
-                          )}
-                        </div>
-                        <div className="preno-row-line2 tabular-nums">
-                          <span className="preno-room-chip">{roomCodes}</span>
-                          <span>
-                            {nights}晚・{booking.adults}大
-                            {booking.children > 0 ? `${booking.children}小` : ''}
-                          </span>
-                          {booking.notes && (
-                            <span className="preno-row-note-snippet">
-                              · {booking.notes}
+                            <span
+                              className={`preno-mini-state is-display-${displayStatus.key}`}
+                            >
+                              {displayStatus.label}
                             </span>
-                          )}
+                            {booking.bookingSource && (
+                              <span className="preno-source-chip desktop-only-inline">
+                                {BOOKING_SOURCE_LABELS[booking.bookingSource]}
+                              </span>
+                            )}
+                          </div>
+                          <div className="preno-row-line2 tabular-nums">
+                            <span className="preno-room-chip">{roomCodes}</span>
+                            <span>
+                              {nights}晚・{booking.adults}大
+                              {booking.children > 0 ? `${booking.children}小` : ''}
+                            </span>
+                            {booking.notes && (
+                              <span className="preno-row-note-snippet">
+                                · {booking.notes}
+                              </span>
+                            )}
+                          </div>
                         </div>
                       </div>
-                    </div>
 
-                    <div className="preno-row-right">
-                      <div className="preno-row-money tabular-nums">
+                      <div className="preno-row-money preno-today-row-money tabular-nums">
                         {displayStatus.key === 'overdue' ? (
                           <span className="money-danger">
                             逾期 ${booking.totalAmount.toLocaleString()}
@@ -432,7 +470,9 @@ export function TodayOperationsView({
                           <span className="money-paid">已付清</span>
                         )}
                       </div>
+                    </div>
 
+                    <div className="preno-row-right preno-today-row-actions">
                       {showQuickCheckIn && (
                         <button
                           type="button"
@@ -470,11 +510,13 @@ export function TodayOperationsView({
                         onClick={(e) => e.stopPropagation()}
                       >
                         <Phone size={15} />
+                        <span className="mobile-only-inline">致電</span>
                       </a>
 
                       <ChevronRight
                         size={16}
-                        className="preno-row-chevron no-print"
+                        className="preno-row-chevron no-print desktop-only-inline"
+                        aria-hidden="true"
                       />
                     </div>
                   </div>

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { AppShell } from './components/AppShell';
+import { AppShell, type SettingsTabId } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { BookingDetailDrawer } from './components/BookingDetailDrawer';
 import {
@@ -38,6 +38,9 @@ const DEFAULT_HOME_VIEW: AppView = 'today';
 export default function App() {
   const isDesktop = useMediaQuery('(min-width: 768px)');
   const [activeView, setActiveView] = useState<AppView>(DEFAULT_HOME_VIEW);
+  const [lastMainView, setLastMainView] = useState<AppView>(DEFAULT_HOME_VIEW);
+  const [settingsTabPreset, setSettingsTabPreset] =
+    useState<SettingsTabId>('rooms');
 
   const [todayDate, setTodayDate] = useState<string>(() => getTodayISO());
   const [timelineDisplayMode, setTimelineDisplayMode] =
@@ -111,6 +114,9 @@ export default function App() {
   const handleSelectView = useCallback(
     (nextView: AppView) => {
       setCalendarSheetOpen(false);
+      if (nextView !== 'settings') {
+        setLastMainView(nextView);
+      }
       if (activeView !== nextView) {
         pushNavHistory(nextView, timelineDisplayMode);
       }
@@ -118,6 +124,18 @@ export default function App() {
     },
     [activeView, pushNavHistory, timelineDisplayMode]
   );
+
+  const handleOpenSettingsTab = useCallback(
+    (tab: SettingsTabId) => {
+      setSettingsTabPreset(tab);
+      handleSelectView('settings');
+    },
+    [handleSelectView]
+  );
+
+  const handleBackFromSettings = useCallback(() => {
+    handleSelectView(lastMainView === 'settings' ? 'today' : lastMainView);
+  }, [handleSelectView, lastMainView]);
 
   const handleTimelineDisplayModeChange = useCallback(
     (nextMode: GridDisplayMode) => {
@@ -248,6 +266,8 @@ export default function App() {
       <AppShell
         activeView={activeView}
         onSelectView={handleSelectView}
+        onOpenSettingsTab={handleOpenSettingsTab}
+        onBackFromSettings={handleBackFromSettings}
         onCreateBooking={() => openNewBooking()}
         todayActionCount={todayActionCount}
         dirtyRoomCount={dirtyRoomCount}
@@ -322,6 +342,8 @@ export default function App() {
 
         {activeView === 'settings' && (
           <SettingsView
+            key={settingsTabPreset}
+            initialTab={settingsTabPreset}
             mode={mode}
             currentUser={user}
             rooms={rooms}

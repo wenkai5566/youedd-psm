@@ -13,6 +13,7 @@ import {
   calculateMonthlyStats,
   calculateRoomAllocationStayPrice,
   calculateRoomOptionStayPrice,
+  computeGanttBarGeometry,
   computeTimelineWindowAdjustment,
   derivePaymentStatus,
   doDateRangesOverlap,
@@ -642,5 +643,49 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
     expect(bookingMatchesSearchQuery(stay, '2026-12', roomMap)).toBe(true);
     expect(bookingMatchesSearchQuery(stay, '12/31', roomMap)).toBe(true);
     expect(bookingMatchesSearchQuery(stay, '2027/1/5', roomMap)).toBe(false);
+  });
+
+  it('aligns Gantt bars strictly to occupied stay nights via computeGanttBarGeometry', () => {
+    // Window starts 2026-12-01, 14 cols, 62px/col
+    // 1-night stay on 12/5 (col 4): left = 4*62 + 3 = 251, width = 62 - 6 = 56
+    const oneNight = computeGanttBarGeometry(
+      '2026-12-01',
+      14,
+      '2026-12-05',
+      '2026-12-06',
+      62
+    );
+    expect(oneNight).toEqual({
+      leftPx: 251,
+      widthPx: 56,
+      startsInside: true,
+      endsInside: true,
+    });
+
+    // Back-to-back stay starting 12/6 (col 5): left = 5*62 + 3 = 313 -> exact 6px gap after 251 + 56 = 307
+    const nextNight = computeGanttBarGeometry(
+      '2026-12-01',
+      14,
+      '2026-12-06',
+      '2026-12-08',
+      62
+    );
+    expect(nextNight.leftPx - (oneNight.leftPx + oneNight.widthPx)).toBe(6);
+    expect(nextNight.widthPx).toBe(2 * 62 - 6);
+
+    // Stay clipped at left window boundary: startsInside = false, leftPx = 0
+    const clippedLeft = computeGanttBarGeometry(
+      '2026-12-01',
+      14,
+      '2026-11-29',
+      '2026-12-02',
+      62
+    );
+    expect(clippedLeft).toEqual({
+      leftPx: 0,
+      widthPx: 62 - 3,
+      startsInside: false,
+      endsInside: true,
+    });
   });
 });

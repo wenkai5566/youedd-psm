@@ -1373,3 +1373,43 @@ export function computeTimelineWindowAdjustment(
   return { nextStart, nextTotalDays, deltaLeftCols };
 }
 
+export interface GanttBarGeometry {
+  leftPx: number;
+  widthPx: number;
+  startsInside: boolean;
+  endsInside: boolean;
+}
+
+/**
+ * Computes full-night Gantt bar geometry (1 column = 1 stay night) so each booking
+ * fills only the exact nights occupied, leaving check-out dates completely clean.
+ */
+export function computeGanttBarGeometry(
+  windowStart: string,
+  totalCols: number,
+  startDateISO: string,
+  endDateISO: string,
+  colWidthPx: number
+): GanttBarGeometry {
+  const rawStart = getNightsCount(windowStart, startDateISO);
+  const rawEnd = getNightsCount(windowStart, endDateISO);
+
+  const startsInside = rawStart >= 0;
+  const endsInside = rawEnd <= totalCols;
+
+  const startCol = Math.max(0, rawStart);
+  const endCol = Math.min(totalCols, rawEnd);
+
+  const leftPad = startsInside ? 3 : 0;
+  const rightPad = endsInside ? 3 : 0;
+
+  const leftPx = startCol * colWidthPx + leftPad;
+  const widthPx = Math.max(
+    20,
+    (endCol - startCol) * colWidthPx - leftPad - rightPad
+  );
+
+  return { leftPx, widthPx, startsInside, endsInside };
+}
+
+

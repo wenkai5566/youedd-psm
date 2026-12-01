@@ -31,6 +31,7 @@ import {
 } from '../constants/labels';
 import {
   addDaysISO,
+  computeGanttBarGeometry,
   computeTimelineWindowAdjustment,
   findBookingConflict,
   findRoomBlockConflictForBooking,
@@ -232,7 +233,7 @@ export function RoomTimelineView({
   const pendingScrollActionRef = useRef<PendingScrollAction>({
     kind: 'date',
     dateISO: todayISO,
-    offsetCols: isTabletOrDesktop ? -1 : 0,
+    offsetCols: 0,
     behavior: 'auto',
   });
 
@@ -302,7 +303,7 @@ export function RoomTimelineView({
   const jumpToTimelineDate = useCallback(
     (targetISO: string, smooth = true) => {
       setAnchorDate(targetISO);
-      const offsetCols = isTabletOrDesktop ? -1 : 0;
+      const offsetCols = 0;
       const el = timelineScrollRef.current;
 
       if (displayMode === 'grid' && el) {
@@ -338,14 +339,14 @@ export function RoomTimelineView({
       setVisibleMonthKey(targetISO.slice(0, 7));
       visibleLeftDateRef.current = targetISO;
     },
-    [displayMode, isTabletOrDesktop]
+    [displayMode]
   );
 
   const setDisplayMode = (mode: GridDisplayMode, targetDateISO?: string) => {
     const safeMode = mode === 'floorplan' && !isTabletOrDesktop ? 'grid' : mode;
     if (safeMode === 'grid' && displayMode !== 'grid') {
       const focusDate = targetDateISO ?? anchorDate;
-      const offsetCols = isTabletOrDesktop ? -1 : 0;
+      const offsetCols = 0;
       const start = ganttStartRef.current;
       const total = ganttDaysRef.current;
       const col = getNightsCount(start, focusDate) + offsetCols;
@@ -445,10 +446,7 @@ export function RoomTimelineView({
     if (targetCol >= 2 && targetCol + visibleCols <= ganttDaysRef.current - 4) {
       el.scrollTo({ left: targetCol * cw, behavior: 'smooth' });
     } else {
-      const baseDate = addDaysISO(
-        ganttStartRef.current,
-        firstCol + (isTabletOrDesktop ? 1 : 0)
-      );
+      const baseDate = addDaysISO(ganttStartRef.current, firstCol);
       jumpToTimelineDate(addDaysISO(baseDate, deltaDays), false);
     }
   };
@@ -624,11 +622,11 @@ export function RoomTimelineView({
     return counts;
   }, [ganttDates, activeBookings, roomBlocks]);
 
-  /* Include checkout-morning tails on ganttStartDate for authentic half-day Preno visual */
+  /* Include bookings occupying at least one stay night inside the current rolling window */
   const ganttBookingsByRoom = useMemo(() => {
     const map = new Map<string, Booking[]>();
     for (const b of activeBookings) {
-      if (b.checkOutDate < ganttStartDate || b.checkInDate >= ganttEndExclusive) {
+      if (b.checkOutDate <= ganttStartDate || b.checkInDate >= ganttEndExclusive) {
         continue;
       }
       for (const rid of b.roomIds) {
@@ -643,7 +641,7 @@ export function RoomTimelineView({
   const ganttBlocksByRoom = useMemo(() => {
     const map = new Map<string, RoomBlock[]>();
     for (const blk of roomBlocks) {
-      if (blk.endDate < ganttStartDate || blk.startDate >= ganttEndExclusive) {
+      if (blk.endDate <= ganttStartDate || blk.startDate >= ganttEndExclusive) {
         continue;
       }
       const list = map.get(blk.roomId) || [];
@@ -895,28 +893,22 @@ export function RoomTimelineView({
     { id: 'month', label: '30天' },
   ];
 
-  /* Authentic Half-Day Offset geometry: check-in starts at mid-day (+0.5), check-out ends at mid-day (+0.5) */
-  const computeHalfDayBarStyle = (startDateISO: string, endDateISO: string) => {
-    const rawStart = getNightsCount(ganttStartDate, startDateISO);
-    const rawEnd = getNightsCount(ganttStartDate, endDateISO);
-
-    const startsInside = rawStart >= 0;
-    const endsInside = rawEnd < totalCols;
-
-    const startCol = startsInside ? rawStart + 0.5 : 0;
-    const endCol = endsInside ? rawEnd + 0.5 : totalCols;
-
-    const leftPad = startsInside ? 3 : 1;
-    const rightPad = endsInside ? 3 : 1;
-
-    const leftPx = startCol * colWidthPx + leftPad;
-    const widthPx = Math.max(
-      24,
-      (endCol - startCol) * colWidthPx - leftPad - rightPad
+  /* Full-Night Grid Alignment: 1 column = 1 occupied night (Airbnb / TW B&B standard) */
+  const computeFullNightBarStyle = (startDateISO: string, endDateISO: string) => {
+    const geom = computeGanttBarGeometry(
+      ganttStartDate,
+      totalCols,
+      startDateISO,
+      endDateISO,
+      colWidthPx
     );
     return {
-      left: `${leftPx}px`,
-      width: `${widthPx}px`,
+      left: `${geom.leftPx}px`,
+      width: `${geom.widthPx}px`,
+      borderTopLeftRadius: geom.startsInside ? '6px' : '0px',
+      borderBottomLeftRadius: geom.startsInside ? '6px' : '0px',
+      borderTopRightRadius: geom.endsInside ? '6px' : '0px',
+      borderBottomRightRadius: geom.endsInside ? '6px' : '0px',
     };
   };
 
@@ -1712,7 +1704,7 @@ export function RoomTimelineView({
                           {createRange && (
                             <div
                               className="preno-drag-create-bar tabular-nums"
-                              style={computeHalfDayBarStyle(
+                              style={computeFullNightBarStyle(
                                 createRange.start,
                                 createRange.endExclusive
                               )}
@@ -1733,7 +1725,7 @@ export function RoomTimelineView({
                                   ? 'is-conflict'
                                   : 'is-valid'
                               }`}
-                              style={computeHalfDayBarStyle(
+                              style={computeFullNightBarStyle(
                                 dropPreview.startDate,
                                 dropPreview.endDate
                               )}
@@ -1748,7 +1740,7 @@ export function RoomTimelineView({
                               key={block.id}
                               type="button"
                               className="preno-block-bar"
-                              style={computeHalfDayBarStyle(
+                              style={computeFullNightBarStyle(
                                 block.startDate,
                                 block.endDate
                               )}
@@ -1787,7 +1779,7 @@ export function RoomTimelineView({
                                 className={`preno-booking-bar ${barClass} ${
                                   isGroupHovered ? 'is-linked' : ''
                                 } ${isDragging ? 'is-dragging' : ''}`}
-                                style={computeHalfDayBarStyle(
+                                style={computeFullNightBarStyle(
                                   booking.checkInDate,
                                   booking.checkOutDate
                                 )}

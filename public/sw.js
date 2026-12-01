@@ -1,5 +1,5 @@
 /* Service worker for offline shell support and PWA installation */
-const CACHE_NAME = 'youedd-psm-shell-v14';
+const CACHE_NAME = 'youedd-psm-shell-v15';
 const APP_SHELL_ASSETS = [
   './',
   './manifest.webmanifest',

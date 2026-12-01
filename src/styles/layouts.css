@@ -3942,6 +3942,13 @@
     padding: 5px 8px;
     font-size: 11.5px;
   }
+
+  .preno-booking-bar,
+  .preno-block-bar {
+    padding: 0 5px;
+    font-size: 12px;
+    gap: 3px;
+  }
 }
 
 /* ==================== MONTHLY AVAILABILITY CALENDAR (3-IN-1 查空房) ==================== */

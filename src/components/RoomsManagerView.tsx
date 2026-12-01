@@ -388,7 +388,7 @@ export function RoomsManagerView({
       {modalOpen && (
         <NativeModalDialog
           labelledBy="room-modal-title"
-          maxWidth={640}
+          maxWidth={580}
           onClose={() => setModalOpen(false)}
         >
           <form className="modal-card" onSubmit={(e) => void handleSubmit(e)}>

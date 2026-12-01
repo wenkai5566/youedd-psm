@@ -163,7 +163,7 @@ export function RoomBlockModal({
   return (
     <NativeModalDialog
       labelledBy="room-block-modal-title"
-      maxWidth={560}
+      maxWidth={500}
       onClose={onClose}
     >
       <form

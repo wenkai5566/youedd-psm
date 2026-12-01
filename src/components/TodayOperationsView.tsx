@@ -268,16 +268,19 @@ export function TodayOperationsView({
               回今天
             </button>
           )}
+
+          <div className="desktop-only-flex" style={{ width: 138, marginLeft: 4 }}>
+            <SmartDateInput
+              id="input-today-jump-date"
+              ariaLabel="切換日期"
+              value={selectedDate}
+              className="smart-date-compact"
+              onChange={onChangeDate}
+            />
+          </div>
         </div>
 
         <div className="preno-topbar-right desktop-only-flex">
-          <SmartDateInput
-            id="input-today-jump-date"
-            ariaLabel="切換日期"
-            value={selectedDate}
-            className="smart-date-compact"
-            onChange={onChangeDate}
-          />
           <button
             id="btn-today-new-booking"
             type="button"

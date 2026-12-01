@@ -672,10 +672,10 @@
   flex-shrink: 0;
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  justify-content: flex-start;
+  gap: 8px 16px;
   flex-wrap: wrap;
-  padding: 9px 18px;
+  padding: 9px 20px;
   background-color: #f8fbfb;
   border-bottom: 1px solid var(--border-subtle);
   font-size: 13.5px;
@@ -936,8 +936,8 @@
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
+  justify-content: flex-start;
+  gap: 8px 16px;
   flex-wrap: wrap;
 }
 
@@ -1183,8 +1183,8 @@
   border-bottom: 1px solid var(--border-subtle);
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  justify-content: flex-start;
+  gap: 12px;
   flex-wrap: nowrap;
 }
 
@@ -1195,8 +1195,33 @@
   background-color: var(--bg-surface);
   border-bottom: 1px solid var(--border-subtle);
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
+  justify-content: flex-start;
+  gap: 14px;
+}
+
+.preno-toolbar-divider {
+  width: 1px;
+  height: 22px;
+  background-color: var(--border-subtle);
+  flex-shrink: 0;
+  margin: 0 2px;
+}
+
+.preno-toolbar-left,
+.preno-toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: nowrap;
+}
+
+.preno-toolbar-right {
+  flex: 1;
+  min-width: 0;
+}
+
+.preno-toolbar-cta-end {
+  margin-left: auto;
 }
 
 @media (max-width: 767px) {
@@ -1205,6 +1230,7 @@
     min-height: 44px;
     padding: 0 10px;
     gap: 8px;
+    justify-content: space-between;
     flex-wrap: nowrap;
   }
 
@@ -1212,6 +1238,10 @@
   .preno-toolbar-right {
     flex-wrap: nowrap;
     gap: 6px;
+  }
+
+  .preno-toolbar-right {
+    flex: 0 0 auto;
   }
 
   .preno-step-btn {
@@ -1230,14 +1260,6 @@
   .preno-col-day {
     font-size: 12px;
   }
-}
-
-.preno-toolbar-left,
-.preno-toolbar-right {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
 }
 
 .preno-mobile-month-picker {
@@ -3394,17 +3416,17 @@
 
 /* ==================== BOOKING WORKBENCH & FORM MODALS ==================== */
 .modal-card-workbench {
-  max-width: 1080px;
+  max-width: 900px;
 }
 
 .workbench-modal-body {
-  padding: 18px 22px;
+  padding: 18px 20px;
 }
 
 .booking-workbench-grid {
   display: grid;
-  grid-template-columns: minmax(380px, 1.04fr) minmax(380px, 1fr);
-  gap: 24px;
+  grid-template-columns: minmax(340px, 1.02fr) minmax(340px, 1fr);
+  gap: 20px;
   align-items: start;
 }
 
@@ -3796,8 +3818,13 @@
 /* ==================== SETTINGS & ROOMS MANAGER ==================== */
 .preno-settings-body {
   padding: 20px;
-  max-width: 1080px;
   width: 100%;
+}
+
+.preno-settings-body > * {
+  max-width: 1040px;
+  width: 100%;
+  margin-inline: auto;
 }
 
 .preno-settings-bar {
@@ -3962,7 +3989,7 @@
 }
 
 .preno-cal-shell {
-  max-width: 1140px;
+  max-width: 1040px;
   width: 100%;
   margin: 0 auto;
   display: flex;
@@ -4994,6 +5021,12 @@
   padding: 14px 18px 24px;
   background-color: var(--bg-canvas);
   scroll-padding-bottom: calc(64px + env(safe-area-inset-bottom, 0px));
+}
+
+.swiss-page-body > * {
+  max-width: 1040px;
+  width: 100%;
+  margin-inline: auto;
 }
 
 .swiss-surface-card {

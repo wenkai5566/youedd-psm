@@ -532,7 +532,7 @@ export function BookingFormModal({
   return (
     <NativeModalDialog
       labelledBy="booking-modal-title"
-      maxWidth={1080}
+      maxWidth={900}
       onClose={onClose}
     >
       <form

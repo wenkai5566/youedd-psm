@@ -1047,6 +1047,10 @@ export function RoomTimelineView({
         </div>
 
         <div className="preno-toolbar-right">
+          {displayMode !== 'calendar' && isTabletOrDesktop && (
+            <span className="preno-toolbar-divider" aria-hidden="true" />
+          )}
+
           {/* Desktop Column-Density Zoom Switcher (7天|14天|30天); Mobile uses continuous swipe */}
           {displayMode === 'grid' && isTabletOrDesktop && (
             <div className="preno-range-group" role="tablist" aria-label="欄寬密度">
@@ -1107,7 +1111,7 @@ export function RoomTimelineView({
           <button
             id="btn-grid-new-booking"
             type="button"
-            className="btn btn-primary preno-topbar-cta desktop-only-flex"
+            className="btn btn-primary preno-topbar-cta preno-toolbar-cta-end desktop-only-flex"
             onClick={() => onCreateBookingAt({ checkInDate: anchorDate })}
           >
             <Plus size={15} />

@@ -6,6 +6,8 @@ import {
 } from '../constants/seedData';
 import {
   addDaysISO,
+  bookingMatchesDateFilter,
+  bookingMatchesSearchQuery,
   buildConfirmationMessageZh,
   calculateBreakfastSummary,
   calculateMonthlyStats,
@@ -19,6 +21,7 @@ import {
   findConflictForRoomBlock,
   findReturningGuestByPhone,
   findRoomBlockConflictForBooking,
+  formatStayRangeZh,
   formatTaiwanPhone,
   getBalanceDue,
   getBookingDisplayStatus,
@@ -610,5 +613,34 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
     expect(addDaysISO(trimmed!.nextStart, 120 + trimmed!.deltaLeftCols)).toBe(
       addDaysISO(start, 120)
     );
+  });
+
+  it('formats stay ranges with explicit years and matches bookings by date or search query', () => {
+    const weekdays = ['日', '一', '二', '三', '四', '五', '六'] as const;
+    expect(formatStayRangeZh('2026-12-05', '2026-12-06', weekdays)).toBe(
+      '2026/12/5(六) → 12/6(日)'
+    );
+    expect(formatStayRangeZh('2026-12-31', '2027-01-02', weekdays)).toBe(
+      '2026/12/31(四) → 2027/1/2(六)'
+    );
+
+    const stay = sampleBooking({
+      roomIds: ['room-a'],
+      guestName: '林美玲',
+      guestPhone: '0912-345-678',
+      checkInDate: '2026-12-31',
+      checkOutDate: '2027-01-02',
+    });
+
+    // Night occupancy check: Dec 31 and Jan 1 occupied; Jan 2 checkout day is not
+    expect(bookingMatchesDateFilter(stay, '2026-12-31')).toBe(true);
+    expect(bookingMatchesDateFilter(stay, '2027-01-01')).toBe(true);
+    expect(bookingMatchesDateFilter(stay, '2027-01-02')).toBe(false);
+
+    const roomMap = new Map(INITIAL_XINYUE_ROOMS.map((r) => [r.id, r]));
+    expect(bookingMatchesSearchQuery(stay, '2027/1/1', roomMap)).toBe(true);
+    expect(bookingMatchesSearchQuery(stay, '2026-12', roomMap)).toBe(true);
+    expect(bookingMatchesSearchQuery(stay, '12/31', roomMap)).toBe(true);
+    expect(bookingMatchesSearchQuery(stay, '2027/1/5', roomMap)).toBe(false);
   });
 });

@@ -928,6 +928,111 @@
   color: var(--brand-teal-ink);
 }
 
+/* ==================== BOOKINGS DATE / MONTH FILTER BAR ==================== */
+.preno-bookings-filterbar {
+  flex-shrink: 0;
+  padding: 8px 20px;
+  background-color: var(--bg-canvas);
+  border-bottom: 1px solid var(--border-subtle);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  flex-wrap: wrap;
+}
+
+.preno-bookings-filter-hint {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-muted);
+}
+
+.preno-bookings-date-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.preno-month-select {
+  height: 30px;
+  min-height: 30px;
+  padding: 0 26px 0 9px;
+  font-size: 12.5px;
+  font-weight: 600;
+  width: auto;
+  border-radius: var(--radius-pill);
+  border-color: var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+}
+
+.preno-month-select.is-active {
+  border-color: var(--brand-teal);
+  background-color: var(--brand-teal-soft);
+  color: var(--brand-teal-ink);
+}
+
+.preno-date-filter-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-strong);
+  background-color: var(--bg-surface);
+  color: var(--ink-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.preno-date-filter-pill.is-active {
+  border-color: var(--brand-teal);
+  background-color: var(--brand-teal-soft);
+  color: var(--brand-teal-ink);
+}
+
+.preno-date-clear-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  height: 30px;
+  padding: 0 9px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border-subtle);
+  background-color: var(--bg-surface);
+  color: var(--ink-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.preno-date-clear-btn:hover {
+  color: var(--ink-primary);
+  border-color: var(--border-strong);
+}
+
+.preno-bookings-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.preno-bookings-month-group {
+  overflow: hidden;
+}
+
+@media (max-width: 767px) {
+  .preno-bookings-filterbar {
+    padding: 8px 12px;
+    gap: 8px;
+  }
+}
+
 .preno-money.is-muted {
   color: var(--ink-muted);
   font-weight: 500;
@@ -1098,33 +1203,9 @@
   .preno-grid-toolbar {
     height: 44px;
     min-height: 44px;
-    max-height: 48px;
     padding: 0 10px;
     gap: 8px;
     flex-wrap: nowrap;
-    overflow: hidden;
-    transition: max-height 180ms var(--ease-out),
-      min-height 180ms var(--ease-out),
-      height 180ms var(--ease-out),
-      opacity 150ms var(--ease-out),
-      border-color 150ms var(--ease-out);
-  }
-
-  .preno-grid-toolbar.is-mobile-hidden:not(:has(:focus-visible)) {
-    height: 0;
-    min-height: 0;
-    max-height: 0;
-    padding-top: 0;
-    padding-bottom: 0;
-    border-bottom-color: transparent;
-    opacity: 0;
-    pointer-events: none;
-  }
-
-  @media (prefers-reduced-motion: reduce) {
-    .preno-grid-toolbar {
-      transition: none;
-    }
   }
 
   .preno-toolbar-left,

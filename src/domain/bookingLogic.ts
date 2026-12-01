@@ -964,6 +964,114 @@ export function formatShortDateZh(dateISO: string, weekdays: readonly string[]):
 }
 
 /**
+ * Formats a check-in -> check-out stay range with explicit year on check-in
+ * (and on check-out as well when the stay crosses a calendar year boundary).
+ * Example: `2026/12/5(六) → 12/6(日)`, or `2026/12/31(四) → 2027/1/2(六)`.
+ */
+export function formatStayRangeZh(
+  checkInISO: string,
+  checkOutISO: string,
+  weekdays: readonly string[]
+): string {
+  if (!isValidDateISO(checkInISO) || !isValidDateISO(checkOutISO)) {
+    return `${checkInISO} → ${checkOutISO}`;
+  }
+  const inDate = parseDateISO(checkInISO);
+  const outDate = parseDateISO(checkOutISO);
+  const inPart = `${inDate.getFullYear()}/${inDate.getMonth() + 1}/${inDate.getDate()}(${weekdays[inDate.getDay()]})`;
+  const outPart =
+    inDate.getFullYear() === outDate.getFullYear()
+      ? `${outDate.getMonth() + 1}/${outDate.getDate()}(${weekdays[outDate.getDay()]})`
+      : `${outDate.getFullYear()}/${outDate.getMonth() + 1}/${outDate.getDate()}(${weekdays[outDate.getDay()]})`;
+  return `${inPart} → ${outPart}`;
+}
+
+/**
+ * Returns true if the booking occupies the given calendar night (YYYY-MM-DD).
+ */
+export function bookingMatchesDateFilter(
+  booking: Pick<Booking, 'checkInDate' | 'checkOutDate'>,
+  filterDateISO: string
+): boolean {
+  if (!isValidDateISO(filterDateISO)) {
+    return true;
+  }
+  return booking.checkInDate <= filterDateISO && booking.checkOutDate > filterDateISO;
+}
+
+/**
+ * Matches a booking against free-text queries covering guest name, phone, notes,
+ * transfer last 4 digits, room codes/names, and flexible date formats (YYYY/M/D, M/D, YYYY-MM).
+ */
+export function bookingMatchesSearchQuery(
+  booking: Pick<
+    Booking,
+    | 'guestName'
+    | 'guestPhone'
+    | 'notes'
+    | 'transferLastFour'
+    | 'roomIds'
+    | 'checkInDate'
+    | 'checkOutDate'
+  >,
+  rawQuery: string,
+  roomMap: ReadonlyMap<string, Pick<Room, 'code' | 'name'>>
+): boolean {
+  const q = rawQuery.trim().toLowerCase();
+  if (!q) {
+    return true;
+  }
+
+  const roomText = booking.roomIds
+    .map((rid) => {
+      const r = roomMap.get(rid);
+      return r ? `${r.code} ${r.name}`.toLowerCase() : rid.toLowerCase();
+    })
+    .join(' ');
+
+  if (
+    booking.guestName.toLowerCase().includes(q) ||
+    booking.guestPhone.toLowerCase().includes(q) ||
+    booking.notes.toLowerCase().includes(q) ||
+    (booking.transferLastFour || '').toLowerCase().includes(q) ||
+    roomText.includes(q)
+  ) {
+    return true;
+  }
+
+  // Exact full-date query (e.g. 2026/12/5, 2026-12-05, 20261205) -> match occupied night
+  const parsedDate = parseFlexibleDateInput(q);
+  if (parsedDate) {
+    return bookingMatchesDateFilter(booking, parsedDate);
+  }
+
+  // Partial month or M/D query (e.g. 2026/12, 2026-12, 12/5, 12/05)
+  const normalizedQ = q.replace(/\./g, '/').replace(/-/g, '/');
+  const inDate = isValidDateISO(booking.checkInDate)
+    ? parseDateISO(booking.checkInDate)
+    : null;
+  const outDate = isValidDateISO(booking.checkOutDate)
+    ? parseDateISO(booking.checkOutDate)
+    : null;
+  if (inDate && outDate) {
+    const inFull = `${inDate.getFullYear()}/${inDate.getMonth() + 1}/${inDate.getDate()}`;
+    const inPadded = booking.checkInDate.replace(/-/g, '/');
+    const outFull = `${outDate.getFullYear()}/${outDate.getMonth() + 1}/${outDate.getDate()}`;
+    const outPadded = booking.checkOutDate.replace(/-/g, '/');
+    if (
+      inFull.includes(normalizedQ) ||
+      inPadded.includes(normalizedQ) ||
+      outFull.includes(normalizedQ) ||
+      outPadded.includes(normalizedQ)
+    ) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+/**
  * Builds deterministic Firestore lock document IDs for atomic room-night locking.
  */
 export function buildNightLockId(roomId: string, nightDateISO: string): string {

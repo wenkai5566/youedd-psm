@@ -211,7 +211,6 @@ export function RoomTimelineView({
   } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMoveConfirm | null>(null);
   const [movingBusy, setMovingBusy] = useState(false);
-  const [mobileToolbarCollapsed, setMobileToolbarCollapsed] = useState(false);
 
   const colWidthPx = isTabletOrDesktop
     ? scale === 'month'
@@ -223,12 +222,7 @@ export function RoomTimelineView({
   const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
 
   const suppressNextClickRef = useRef(false);
-  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
-  const lastGridScrollTopRef = useRef(0);
-  const scrollYAnchorRef = useRef(0);
-  const lastGridScrollLeftRef = useRef(0);
-  const toolbarLockUntilRef = useRef(0);
   const prevColWidthRef = useRef(colWidthPx);
   const visibleLeftDateRef = useRef(todayISO);
   const ganttStartRef = useRef(windowStart);
@@ -248,9 +242,6 @@ export function RoomTimelineView({
     ganttStartRef.current = windowStart;
     ganttDaysRef.current = windowDays;
   }, [colWidthPx, roomColWidthPx, windowStart, windowDays]);
-
-  const isMobileToolbarHidden =
-    !isTabletOrDesktop && displayMode === 'grid' && mobileToolbarCollapsed;
 
   const syncVisibleMetrics = useCallback(
     (el: HTMLDivElement) => {
@@ -373,9 +364,6 @@ export function RoomTimelineView({
       };
       setVisibleMonthKey(focusDate.slice(0, 7));
       visibleLeftDateRef.current = focusDate;
-      lastGridScrollTopRef.current = 0;
-      scrollYAnchorRef.current = 0;
-      setMobileToolbarCollapsed(false);
     }
     setLocalDisplayMode(safeMode);
     onDisplayModeChange?.(safeMode);
@@ -536,7 +524,6 @@ export function RoomTimelineView({
       const col = Math.max(0, getNightsCount(windowStart, keepDate));
       prevColWidthRef.current = colWidthPx;
       el.scrollLeft = col * colWidthPx;
-      lastGridScrollLeftRef.current = el.scrollLeft;
       syncVisibleMetrics(el);
       return;
     }
@@ -547,7 +534,6 @@ export function RoomTimelineView({
 
     if (action.kind === 'delta') {
       el.scrollLeft = Math.max(0, el.scrollLeft + action.deltaPx);
-      lastGridScrollLeftRef.current = el.scrollLeft;
       syncVisibleMetrics(el);
       return;
     }
@@ -561,7 +547,6 @@ export function RoomTimelineView({
       el.scrollTo({ left: targetPx, behavior: 'smooth' });
     } else {
       el.scrollLeft = targetPx;
-      lastGridScrollLeftRef.current = targetPx;
       syncVisibleMetrics(el);
     }
   }, [
@@ -956,13 +941,8 @@ export function RoomTimelineView({
       }`}
       aria-label="房況時間軸"
     >
-      {/* Clean Top Utility Bar (Single compact row on Mobile; Pixel-locked 60px on Desktop) */}
-      <div
-        ref={toolbarRef}
-        className={`preno-grid-toolbar ${
-          isMobileToolbarHidden ? 'is-mobile-hidden' : ''
-        }`}
-      >
+      {/* Clean Top Utility Bar (Single compact 44px row on Mobile; Pixel-locked 60px on Desktop) */}
+      <div className="preno-grid-toolbar">
         <div className="preno-toolbar-left">
           {displayMode === 'grid' && !isTabletOrDesktop ? (
             <>
@@ -1518,69 +1498,8 @@ export function RoomTimelineView({
             ref={timelineScrollRef}
             onScroll={(e) => {
               if (popover) setPopover(null);
-              const el = e.currentTarget;
-              const x = el.scrollLeft;
-              const deltaX = x - lastGridScrollLeftRef.current;
-              lastGridScrollLeftRef.current = x;
-
               /* Update visible month / today indicator & extend right edge seamlessly without shifting scrollLeft */
-              evaluateTimelineBuffer(el, false);
-
-              if (isTabletOrDesktop) return;
-              const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
-              // Clamp scrollTop so rubber-band overscroll at top/bottom never flips direction
-              const y = Math.max(0, Math.min(el.scrollTop, maxScroll));
-              const now = Date.now();
-              if (now < toolbarLockUntilRef.current) {
-                lastGridScrollTopRef.current = y;
-                scrollYAnchorRef.current = y;
-                return;
-              }
-              const prevY = lastGridScrollTopRef.current;
-              const deltaY = y - prevY;
-              lastGridScrollTopRef.current = y;
-
-              /* Never collapse/expand toolbar during horizontal swiping */
-              if (Math.abs(deltaX) > Math.abs(deltaY)) {
-                scrollYAnchorRef.current = y;
-                return;
-              }
-
-              if (y <= 8) {
-                scrollYAnchorRef.current = y;
-                if (mobileToolbarCollapsed) {
-                  setMobileToolbarCollapsed(false);
-                  toolbarLockUntilRef.current = now + 260;
-                }
-                return;
-              }
-
-              /* Reset cumulative anchor whenever vertical scroll reverses direction */
-              const anchorDelta = y - scrollYAnchorRef.current;
-              if (
-                (deltaY > 0 && anchorDelta < 0) ||
-                (deltaY < 0 && anchorDelta > 0)
-              ) {
-                scrollYAnchorRef.current = prevY;
-              }
-              const travelY = y - scrollYAnchorRef.current;
-
-              if (travelY > 14 && y > 28 && !mobileToolbarCollapsed) {
-                if (
-                  toolbarRef.current &&
-                  document.activeElement instanceof HTMLElement &&
-                  toolbarRef.current.contains(document.activeElement)
-                ) {
-                  document.activeElement.blur();
-                }
-                setMobileToolbarCollapsed(true);
-                scrollYAnchorRef.current = y;
-                toolbarLockUntilRef.current = now + 260;
-              } else if (travelY < -14 && mobileToolbarCollapsed) {
-                setMobileToolbarCollapsed(false);
-                scrollYAnchorRef.current = y;
-                toolbarLockUntilRef.current = now + 260;
-              }
+              evaluateTimelineBuffer(e.currentTarget, false);
             }}
           >
             <div

@@ -294,11 +294,11 @@ export function TodayOperationsView({
           <button
             id="btn-today-new-booking"
             type="button"
-            className="btn btn-primary"
+            className="btn btn-primary preno-topbar-cta"
             onClick={onCreateBooking}
           >
-            <Plus size={16} />
-            新增訂房
+            <Plus size={15} />
+            <span>新增訂房</span>
           </button>
         </div>
       </div>

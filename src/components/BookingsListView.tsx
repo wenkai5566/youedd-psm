@@ -184,11 +184,11 @@ export function BookingsListView({
         <button
           id="btn-list-new-booking"
           type="button"
-          className="btn btn-primary desktop-only-flex"
+          className="btn btn-primary preno-topbar-cta desktop-only-flex"
           onClick={onCreateBooking}
         >
-          <Plus size={16} />
-          新增訂房
+          <Plus size={15} />
+          <span>新增訂房</span>
         </button>
       </div>
 

@@ -204,9 +204,14 @@ export function RoomTimelineView({
   } | null>(null);
   const [pendingMove, setPendingMove] = useState<PendingMoveConfirm | null>(null);
   const [movingBusy, setMovingBusy] = useState(false);
+  const [mobileToolbarCollapsed, setMobileToolbarCollapsed] = useState(false);
 
   const suppressNextClickRef = useRef(false);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
+  const lastGridScrollTopRef = useRef(0);
+  const toolbarLockUntilRef = useRef(0);
+  const isMobileToolbarHidden =
+    !isTabletOrDesktop && displayMode === 'grid' && mobileToolbarCollapsed;
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
   const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
@@ -731,7 +736,11 @@ export function RoomTimelineView({
       aria-label="房況時間軸"
     >
       {/* Pure Preno Single White Top Utility Bar */}
-      <div className="preno-grid-toolbar">
+      <div
+        className={`preno-grid-toolbar ${
+          isMobileToolbarHidden ? 'is-mobile-hidden' : ''
+        }`}
+      >
         <div className="preno-toolbar-left">
           {displayMode !== 'calendar' && (
             <div className="preno-date-pill-group">
@@ -789,7 +798,7 @@ export function RoomTimelineView({
           <span className="preno-period-label tabular-nums">{periodTitle}</span>
 
           {displayMode !== 'calendar' && (
-            <div className="desktop-only-flex" style={{ width: 146 }}>
+            <div className="desktop-only-flex" style={{ width: 138 }}>
               <SmartDateInput
                 id="input-grid-jump-date"
                 ariaLabel="跳轉日期"
@@ -799,100 +808,9 @@ export function RoomTimelineView({
               />
             </div>
           )}
-
-          {/* Inline Guest Search with Live Jump Dropdown (Preno Native Top Bar) */}
-          <div className="preno-grid-search desktop-only-flex">
-            <Search size={15} className="preno-search-icon" />
-            <input
-              id="input-grid-search"
-              name="gridGuestSearch"
-              type="search"
-              autoComplete="off"
-              aria-label="搜尋旅客或電話"
-              className="input preno-search-input preno-search-sm"
-              placeholder="搜尋旅客或電話…"
-              value={searchQuery}
-              onFocus={() => setSearchFocused(true)}
-              onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
-              onChange={(e) => setSearchQuery(e.target.value)}
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                className="preno-search-clear"
-                aria-label="清除搜尋"
-                onClick={() => setSearchQuery('')}
-              >
-                <X size={13} />
-              </button>
-            )}
-            {searchFocused && searchQuery.trim() && (
-              <div className="preno-search-dropdown">
-                {searchMatches.length === 0 ? (
-                  <div className="preno-search-empty">查無符合訂房</div>
-                ) : (
-                  searchMatches.map((b) => {
-                    const codes = b.roomIds
-                      .map((rid) => roomMap.get(rid)?.code || rid)
-                      .join('+');
-                    return (
-                      <button
-                        key={b.id}
-                        type="button"
-                        className="preno-search-hit"
-                        onMouseDown={(e) => {
-                          e.preventDefault();
-                          setAnchorDate(b.checkInDate);
-                          setSearchQuery('');
-                          setSearchFocused(false);
-                          onInspectBooking(b);
-                        }}
-                      >
-                        <div>
-                          <strong>{b.guestName}</strong>
-                          <div className="preno-search-hit-sub tabular-nums">
-                            {codes}・{formatShortDateZh(b.checkInDate, WEEKDAY_ZH)}
-                          </div>
-                        </div>
-                        <span className="preno-search-hit-phone tabular-nums">
-                          {b.guestPhone}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </div>
         </div>
 
         <div className="preno-toolbar-right">
-          {/* Preno Native 4 Color View Pills */}
-          {displayMode === 'grid' && (
-            <div className="preno-view-pills desktop-only-flex" role="tablist" aria-label="格線著色模式">
-              {(
-                [
-                  { id: 'status', label: '住房狀態' },
-                  { id: 'groups', label: '團體' },
-                  { id: 'payments', label: '收款狀態' },
-                  { id: 'guests', label: '老顧客' },
-                ] as Array<{ id: PrenoColorMode; label: string }>
-              ).map((m) => (
-                <button
-                  key={m.id}
-                  id={`btn-preno-mode-${m.id}`}
-                  type="button"
-                  role="tab"
-                  aria-selected={colorMode === m.id}
-                  className={`preno-pill-tab ${colorMode === m.id ? 'active' : ''}`}
-                  onClick={() => setColorMode(m.id)}
-                >
-                  {m.label}
-                </button>
-              ))}
-            </div>
-          )}
-
           {/* Range Switcher (Mobile: 5天|7天|14天; Desktop: 7天|14天|30天) */}
           {displayMode === 'grid' && (
             <div className="preno-range-group" role="tablist" aria-label="天數範圍">
@@ -963,7 +881,7 @@ export function RoomTimelineView({
           <button
             id="btn-grid-new-booking"
             type="button"
-            className="btn btn-primary btn-sm desktop-only-flex"
+            className="btn btn-primary preno-topbar-cta desktop-only-flex"
             onClick={() => onCreateBookingAt({ checkInDate: anchorDate })}
           >
             <Plus size={15} />
@@ -971,6 +889,98 @@ export function RoomTimelineView({
           </button>
         </div>
       </div>
+
+      {/* Desktop Secondary Bar (aligned 46px height with Today / Bookings / Settings underline tabs) */}
+      {displayMode === 'grid' && (
+        <div className="preno-grid-subbar desktop-only-flex">
+          <div className="preno-grid-search">
+            <Search size={15} className="preno-search-icon" />
+            <input
+              id="input-grid-search"
+              name="gridGuestSearch"
+              type="search"
+              autoComplete="off"
+              aria-label="搜尋旅客或電話"
+              className="input preno-search-input preno-search-sm"
+              placeholder="搜尋旅客或電話…"
+              value={searchQuery}
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => window.setTimeout(() => setSearchFocused(false), 160)}
+              onChange={(e) => setSearchQuery(e.target.value)}
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                className="preno-search-clear"
+                aria-label="清除搜尋"
+                onClick={() => setSearchQuery('')}
+              >
+                <X size={13} />
+              </button>
+            )}
+            {searchFocused && searchQuery.trim() && (
+              <div className="preno-search-dropdown">
+                {searchMatches.length === 0 ? (
+                  <div className="preno-search-empty">查無符合訂房</div>
+                ) : (
+                  searchMatches.map((b) => {
+                    const codes = b.roomIds
+                      .map((rid) => roomMap.get(rid)?.code || rid)
+                      .join('+');
+                    return (
+                      <button
+                        key={b.id}
+                        type="button"
+                        className="preno-search-hit"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          setAnchorDate(b.checkInDate);
+                          setSearchQuery('');
+                          setSearchFocused(false);
+                          onInspectBooking(b);
+                        }}
+                      >
+                        <div>
+                          <strong>{b.guestName}</strong>
+                          <div className="preno-search-hit-sub tabular-nums">
+                            {codes}・{formatShortDateZh(b.checkInDate, WEEKDAY_ZH)}
+                          </div>
+                        </div>
+                        <span className="preno-search-hit-phone tabular-nums">
+                          {b.guestPhone}
+                        </span>
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="preno-view-pills" role="tablist" aria-label="格線著色模式">
+            {(
+              [
+                { id: 'status', label: '住房狀態' },
+                { id: 'groups', label: '團體' },
+                { id: 'payments', label: '收款狀態' },
+                { id: 'guests', label: '老顧客' },
+              ] as Array<{ id: PrenoColorMode; label: string }>
+            ).map((m) => (
+              <button
+                key={m.id}
+                id={`btn-preno-mode-${m.id}`}
+                type="button"
+                role="tab"
+                aria-selected={colorMode === m.id}
+                className={`preno-pill-tab ${colorMode === m.id ? 'active' : ''}`}
+                onClick={() => setColorMode(m.id)}
+              >
+                {m.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* ==================== 3-IN-1 查空房 AVAILABILITY VIEW ==================== */}
       {displayMode === 'calendar' ? (
@@ -1256,8 +1266,34 @@ export function RoomTimelineView({
           <div
             className="preno-grid-frame"
             ref={timelineScrollRef}
-            onScroll={() => {
+            onScroll={(e) => {
               if (popover) setPopover(null);
+              if (isTabletOrDesktop) return;
+              const el = e.currentTarget;
+              const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
+              // Clamp scrollTop so rubber-band overscroll at top/bottom never flips direction
+              const y = Math.max(0, Math.min(el.scrollTop, maxScroll));
+              const now = Date.now();
+              if (now < toolbarLockUntilRef.current) {
+                lastGridScrollTopRef.current = y;
+                return;
+              }
+              const delta = y - lastGridScrollTopRef.current;
+              lastGridScrollTopRef.current = y;
+              if (y <= 8) {
+                if (mobileToolbarCollapsed) {
+                  setMobileToolbarCollapsed(false);
+                  toolbarLockUntilRef.current = now + 260;
+                }
+                return;
+              }
+              if (delta > 10 && y > 36 && !mobileToolbarCollapsed) {
+                setMobileToolbarCollapsed(true);
+                toolbarLockUntilRef.current = now + 260;
+              } else if (delta < -14 && mobileToolbarCollapsed) {
+                setMobileToolbarCollapsed(false);
+                toolbarLockUntilRef.current = now + 260;
+              }
             }}
           >
             <div

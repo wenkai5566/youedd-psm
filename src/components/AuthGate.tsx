@@ -1,5 +1,7 @@
-import { LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
+import { useState, type FormEvent } from 'react';
+import { Eye, EyeOff, Lock, LogOut, ShieldAlert, ShieldCheck } from 'lucide-react';
 import { APP_BRAND } from '../constants/labels';
+import { verifyDemoCredentials } from '../domain/demoAuth';
 import type { DemoSignInAccount } from '../services/repository';
 import type { BackendMode, StaffUser } from '../types/domain';
 
@@ -22,6 +24,36 @@ export function AuthGate({
   onSignInWithGoogle,
   onSignOut,
 }: AuthGateProps) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+
+  const handleDemoSignIn = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+    setSubmitting(true);
+
+    try {
+      const ok = await verifyDemoCredentials(username, password);
+      if (!ok) {
+        // Brief delay to discourage rapid brute-force attempts
+        await new Promise((resolve) => window.setTimeout(resolve, 250));
+        setErrorMsg('帳號或密碼錯誤，請重新確認後再試。');
+        return;
+      }
+
+      await onSignInWithGoogle({
+        email: allowedEmails[0] || 'owner@xinyue.tw',
+        displayName: '羅管家（負責人）',
+      });
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   if (!authReady) {
     return (
       <main className="auth-screen">
@@ -109,102 +141,113 @@ export function AuthGate({
           </div>
         </div>
 
-        <div className="alert-box alert-info">
-          <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 2 }} />
-          <div>
-            內部專用系統：請使用已列於白名單之 Google 帳號登入，所有旅客資料皆受權限規則嚴格保護並跨裝置即時同步。
-          </div>
-        </div>
-
         {mode === 'firebase' ? (
-          <button
-            id="btn-google-signin"
-            type="button"
-            className="google-btn"
-            onClick={() => void onSignInWithGoogle()}
-          >
-            <GoogleColorIcon />
-            使用 Google 帳號登入
-          </button>
-        ) : (
           <>
             <button
-              id="btn-google-signin-demo"
+              id="btn-google-signin"
               type="button"
               className="google-btn"
-              onClick={() =>
-                void onSignInWithGoogle({
-                  email: allowedEmails[0] || 'owner@xinyue.tw',
-                  displayName: '羅管家（負責人）',
-                })
-              }
+              onClick={() => void onSignInWithGoogle()}
             >
               <GoogleColorIcon />
-              使用 Google 帳號登入（授權預覽）
+              使用 Google 帳號登入
             </button>
 
-            <div className="demo-divider">本機預覽模式｜切換測試帳號</div>
+            <div className="alert-box alert-info">
+              <ShieldCheck size={18} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                內部專用系統：請使用已列於白名單之 Google 帳號登入，所有旅客資料皆受權限規則嚴格保護並跨裝置即時同步。
+              </div>
+            </div>
+          </>
+        ) : (
+          <>
+            <form
+              id="form-demo-signin"
+              className="auth-form"
+              onSubmit={(e) => void handleDemoSignIn(e)}
+            >
+              <div className="field-group">
+                <label htmlFor="demo-username" className="field-label">
+                  管理員帳號
+                </label>
+                <input
+                  id="demo-username"
+                  name="username"
+                  type="text"
+                  className="input"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
+                  enterKeyHint="next"
+                  placeholder="請輸入管理員帳號"
+                  value={username}
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (errorMsg) setErrorMsg(null);
+                  }}
+                  required
+                />
+              </div>
 
-            <div className="demo-account-list">
-              <button
-                id="btn-demo-staff-1"
-                type="button"
-                className="demo-account-btn"
-                onClick={() =>
-                  void onSignInWithGoogle({
-                    email: allowedEmails[0] || 'owner@xinyue.tw',
-                    displayName: '羅管家（負責人）',
-                  })
-                }
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>羅管家（負責人）</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-tertiary)' }}>
-                    {allowedEmails[0] || 'owner@xinyue.tw'}
-                  </div>
+              <div className="field-group">
+                <label htmlFor="demo-password" className="field-label">
+                  登入密碼
+                </label>
+                <div className="auth-password-wrap">
+                  <input
+                    id="demo-password"
+                    name="password"
+                    type={showPassword ? 'text' : 'password'}
+                    className="input auth-password-input"
+                    autoComplete="current-password"
+                    enterKeyHint="done"
+                    placeholder="請輸入登入密碼"
+                    value={password}
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (errorMsg) setErrorMsg(null);
+                    }}
+                    required
+                  />
+                  <button
+                    id="btn-toggle-password"
+                    type="button"
+                    className="auth-password-toggle"
+                    aria-label={showPassword ? '隱藏密碼' : '顯示密碼'}
+                    aria-pressed={showPassword}
+                    onClick={() => setShowPassword((prev) => !prev)}
+                  >
+                    {showPassword ? <EyeOff size={17} /> : <Eye size={17} />}
+                  </button>
                 </div>
-                <span className="pill pill-confirmed">白名單授權</span>
-              </button>
+              </div>
+
+              {errorMsg && (
+                <div role="alert" className="alert-box alert-danger">
+                  <ShieldAlert size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+                  <span>{errorMsg}</span>
+                </div>
+              )}
 
               <button
-                id="btn-demo-staff-2"
-                type="button"
-                className="demo-account-btn"
-                onClick={() =>
-                  void onSignInWithGoogle({
-                    email: allowedEmails[1] || 'frontdesk@xinyue.tw',
-                    displayName: '林櫃檯（房務人員）',
-                  })
-                }
+                id="btn-demo-signin-submit"
+                type="submit"
+                className="btn btn-primary btn-lg"
+                disabled={submitting}
+                style={{ width: '100%' }}
               >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>林櫃檯（房務人員）</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-tertiary)' }}>
-                    {allowedEmails[1] || 'frontdesk@xinyue.tw'}
-                  </div>
-                </div>
-                <span className="pill pill-confirmed">白名單授權</span>
+                <Lock size={16} />
+                {submitting ? '驗證中…' : '登入系統'}
               </button>
+            </form>
 
-              <button
-                id="btn-demo-unauthorized"
-                type="button"
-                className="demo-account-btn demo-account-blocked"
-                onClick={() =>
-                  void onSignInWithGoogle({
-                    email: 'visitor.unlisted@gmail.com',
-                    displayName: '未授權外部帳號',
-                  })
-                }
-              >
-                <div>
-                  <div style={{ fontWeight: 700, fontSize: 13.5 }}>測試未授權 Google 帳號</div>
-                  <div style={{ fontSize: 12, color: 'var(--ink-tertiary)' }}>
-                    visitor.unlisted@gmail.com
-                  </div>
-                </div>
-                <span className="pill pill-cancelled">模擬阻擋</span>
-              </button>
+            <div className="alert-box alert-info auth-footnote">
+              <ShieldCheck size={17} style={{ flexShrink: 0, marginTop: 2 }} />
+              <div>
+                內部專用訂房管理系統，僅限授權管理人員登入操作。
+              </div>
             </div>
           </>
         )}

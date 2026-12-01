@@ -44,7 +44,7 @@ const STORAGE_KEY_BLOCKS = 'xinyue_pms_v9_blocks';
 const STORAGE_KEY_ACCESS = 'xinyue_pms_v9_access';
 const STORAGE_KEY_HOLIDAYS = 'xinyue_pms_v9_holidays';
 const STORAGE_KEY_REMITTANCE = 'xinyue_pms_v9_remittance';
-const STORAGE_KEY_AUTH = 'xinyue_pms_v9_auth';
+const STORAGE_KEY_AUTH = 'xinyue_pms_v10_auth';
 const SYNC_CHANNEL_NAME = 'xinyue_pms_realtime_sync_v9';
 
 function readJson<T>(key: string, fallback: () => T): T {

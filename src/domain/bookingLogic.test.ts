@@ -897,5 +897,15 @@ describe('Preno 2026 commercial features (housekeeping, reports, CSV, remittance
     expect(msg).toContain('0911-222-333');
     expect(msg).toContain('請於入住前一日聯繫山區路況。');
   });
+
+  it('verifies SHA-256 hashing and rejects invalid or empty demo gate credentials', async () => {
+    const { sha256Hex, verifyDemoCredentials } = await import('./demoAuth');
+    // NIST standard SHA-256 vector for "abc"
+    await expect(sha256Hex('abc')).resolves.toBe(
+      'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad'
+    );
+    await expect(verifyDemoCredentials('', '')).resolves.toBe(false);
+    await expect(verifyDemoCredentials('admin', 'wrongpass')).resolves.toBe(false);
+  });
 });
 

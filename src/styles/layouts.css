@@ -116,6 +116,50 @@
   background-color: var(--danger-bg);
 }
 
+.auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.auth-password-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.auth-password-input {
+  width: 100%;
+  padding-right: 44px;
+}
+
+.auth-password-toggle {
+  position: absolute;
+  right: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+
+.auth-password-toggle:hover {
+  color: var(--ink-primary);
+  background-color: var(--bg-subtle);
+}
+
+.auth-footnote {
+  font-size: 13px;
+}
+
 /* ==================== PURE PRENO APP SHELL ==================== */
 .preno-shell {
   height: 100dvh;

@@ -686,6 +686,78 @@
   background-color: #ffffff;
 }
 
+.preno-hk-row {
+  min-height: 56px;
+  padding: 10px 16px 10px 18px;
+}
+
+.preno-hk-room-code {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.preno-hk-ctx-active {
+  color: var(--ink-secondary);
+  font-weight: 600;
+}
+
+.preno-hk-ctx-vacant {
+  color: var(--ink-muted);
+}
+
+.preno-hk-room-type {
+  color: var(--ink-faint);
+}
+
+.desktop-only-inline {
+  display: inline;
+}
+
+@media (max-width: 767px) {
+  .desktop-only-inline {
+    display: none;
+  }
+}
+
+.preno-hk-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 32px;
+  padding: 0 11px;
+  border-radius: var(--radius-sm);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 120ms var(--ease-out), border-color 120ms var(--ease-out), color 120ms var(--ease-out);
+}
+
+.preno-hk-toggle-btn.is-action {
+  background-color: var(--brand-teal-soft);
+  border: 1px solid var(--brand-teal);
+  color: var(--brand-teal-ink);
+}
+
+.preno-hk-toggle-btn.is-action:hover {
+  background-color: var(--brand-teal);
+  color: #ffffff;
+}
+
+.preno-hk-toggle-btn.is-clean {
+  background-color: transparent;
+  border: 1px solid var(--border-subtle);
+  color: var(--ink-muted);
+}
+
+.preno-hk-toggle-btn.is-clean:hover {
+  border-color: var(--border-strong);
+  background-color: var(--bg-canvas);
+  color: var(--ink-secondary);
+}
+
 .preno-breakfast-left {
   display: flex;
   align-items: center;
@@ -1139,33 +1211,6 @@
   border-radius: var(--radius-pill);
   background-color: var(--status-overdue-soft);
   color: var(--status-overdue-fg);
-}
-
-.preno-hk-toggle-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 38px;
-  padding: 0 14px;
-  border-radius: var(--radius-pill);
-  border: 1px solid transparent;
-  font-size: 13.5px;
-  font-weight: 600;
-  cursor: pointer;
-  white-space: nowrap;
-  flex-shrink: 0;
-}
-
-.preno-hk-toggle-btn.is-dirty {
-  background-color: var(--status-awaiting-soft);
-  border-color: var(--tone-awaiting-border);
-  color: var(--status-awaiting-fg);
-}
-
-.preno-hk-toggle-btn.is-clean {
-  background-color: var(--brand-teal-soft);
-  border-color: #b5eae5;
-  color: var(--brand-teal-ink);
 }
 
 /* ==================== AUTHENTIC PRENO GRID (TIMELINE) ==================== */

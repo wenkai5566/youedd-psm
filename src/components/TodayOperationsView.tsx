@@ -451,120 +451,149 @@ export function TodayOperationsView({
                 </div>
               </div>
             ) : (
-              <div className="dense-rooms-wrap">
-                <div className="dense-hk-hint">
-                  點選任一房間列即可快速切換「待打掃 ↔ 已清潔」（右側顯示{' '}
-                  {isToday ? '今日' : formatShortDateZh(selectedDate, WEEKDAY_ZH)} 動態）
-                </div>
+              <div className="preno-bookings-groups">
+                {hkGroups.map((group) => {
+                  const groupDirty = group.items.filter(
+                    (r) => r.housekeepingStatus === 'dirty'
+                  ).length;
 
-                <div className="dense-rooms-grid">
-                  {hkGroups.map((group) => {
-                    const groupDirty = group.items.filter(
-                      (r) => r.housekeepingStatus === 'dirty'
-                    ).length;
+                  return (
+                    <section
+                      key={group.building}
+                      className="preno-bookings-month-group swiss-surface-card"
+                      aria-label={group.title}
+                    >
+                      <div className="preno-list-section-header">
+                        <span>{group.title}</span>
+                        <span className="swiss-section-meta tabular-nums">
+                          {groupDirty > 0
+                            ? `待打掃 ${groupDirty} / ${group.items.length} 間`
+                            : `${group.items.length} 間全淨`}
+                        </span>
+                      </div>
 
-                    return (
-                      <section
-                        key={group.building}
-                        className="dense-room-card"
-                        aria-label={group.title}
-                      >
-                        <div className="dense-room-card-head">
-                          <span className="dense-room-card-title">
-                            {group.title}
-                          </span>
-                          <span className="dense-room-card-meta tabular-nums">
-                            {groupDirty > 0
-                              ? `待打掃 ${groupDirty} / ${group.items.length} 間`
-                              : `${group.items.length} 間全淨`}
-                          </span>
-                        </div>
+                      <div className="preno-flat-list">
+                        {group.items.map((room) => {
+                          const ctx = roomContextMap.get(room.id);
+                          const isDirty = room.housekeepingStatus === 'dirty';
+                          const isTurnover = Boolean(
+                            ctx?.departing && ctx?.arriving
+                          );
 
-                        <div className="dense-room-list">
-                          {group.items.map((room) => {
-                            const ctx = roomContextMap.get(room.id);
-                            const isDirty = room.housekeepingStatus === 'dirty';
-                            const isTurnover = Boolean(
-                              ctx?.departing && ctx?.arriving
+                          const emptyLabel = isToday ? '今日空房' : '當日空房';
+                          let contextText = emptyLabel;
+                          if (ctx?.block) {
+                            contextText = `鎖房：${ctx.block.reason}`;
+                          } else if (isTurnover) {
+                            contextText = `退→入 ${ctx?.arriving?.guestName ?? ''}`;
+                          } else if (ctx?.departing) {
+                            contextText = `退 ${ctx.departing.guestName}`;
+                          } else if (ctx?.arriving) {
+                            contextText = `入 ${ctx.arriving.guestName}`;
+                          } else if (ctx?.staying) {
+                            contextText = `續住 ${ctx.staying.guestName}`;
+                          }
+
+                          const accentClass = isDirty
+                            ? isTurnover
+                              ? 'dot-red'
+                              : 'dot-amber'
+                            : 'dot-gray';
+                          const stateClass = isDirty
+                            ? isTurnover
+                              ? 'state-overdue'
+                              : 'state-awaiting'
+                            : 'state-checked_in';
+                          const stateLabel = isDirty
+                            ? isTurnover
+                              ? '交接優先'
+                              : '待打掃'
+                            : '已清潔';
+
+                          const handleToggle = () => {
+                            void onToggleHousekeeping(
+                              room.id,
+                              isDirty ? 'clean' : 'dirty'
                             );
+                          };
 
-                            const emptyLabel = isToday ? '今日空房' : '當日空房';
-                            let contextText = emptyLabel;
-                            if (ctx?.block) {
-                              contextText = `鎖房：${ctx.block.reason}`;
-                            } else if (isTurnover) {
-                              contextText = `退→入 ${ctx?.arriving?.guestName ?? ''}`;
-                            } else if (ctx?.departing) {
-                              contextText = `退 ${ctx.departing.guestName}`;
-                            } else if (ctx?.arriving) {
-                              contextText = `入 ${ctx.arriving.guestName}`;
-                            } else if (ctx?.staying) {
-                              contextText = `續住 ${ctx.staying.guestName}`;
-                            }
-
-                            const tone = isDirty
-                              ? isTurnover
-                                ? 'overdue'
-                                : 'awaiting'
-                              : 'clean';
-
-                            return (
-                              <button
-                                key={room.id}
-                                type="button"
-                                aria-pressed={isDirty}
-                                className={`dense-room-row tone-${tone}`}
-                                title={`${room.name}｜${isDirty ? '待打掃（點擊標為已清潔）' : '已清潔（點擊標為待打掃）'}｜${contextText}`}
-                                onClick={() =>
-                                  void onToggleHousekeeping(
-                                    room.id,
-                                    isDirty ? 'clean' : 'dirty'
-                                  )
+                          return (
+                            <div
+                              key={room.id}
+                              role="button"
+                              tabIndex={0}
+                              aria-pressed={isDirty}
+                              className={`preno-flat-row preno-guest-row preno-hk-row swiss-accent-row ${accentClass}`}
+                              title={`${room.name}｜${stateLabel}（點擊切換）｜${contextText}`}
+                              onClick={handleToggle}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  handleToggle();
                                 }
-                              >
-                                <div className="dense-row-left">
-                                  <span className="dense-floor-pill tabular-nums">
-                                    {room.floorLabel}
-                                  </span>
-                                  <strong className="dense-room-name">
-                                    {room.code}
-                                  </strong>
-                                </div>
+                              }}
+                            >
+                              <div className="preno-row-left">
+                                <div className="preno-row-text">
+                                  <div className="preno-row-title">
+                                    <span className="swiss-inline-room-pill tabular-nums">
+                                      {room.floorLabel}
+                                    </span>
+                                    <strong className="preno-hk-room-code">
+                                      {room.code}
+                                    </strong>
+                                    <span
+                                      className={`preno-mini-state ${stateClass}`}
+                                    >
+                                      {stateLabel}
+                                    </span>
+                                  </div>
 
-                                <div className="dense-row-right">
-                                  <span
-                                    className={`dense-row-detail ${
-                                      contextText === emptyLabel ? 'is-vacant' : ''
-                                    }`}
-                                  >
-                                    {contextText}
-                                  </span>
-
-                                  <span className={`dense-status-pill tone-${tone}`}>
-                                    {isDirty ? (
-                                      <Sparkles size={11} aria-hidden="true" />
-                                    ) : (
-                                      <Check
-                                        size={11}
-                                        strokeWidth={2.8}
-                                        aria-hidden="true"
-                                      />
-                                    )}
-                                    {isDirty
-                                      ? isTurnover
-                                        ? '交接優先'
-                                        : '待打掃'
-                                      : '已清潔'}
-                                  </span>
+                                  <div className="preno-row-sub">
+                                    <span
+                                      className={
+                                        contextText === emptyLabel
+                                          ? 'preno-hk-ctx-vacant'
+                                          : 'preno-hk-ctx-active'
+                                      }
+                                    >
+                                      {contextText}
+                                    </span>
+                                    <span className="desktop-only-inline preno-hk-room-type">
+                                      ・{room.roomType}
+                                    </span>
+                                  </div>
                                 </div>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      </section>
-                    );
-                  })}
-                </div>
+                              </div>
+
+                              <div className="preno-row-right">
+                                <button
+                                  type="button"
+                                  className={`preno-hk-toggle-btn ${
+                                    isDirty ? 'is-action' : 'is-clean'
+                                  }`}
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleToggle();
+                                  }}
+                                >
+                                  {isDirty ? (
+                                    <>
+                                      <Check size={14} strokeWidth={2.5} />
+                                      <span>標為已清潔</span>
+                                    </>
+                                  ) : (
+                                    <span>設為待打掃</span>
+                                  )}
+                                </button>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </section>
+                  );
+                })}
               </div>
             )
           ) : currentList.length === 0 ? (

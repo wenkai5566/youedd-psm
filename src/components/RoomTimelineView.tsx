@@ -556,12 +556,17 @@ export function RoomTimelineView({
     syncVisibleMetrics,
   ]);
 
-  /* Finalize horizontal drag-to-book */
+  /* Finalize horizontal multi-day drag-to-book (single clicks fall through to cell onClick) */
   useEffect(() => {
     if (!dragCreate) {
       return undefined;
     }
     const handleWindowMouseUp = () => {
+      if (dragCreate.anchorDate === dragCreate.currentDate) {
+        setDragCreate(null);
+        return;
+      }
+
       const start =
         dragCreate.anchorDate <= dragCreate.currentDate
           ? dragCreate.anchorDate
@@ -571,18 +576,22 @@ export function RoomTimelineView({
           ? dragCreate.currentDate
           : dragCreate.anchorDate;
       const checkOutDate = addDaysISO(endInclusive, 1);
+      const roomId = dragCreate.roomId;
 
       suppressNextClickRef.current = true;
       window.setTimeout(() => {
         suppressNextClickRef.current = false;
-      }, 60);
+      }, 120);
 
       setDragCreate(null);
-      onCreateBookingAt({
-        roomIds: [dragCreate.roomId],
-        checkInDate: start,
-        checkOutDate,
-      });
+      /* Defer past mouseup/click so native <dialog closedby="any"> does not light-dismiss */
+      window.setTimeout(() => {
+        onCreateBookingAt({
+          roomIds: [roomId],
+          checkInDate: start,
+          checkOutDate,
+        });
+      }, 0);
     };
 
     window.addEventListener('mouseup', handleWindowMouseUp);
@@ -1581,7 +1590,9 @@ export function RoomTimelineView({
                     const isDirty = room.housekeepingStatus === 'dirty';
 
                     const createRange =
-                      dragCreate && dragCreate.roomId === room.id
+                      dragCreate &&
+                      dragCreate.roomId === room.id &&
+                      dragCreate.anchorDate !== dragCreate.currentDate
                         ? {
                             start:
                               dragCreate.anchorDate <= dragCreate.currentDate

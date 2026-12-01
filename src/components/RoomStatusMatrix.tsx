@@ -1,14 +1,10 @@
 import { Lock } from 'lucide-react';
 import {
   BOOKING_STATUS_LABELS,
-  BUILDING_LABELS,
   HOUSEKEEPING_LABELS,
 } from '../constants/labels';
 import { getDepositTrackingState } from '../domain/bookingLogic';
-import {
-  getShortRoomLabel,
-  groupRoomsBySwissLayout,
-} from '../domain/roomLayout';
+import { groupRoomsByBuilding } from '../domain/roomLayout';
 import type { Booking, Room, RoomBlock } from '../types/domain';
 
 interface RoomStatusMatrixProps {
@@ -23,7 +19,7 @@ interface RoomStatusMatrixProps {
   onInspectRoomBlock: (block: RoomBlock) => void;
 }
 
-type MatrixTone =
+type RowTone =
   | 'vacant'
   | 'confirmed'
   | 'checked_in'
@@ -36,7 +32,7 @@ function resolveRoomTone(
   staying: Booking | undefined,
   block: RoomBlock | undefined,
   todayISO: string
-): { tone: MatrixTone; statusLabel: string } {
+): { tone: RowTone; statusLabel: string } {
   if (!staying && block) {
     return { tone: 'blocked', statusLabel: '鎖房' };
   }
@@ -60,9 +56,9 @@ function resolveRoomTone(
 }
 
 /**
- * Option A — Swiss Crisp Room Status Matrix (Preno × Apple HIG):
- * Displays all rooms in a clean, zero-scroll floor-banded matrix with subtle soft fills
- * and solid left accent bars. Shared across Mobile Floorplan and Calendar Day Details.
+ * Option 2 — Linear / Preno Compact Dense Single-Row Room Status List:
+ * Dynamically grouped by building (2-column side-by-side on wide containers, single column on mobile).
+ * Scales cleanly to any room count with zero truncation of long room names or guest names.
  */
 export function RoomStatusMatrix({
   rooms,
@@ -75,122 +71,116 @@ export function RoomStatusMatrix({
   onInspectBooking,
   onInspectRoomBlock,
 }: RoomStatusMatrixProps) {
-  const { xinyueRows, extraXinyue, allYoude } = groupRoomsBySwissLayout(rooms);
-
-  const renderTile = (room: Room, isYoude = false) => {
-    const staying = stayMap.get(room.id);
-    const departing = departMap?.get(room.id);
-    const activeBlock = blockMap.get(room.id);
-    const isDirty = room.housekeepingStatus === 'dirty';
-    const { tone, statusLabel } = resolveRoomTone(staying, activeBlock, todayISO);
-    const displayCode = isYoude ? getShortRoomLabel(room) : room.code;
-
-    const handleClick = () => {
-      if (!staying && activeBlock) {
-        onInspectRoomBlock(activeBlock);
-        return;
-      }
-      if (staying) {
-        onInspectBooking(staying);
-        return;
-      }
-      onSelectVacant(room);
-    };
-
-    const tooltip = staying
-      ? `${room.name}｜${statusLabel}：${staying.guestName}`
-      : activeBlock
-        ? `${room.name}｜鎖房：${activeBlock.reason}`
-        : `${room.name}｜空房（${HOUSEKEEPING_LABELS[room.housekeepingStatus]}）`;
-
-    return (
-      <button
-        key={room.id}
-        type="button"
-        className={`swiss-room-tile tone-${tone} ${isYoude ? 'is-wide' : ''}`}
-        title={tooltip}
-        onClick={handleClick}
-      >
-        <div className="swiss-room-top">
-          <strong className="swiss-room-code">{displayCode}</strong>
-          {isDirty && (
-            <span
-              className="swiss-dirty-dot"
-              title="待清掃"
-              aria-label="待清掃"
-            />
-          )}
-        </div>
-
-        {staying ? (
-          <div className="swiss-room-body">
-            <span className="swiss-room-status">{statusLabel}</span>
-            <span className="swiss-room-guest">{staying.guestName}</span>
-          </div>
-        ) : activeBlock ? (
-          <div className="swiss-room-body">
-            <span className="swiss-room-status is-lock">
-              <Lock size={10} aria-hidden="true" />
-              鎖房
-            </span>
-            <span className="swiss-room-guest">{activeBlock.reason}</span>
-          </div>
-        ) : (
-          <div className="swiss-room-body">
-            {departing ? (
-              <span className="swiss-room-turnover">上午退</span>
-            ) : null}
-            <span className="swiss-room-vacant">空房</span>
-          </div>
-        )}
-      </button>
-    );
-  };
+  const groups = groupRoomsByBuilding(rooms);
 
   return (
-    <div className={`swiss-matrix-wrap ${compact ? 'is-compact' : ''}`}>
-      {(xinyueRows.length > 0 || extraXinyue.length > 0) && (
-        <section className="swiss-section" aria-label={BUILDING_LABELS.xinyue}>
-          <div className="swiss-section-title">
-            <span>{BUILDING_LABELS.xinyue}</span>
-          </div>
+    <div className={`dense-rooms-wrap ${compact ? 'is-compact' : ''}`}>
+      <div className="dense-rooms-grid">
+        {groups.map((group) => {
+          const vacantInGroup = group.items.filter(
+            (r) => !stayMap.has(r.id) && !blockMap.has(r.id)
+          ).length;
 
-          <div className="swiss-floor-stack">
-            {xinyueRows.map((row) => (
-              <div key={row.floor} className="swiss-floor-row">
-                <span className="swiss-floor-badge tabular-nums">
-                  {row.floor}
+          return (
+            <section
+              key={group.building}
+              className="dense-room-card"
+              aria-label={group.title}
+            >
+              <div className="dense-room-card-head">
+                <span className="dense-room-card-title">{group.title}</span>
+                <span className="dense-room-card-meta tabular-nums">
+                  空 {vacantInGroup} / {group.items.length} 間
                 </span>
-                <div
-                  className={`swiss-floor-tiles cols-${Math.min(4, Math.max(3, row.items.length))}`}
-                >
-                  {row.items.map((room) => renderTile(room, false))}
-                </div>
               </div>
-            ))}
 
-            {extraXinyue.length > 0 && (
-              <div className="swiss-floor-row">
-                <span className="swiss-floor-badge">增</span>
-                <div className="swiss-floor-tiles cols-4">
-                  {extraXinyue.map((room) => renderTile(room, false))}
-                </div>
+              <div className="dense-room-list">
+                {group.items.map((room) => {
+                  const staying = stayMap.get(room.id);
+                  const departing = departMap?.get(room.id);
+                  const activeBlock = blockMap.get(room.id);
+                  const isDirty = room.housekeepingStatus === 'dirty';
+                  const { tone, statusLabel } = resolveRoomTone(
+                    staying,
+                    activeBlock,
+                    todayISO
+                  );
+
+                  const handleClick = () => {
+                    if (!staying && activeBlock) {
+                      onInspectRoomBlock(activeBlock);
+                      return;
+                    }
+                    if (staying) {
+                      onInspectBooking(staying);
+                      return;
+                    }
+                    onSelectVacant(room);
+                  };
+
+                  const tooltip = staying
+                    ? `${room.name}｜${statusLabel}：${staying.guestName}`
+                    : activeBlock
+                      ? `${room.name}｜鎖房：${activeBlock.reason}`
+                      : `${room.name}｜空房（${HOUSEKEEPING_LABELS[room.housekeepingStatus]}）`;
+
+                  return (
+                    <button
+                      key={room.id}
+                      type="button"
+                      className={`dense-room-row tone-${tone}`}
+                      title={tooltip}
+                      onClick={handleClick}
+                    >
+                      <div className="dense-row-left">
+                        <span className="dense-floor-pill tabular-nums">
+                          {room.floorLabel}
+                        </span>
+                        <strong className="dense-room-name">{room.code}</strong>
+                        {isDirty && (
+                          <span
+                            className="swiss-dirty-dot"
+                            title="待清掃"
+                            aria-label="待清掃"
+                          />
+                        )}
+                        {!staying && !activeBlock && departing && (
+                          <span className="dense-turnover-tag">上午退</span>
+                        )}
+                      </div>
+
+                      <div className="dense-row-right">
+                        {staying ? (
+                          <span className="dense-row-detail">
+                            {staying.guestName}
+                          </span>
+                        ) : activeBlock ? (
+                          <span className="dense-row-detail is-muted">
+                            {activeBlock.reason}
+                          </span>
+                        ) : (
+                          <span className="dense-row-detail is-vacant tabular-nums">
+                            {room.rateTiers
+                              ? `${room.standardCapacity}~${room.maxCapacity}人`
+                              : `${room.standardCapacity}人`}
+                          </span>
+                        )}
+
+                        <span className={`dense-status-pill tone-${tone}`}>
+                          {!staying && activeBlock && (
+                            <Lock size={10} aria-hidden="true" />
+                          )}
+                          {statusLabel}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
               </div>
-            )}
-          </div>
-        </section>
-      )}
-
-      {allYoude.length > 0 && (
-        <section className="swiss-section" aria-label={BUILDING_LABELS.youde}>
-          <div className="swiss-section-title">
-            <span>{BUILDING_LABELS.youde}</span>
-          </div>
-          <div className="swiss-youde-grid">
-            {allYoude.map((room) => renderTile(room, true))}
-          </div>
-        </section>
-      )}
+            </section>
+          );
+        })}
+      </div>
     </div>
   );
 }

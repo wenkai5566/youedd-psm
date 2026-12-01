@@ -1,55 +1,36 @@
-import type { Room } from '../types/domain';
+import { BUILDING_LABELS } from '../constants/labels';
+import type { BuildingZone, Room } from '../types/domain';
 
-export const XINYUE_FLOOR_LAYOUT: ReadonlyArray<{
-  floor: string;
-  codes: readonly string[];
-}> = [
-  { floor: '3F', codes: ['E', 'E1', 'F'] },
-  { floor: '2F', codes: ['C', 'C1', 'D', 'D1'] },
-  { floor: '1F', codes: ['A', 'A1', 'B', 'B1'] },
-];
-
-export const YOUDE_ROOM_ORDER = [
-  '獨棟別墅',
-  '獨棟木屋',
-  '景觀四人兩房木屋',
-  '景觀4人木屋',
-] as const;
-
-export function getShortRoomLabel(room: Room): string {
-  if (room.code === '景觀四人兩房木屋') return '景觀四人兩房';
-  return room.code;
+export interface BuildingRoomGroup {
+  building: BuildingZone;
+  title: string;
+  items: Room[];
 }
 
-export function groupRoomsBySwissLayout(rooms: Room[]) {
-  const byCode = new Map(rooms.map((r) => [r.code, r]));
-  const placedIds = new Set<string>();
+/**
+ * Dynamically groups rooms by building zone while preserving their configured order.
+ * Zero hardcoded room codes or floor counts — scales cleanly from 5 to 100+ rooms.
+ */
+export function groupRoomsByBuilding(rooms: Room[]): BuildingRoomGroup[] {
+  const xinyue = rooms.filter((r) => r.building === 'xinyue');
+  const youde = rooms.filter((r) => r.building === 'youde');
+  const groups: BuildingRoomGroup[] = [];
 
-  const takeRoom = (code: string): Room | undefined => {
-    const found = byCode.get(code);
-    if (found) placedIds.add(found.id);
-    return found;
-  };
+  if (xinyue.length > 0) {
+    groups.push({
+      building: 'xinyue',
+      title: BUILDING_LABELS.xinyue,
+      items: xinyue,
+    });
+  }
 
-  const xinyueRows = XINYUE_FLOOR_LAYOUT.map((row) => ({
-    floor: row.floor,
-    items: row.codes.map(takeRoom).filter((r): r is Room => Boolean(r)),
-  })).filter((row) => row.items.length > 0);
+  if (youde.length > 0) {
+    groups.push({
+      building: 'youde',
+      title: BUILDING_LABELS.youde,
+      items: youde,
+    });
+  }
 
-  const youdePrimary = YOUDE_ROOM_ORDER.map(takeRoom).filter((r): r is Room =>
-    Boolean(r)
-  );
-
-  const extraXinyue = rooms.filter(
-    (r) => r.building === 'xinyue' && !placedIds.has(r.id)
-  );
-  const extraYoude = rooms.filter(
-    (r) => r.building === 'youde' && !placedIds.has(r.id)
-  );
-
-  return {
-    xinyueRows,
-    extraXinyue,
-    allYoude: [...youdePrimary, ...extraYoude],
-  };
+  return groups;
 }

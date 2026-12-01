@@ -1,9 +1,5 @@
 import { Check, Lock } from 'lucide-react';
-import { BUILDING_LABELS } from '../constants/labels';
-import {
-  getShortRoomLabel,
-  groupRoomsBySwissLayout,
-} from '../domain/roomLayout';
+import { groupRoomsByBuilding } from '../domain/roomLayout';
 import type { Room } from '../types/domain';
 
 export interface RoomPickerConflict {
@@ -22,9 +18,9 @@ interface SwissRoomPickerMatrixProps {
 }
 
 /**
- * Dense Swiss Floor-Banded 15-Room Picker Matrix (Preno × Apple HIG):
- * Mirrors RoomStatusMatrix floor layout (3F/2F/1F + Youde 2×2) so hosts use
- * one consistent spatial map across Floorplan, Calendar, Booking Form, and Room Block.
+ * Option 2 — Linear / Preno Compact Dense Single-Row Room Picker:
+ * Dynamically grouped by building with zero hardcoded room codes.
+ * Keeps long room names, capacities, nightly rates, and conflict guest names 100% readable.
  */
 export function SwissRoomPickerMatrix({
   rooms,
@@ -34,119 +30,121 @@ export function SwissRoomPickerMatrix({
   showRate = true,
   onToggleRoom,
 }: SwissRoomPickerMatrixProps) {
-  const { xinyueRows, extraXinyue, allYoude } = groupRoomsBySwissLayout(rooms);
+  const groups = groupRoomsByBuilding(rooms);
   const selectedSet = new Set(selectedRoomIds);
 
-  const renderTile = (room: Room, isYoude = false) => {
-    const isSelected = selectedSet.has(room.id);
-    const conflict = conflictMap?.get(room.id);
-    const isBlocked = conflict?.kind === 'block';
-    const isDisabled = Boolean(conflict) && !isSelected && !allowSelectConflicted;
-
-    const toneClass = isSelected
-      ? 'tone-selected'
-      : conflict
-        ? isBlocked
-          ? 'tone-blocked'
-          : 'tone-conflicted'
-        : 'tone-vacant';
-
-    const displayCode = isYoude ? getShortRoomLabel(room) : room.code;
-    const tooltip = conflict
-      ? isBlocked
-        ? `${room.name}｜${conflict.detail}`
-        : `${room.name}｜已預訂：${conflict.detail}`
-      : `${room.name}（${room.rateTiers ? `${room.standardCapacity}~${room.maxCapacity}人` : `${room.standardCapacity}人`}）`;
-
-    const subText = conflict
-      ? conflict.shortLabel || (isBlocked ? '鎖房' : conflict.detail)
-      : showRate
-        ? room.rateTiers
-          ? `$${room.standardRate.toLocaleString()}起`
-          : `$${room.standardRate.toLocaleString()}`
-        : room.rateTiers
-          ? `${room.standardCapacity}~${room.maxCapacity}人`
-          : `${room.standardCapacity}人`;
-
-    return (
-      <button
-        key={room.id}
-        type="button"
-        disabled={isDisabled}
-        aria-pressed={isSelected}
-        className={`swiss-pick-tile ${toneClass} ${isYoude ? 'is-wide' : ''}`}
-        title={tooltip}
-        onClick={() => onToggleRoom(room.id)}
-      >
-        <div className="swiss-room-top">
-          <strong className="swiss-room-code">{displayCode}</strong>
-          {isSelected ? (
-            <span className="swiss-pick-check" aria-hidden="true">
-              <Check size={11} strokeWidth={3} />
-            </span>
-          ) : conflict ? (
-            <span className="swiss-pick-state">
-              {isBlocked ? <Lock size={10} aria-hidden="true" /> : '已訂'}
-            </span>
-          ) : null}
-        </div>
-        <span className="swiss-pick-sub tabular-nums">{subText}</span>
-      </button>
-    );
-  };
-
   return (
-    <div className="swiss-matrix-wrap is-picker">
-      {(xinyueRows.length > 0 || extraXinyue.length > 0) && (
-        <div className="swiss-section">
-          <div className="swiss-section-title">
-            <span>{BUILDING_LABELS.xinyue}</span>
-            <span className="swiss-section-meta tabular-nums">
-              {xinyueRows.reduce((s, r) => s + r.items.length, 0) +
-                extraXinyue.length}{' '}
-              間
-            </span>
-          </div>
+    <div className="dense-rooms-wrap is-picker">
+      <div className="dense-rooms-grid">
+        {groups.map((group) => (
+          <section
+            key={group.building}
+            className="dense-room-card"
+            aria-label={group.title}
+          >
+            <div className="dense-room-card-head">
+              <span className="dense-room-card-title">{group.title}</span>
+              <span className="dense-room-card-meta tabular-nums">
+                {group.items.length} 間
+              </span>
+            </div>
 
-          <div className="swiss-floor-stack">
-            {xinyueRows.map((row) => (
-              <div key={row.floor} className="swiss-floor-row">
-                <span className="swiss-floor-badge tabular-nums">
-                  {row.floor}
-                </span>
-                <div
-                  className={`swiss-floor-tiles cols-${Math.min(4, Math.max(3, row.items.length))}`}
-                >
-                  {row.items.map((room) => renderTile(room, false))}
-                </div>
-              </div>
-            ))}
+            <div className="dense-room-list">
+              {group.items.map((room) => {
+                const isSelected = selectedSet.has(room.id);
+                const conflict = conflictMap?.get(room.id);
+                const isBlocked = conflict?.kind === 'block';
+                const isDisabled =
+                  Boolean(conflict) && !isSelected && !allowSelectConflicted;
 
-            {extraXinyue.length > 0 && (
-              <div className="swiss-floor-row">
-                <span className="swiss-floor-badge">增</span>
-                <div className="swiss-floor-tiles cols-4">
-                  {extraXinyue.map((room) => renderTile(room, false))}
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
+                const toneClass = isSelected
+                  ? 'tone-selected'
+                  : conflict
+                    ? isBlocked
+                      ? 'tone-blocked'
+                      : 'tone-conflicted'
+                    : 'tone-vacant';
 
-      {allYoude.length > 0 && (
-        <div className="swiss-section">
-          <div className="swiss-section-title">
-            <span>{BUILDING_LABELS.youde}</span>
-            <span className="swiss-section-meta tabular-nums">
-              {allYoude.length} 間
-            </span>
-          </div>
-          <div className="swiss-youde-grid">
-            {allYoude.map((room) => renderTile(room, true))}
-          </div>
-        </div>
-      )}
+                const capText = room.rateTiers
+                  ? `${room.standardCapacity}~${room.maxCapacity}人`
+                  : `${room.standardCapacity}人`;
+
+                const rateText = room.rateTiers
+                  ? `$${room.standardRate.toLocaleString()}起`
+                  : `$${room.standardRate.toLocaleString()}`;
+
+                const tooltip = conflict
+                  ? isBlocked
+                    ? `${room.name}｜${conflict.detail}`
+                    : `${room.name}｜已預訂：${conflict.detail}`
+                  : `${room.name}（${capText}）`;
+
+                return (
+                  <button
+                    key={room.id}
+                    type="button"
+                    disabled={isDisabled}
+                    aria-pressed={isSelected}
+                    className={`dense-room-row is-picker-row ${toneClass}`}
+                    title={tooltip}
+                    onClick={() => onToggleRoom(room.id)}
+                  >
+                    <div className="dense-row-left">
+                      <span
+                        className={`dense-pick-box ${isSelected ? 'is-checked' : ''} ${
+                          conflict && !isSelected ? 'is-disabled' : ''
+                        }`}
+                        aria-hidden="true"
+                      >
+                        {isSelected ? (
+                          <Check size={11} strokeWidth={3} />
+                        ) : conflict ? (
+                          isBlocked ? (
+                            <Lock size={10} />
+                          ) : null
+                        ) : null}
+                      </span>
+
+                      <span className="dense-floor-pill tabular-nums">
+                        {room.floorLabel}
+                      </span>
+                      <strong className="dense-room-name">{room.code}</strong>
+                      <span className="dense-cap-inline tabular-nums">
+                        {capText}
+                      </span>
+                    </div>
+
+                    <div className="dense-row-right">
+                      {conflict ? (
+                        <>
+                          <span className="dense-row-detail is-muted">
+                            {conflict.shortLabel || (isBlocked ? '鎖房' : conflict.detail)}
+                          </span>
+                          <span
+                            className={`dense-status-pill ${
+                              isBlocked ? 'tone-blocked' : 'tone-conflicted'
+                            }`}
+                          >
+                            {isBlocked ? '鎖房' : '已訂'}
+                          </span>
+                        </>
+                      ) : showRate ? (
+                        <span className="dense-rate-text tabular-nums">
+                          {rateText}
+                        </span>
+                      ) : (
+                        <span className="dense-status-pill tone-vacant">
+                          {isSelected ? '已選' : '可鎖'}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+        ))}
+      </div>
     </div>
   );
 }

@@ -20,6 +20,7 @@ import {
   findRoomBlockConflictForBooking,
   formatTaiwanPhone,
   getBalanceDue,
+  getBookingDisplayStatus,
   getDepositTrackingState,
   getRoomRateOptions,
   getTodayISO,
@@ -473,5 +474,93 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
 
     expect(weekdayNights).toBeGreaterThanOrEqual(25);
     expect(saturdayNights).toBeGreaterThanOrEqual(4);
+
+    // Returning guests (repeat phone across non-cancelled stays) should be realistic (3-5 guests)
+    const phoneCounts = new Map<string, number>();
+    for (const b of active) {
+      const digits = b.guestPhone.replace(/\D/g, '');
+      phoneCounts.set(digits, (phoneCounts.get(digits) || 0) + 1);
+    }
+    const returningCount = Array.from(phoneCounts.values()).filter(
+      (count) => count >= 2
+    ).length;
+    expect(returningCount).toBeGreaterThanOrEqual(2);
+    expect(returningCount).toBeLessThanOrEqual(5);
+  });
+
+  it('maps every booking into exactly one intuitive display status via getBookingDisplayStatus', () => {
+    const today = '2026-12-01';
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({
+          status: 'confirmed',
+          paymentStatus: 'unpaid',
+          depositPaid: 0,
+          depositDueDate: '2026-11-30',
+        }),
+        today
+      )
+    ).toMatchObject({ key: 'overdue', label: '逾期未匯', barClass: 'bar-red' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({
+          status: 'confirmed',
+          paymentStatus: 'unpaid',
+          depositPaid: 0,
+          depositDueDate: '2026-12-03',
+        }),
+        today
+      )
+    ).toMatchObject({ key: 'awaiting', label: '待付訂', barClass: 'bar-amber' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({
+          status: 'confirmed',
+          paymentStatus: 'deposit_paid',
+          depositPaid: 1000,
+        }),
+        today
+      )
+    ).toMatchObject({ key: 'booked', label: '已預訂', barClass: 'bar-blue' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({
+          status: 'confirmed',
+          paymentStatus: 'paid_in_full',
+          depositPaid: 4000,
+          totalAmount: 4000,
+        }),
+        today
+      )
+    ).toMatchObject({ key: 'booked', label: '已預訂', barClass: 'bar-blue' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({
+          status: 'checked_in',
+          paymentStatus: 'deposit_paid',
+          depositPaid: 1000,
+        }),
+        today
+      )
+    ).toMatchObject({ key: 'checked_in', label: '入住中', barClass: 'bar-green' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({ status: 'checked_out', paymentStatus: 'paid_in_full' }),
+        today
+      )
+    ).toMatchObject({ key: 'checked_out', label: '已退房', barClass: 'bar-gray' });
+
+    expect(
+      getBookingDisplayStatus(
+        sampleBooking({ status: 'cancelled', paymentStatus: 'unpaid' }),
+        today
+      )
+    ).toMatchObject({ key: 'cancelled', label: '已取消', barClass: 'bar-gray' });
   });
 });

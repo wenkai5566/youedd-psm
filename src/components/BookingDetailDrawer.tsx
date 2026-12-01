@@ -15,17 +15,14 @@ import {
   Star,
   X,
 } from 'lucide-react';
-import {
-  BOOKING_STATUS_LABELS,
-  DEPOSIT_TRACKING_LABELS,
-  WEEKDAY_ZH,
-} from '../constants/labels';
+import { WEEKDAY_ZH } from '../constants/labels';
 import {
   buildConfirmationMessageZh,
   findReturningGuestByPhone,
   formatCurrencyTWD,
   formatShortDateZh,
   getBalanceDue,
+  getBookingDisplayStatus,
   getDepositTrackingState,
   getNightsCount,
   sanitizePhoneForTel,
@@ -78,6 +75,7 @@ export function BookingDetailDrawer({
   const nights = getNightsCount(booking.checkInDate, booking.checkOutDate);
   const balanceDue = getBalanceDue(booking);
   const depositState = getDepositTrackingState(booking);
+  const displayStatus = getBookingDisplayStatus(booking);
   const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
 
   const guestHistory = findReturningGuestByPhone(
@@ -165,11 +163,8 @@ export function BookingDetailDrawer({
                   老顧客（第 {visitCount} 次）
                 </span>
               )}
-              <span className={`pill pill-${booking.status}`}>
-                {BOOKING_STATUS_LABELS[booking.status]}
-              </span>
-              <span className={`pill pill-dep-${depositState}`}>
-                {DEPOSIT_TRACKING_LABELS[depositState]}
+              <span className={`pill pill-display-${displayStatus.key}`}>
+                {displayStatus.label}
               </span>
             </div>
           </div>
@@ -277,7 +272,7 @@ export function BookingDetailDrawer({
             </div>
 
             <div className="preno-folio-line is-balance tabular-nums">
-              <span>待收尾款</span>
+              <span>應收尾款</span>
               {balanceDue > 0 ? (
                 <strong style={{ color: 'var(--status-overdue)', fontSize: 17 }}>
                   {formatCurrencyTWD(balanceDue)}
@@ -292,7 +287,7 @@ export function BookingDetailDrawer({
                   }}
                 >
                   <CheckCircle2 size={16} />
-                  已全額付清
+                  已付清
                 </strong>
               )}
             </div>
@@ -316,7 +311,7 @@ export function BookingDetailDrawer({
                       <Clock size={14} />
                     )}
                     <span>
-                      {depositState === 'deposit_overdue' ? '逾期未匯' : '待付訂金'}
+                      {depositState === 'deposit_overdue' ? '逾期未匯' : '待付訂'}
                       ・期限 {formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)}
                     </span>
                   </div>

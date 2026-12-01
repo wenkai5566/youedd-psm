@@ -11,9 +11,11 @@ import type {
   AccessControlConfig,
   BackendMode,
   Room,
+  RoomBlock,
   RoomInput,
   StaffUser,
 } from '../types/domain';
+import type { RoomBlockDraftPreset } from './RoomBlockModal';
 import { RoomsManagerView } from './RoomsManagerView';
 import { SmartDateInput } from './SmartDateInput';
 import { TeamAccessView } from './TeamAccessView';
@@ -22,10 +24,13 @@ interface SettingsViewProps {
   mode: BackendMode;
   currentUser: StaffUser;
   rooms: Room[];
+  roomBlocks: RoomBlock[];
   accessConfig: AccessControlConfig;
   specialHolidayDates: string[];
   onSaveRoom: (input: RoomInput, existingRoomId?: string) => Promise<void>;
   onDeleteRoom: (roomId: string) => Promise<void>;
+  onCreateRoomBlock: (preset?: RoomBlockDraftPreset) => void;
+  onInspectRoomBlock: (block: RoomBlock) => void;
   onUpdateAllowedEmails: (emails: string[]) => Promise<void>;
   onUpdateSpecialHolidays: (dates: string[]) => Promise<void>;
   onResetDemoData?: () => Promise<void>;
@@ -38,10 +43,13 @@ export function SettingsView({
   mode,
   currentUser,
   rooms,
+  roomBlocks,
   accessConfig,
   specialHolidayDates,
   onSaveRoom,
   onDeleteRoom,
+  onCreateRoomBlock,
+  onInspectRoomBlock,
   onUpdateAllowedEmails,
   onUpdateSpecialHolidays,
   onResetDemoData,
@@ -135,8 +143,11 @@ export function SettingsView({
         {activeTab === 'rooms' && (
           <RoomsManagerView
             rooms={rooms}
+            roomBlocks={roomBlocks}
             onSaveRoom={onSaveRoom}
             onDeleteRoom={onDeleteRoom}
+            onCreateRoomBlock={onCreateRoomBlock}
+            onInspectRoomBlock={onInspectRoomBlock}
           />
         )}
 

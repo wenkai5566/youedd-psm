@@ -226,6 +226,32 @@ p {
   color: var(--status-checkedin-fg);
 }
 
+.pill-display-overdue {
+  background-color: var(--status-overdue-soft);
+  color: var(--status-overdue-fg);
+}
+
+.pill-display-awaiting {
+  background-color: var(--status-awaiting-soft);
+  color: var(--status-awaiting-fg);
+}
+
+.pill-display-booked {
+  background-color: var(--status-confirmed-soft);
+  color: var(--status-confirmed-fg);
+}
+
+.pill-display-checked_in {
+  background-color: var(--status-checkedin-soft);
+  color: var(--status-checkedin-fg);
+}
+
+.pill-display-checked_out,
+.pill-display-cancelled {
+  background-color: var(--status-cancelled-bg);
+  color: var(--status-cancelled-fg);
+}
+
 /* ==================== FORM CONTROLS ==================== */
 .field-group {
   display: flex;

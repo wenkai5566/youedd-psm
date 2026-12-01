@@ -277,7 +277,6 @@ export default function App() {
             onCreateBookingAt={(preset) => openNewBooking(preset)}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
             onMoveBooking={handleMoveBooking}
-            onCreateRoomBlock={openNewRoomBlock}
             onInspectRoomBlock={openInspectRoomBlock}
             onToggleHousekeeping={updateRoomHousekeeping}
             onNotifyError={(msg) => pushToast(msg, 'error')}
@@ -298,10 +297,13 @@ export default function App() {
             mode={mode}
             currentUser={user}
             rooms={rooms}
+            roomBlocks={roomBlocks}
             accessConfig={accessConfig}
             specialHolidayDates={specialHolidayDates}
             onSaveRoom={saveRoom}
             onDeleteRoom={deleteRoom}
+            onCreateRoomBlock={openNewRoomBlock}
+            onInspectRoomBlock={openInspectRoomBlock}
             onUpdateAllowedEmails={updateAllowedEmails}
             onUpdateSpecialHolidays={updateSpecialHolidays}
             onResetDemoData={resetDemoData}

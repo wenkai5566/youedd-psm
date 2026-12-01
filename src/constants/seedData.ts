@@ -289,38 +289,77 @@ export const INITIAL_XINYUE_ROOMS: Room[] = [
   },
 ];
 
-const DEMO_GUEST_POOL: ReadonlyArray<{
+const RETURNING_DEMO_GUESTS: ReadonlyArray<{
   name: string;
   phone: string;
-  notes?: string;
+  notes: string;
 }> = [
-  { name: '陳柏宇家族', phone: '0912-345-678', notes: '約 15:30 抵達，需兒童澡盆' },
+  { name: '陳柏宇家族', phone: '0912-345-678', notes: '老顧客回訪，約 15:30 抵達，需兒童澡盆' },
   { name: '張志豪', phone: '0933-510-892', notes: '老顧客回訪，喜歡高樓層安靜房' },
-  { name: '蔡宗翰家族', phone: '0911-607-419', notes: '預計 16:00 抵達，庭院借用泡茶組' },
-  { name: '許雅婷團體', phone: '0987-332-514', notes: '親友出遊同行' },
-  { name: '林美玲', phone: '0922-418-603', notes: '蛋奶素（1位）' },
-  { name: '楊家豪', phone: '0935-702-914', notes: '自行開車上山，約 15:00 入住' },
-  { name: '廖婉君', phone: '0916-834-225', notes: '全素（2位）' },
-  { name: '郭俊宏', phone: '0958-193-447' },
-  { name: '洪詩涵', phone: '0975-620-318', notes: '不需早餐（一早出發爬神木群）' },
-  { name: '曾冠宇', phone: '0910-559-802' },
-  { name: '謝佳蓉', phone: '0926-741-950', notes: '帶長輩同行，請協助安排低樓層優先' },
-  { name: '徐文傑', phone: '0939-280-611' },
-  { name: '邱怡君', phone: '0966-412-789', notes: '國旅卡結帳' },
-  { name: '羅志明家族', phone: '0918-305-472', notes: '慶生聚會，約 16:30 抵達' },
-  { name: '葉曉琪', phone: '0932-847-166' },
-  { name: '簡宏達', phone: '0952-613-294', notes: '不吃牛肉' },
-  { name: '范姜宇', phone: '0978-904-531' },
-  { name: '高佩儀', phone: '0915-772-380', notes: '約 17:00 抵達，已告知山區夜間較涼' },
-  { name: '呂建志', phone: '0929-146-823' },
-  { name: '蘇雅雯', phone: '0961-508-347', notes: '老顧客回訪' },
-  { name: '潘威廷', phone: '0937-219-664' },
-  { name: '賴淑華家族', phone: '0919-884-120', notes: '家族賞景旅遊' },
-  { name: '江宗憲', phone: '0923-451-798' },
-  { name: '魏子晴', phone: '0988-276-405', notes: '素食早餐（2位）' },
-  { name: '莊明德', phone: '0917-630-519' },
-  { name: '游佳慧', phone: '0953-912-084' },
+  { name: '蘇雅雯', phone: '0961-508-347', notes: '老顧客回訪，蛋奶素（1位）' },
 ];
+
+const DEMO_SURNAMES = [
+  '林', '陳', '黃', '張', '李', '王', '吳', '劉', '蔡', '楊',
+  '許', '鄭', '謝', '郭', '洪', '曾', '邱', '廖', '賴', '周',
+  '徐', '葉', '呂', '高', '羅', '簡', '蕭', '江', '潘', '莊',
+] as const;
+
+const DEMO_GIVEN_NAMES = [
+  '美玲', '家豪', '婉君', '俊宏', '詩涵', '冠宇', '佳蓉', '文傑',
+  '怡君', '志明', '曉琪', '宏達', '佩儀', '建志', '威廷', '淑華',
+  '宗憲', '子晴', '明德', '佳慧', '承恩', '雅婷', '宗翰', '柏翰',
+  '郁婷', '宇辰', '品妤', '冠廷', '宜臻', '哲瑋', '心怡', '彥廷',
+] as const;
+
+const DEMO_OCCASIONAL_NOTES = [
+  '約 15:30 抵達，需兒童澡盆',
+  '蛋奶素（1位）',
+  '自行開車上山，約 15:00 入住',
+  '全素（2位）',
+  '不需早餐（一早出發爬神木群）',
+  '帶長輩同行，請協助安排低樓層優先',
+  '國旅卡結帳',
+  '慶生聚會，約 16:30 抵達',
+  '不吃牛肉',
+  '約 17:00 抵達，已告知山區夜間較涼',
+  '家族賞景旅遊',
+  '預計 16:00 抵達，庭院借用泡茶組',
+] as const;
+
+const PHONE_PREFIXES = ['0910', '0912', '0916', '0918', '0921', '0926', '0932', '0935', '0952', '0963', '0972', '0988'] as const;
+
+function makeUniqueDemoGuest(index: number): {
+  name: string;
+  phone: string;
+  notes: string;
+} {
+  // Deliberately place only 3 returning guests (each appearing at two distinct indices)
+  if (index === 2 || index === 36) return RETURNING_DEMO_GUESTS[0];
+  if (index === 11 || index === 52) return RETURNING_DEMO_GUESTS[1];
+  if (index === 21 || index === 68) return RETURNING_DEMO_GUESTS[2];
+
+  const surname = DEMO_SURNAMES[index % DEMO_SURNAMES.length];
+  const given =
+    DEMO_GIVEN_NAMES[
+      (index * 7 + Math.floor(index / DEMO_SURNAMES.length) * 3) %
+        DEMO_GIVEN_NAMES.length
+    ];
+  const isFamily = index % 9 === 0;
+  const prefix = PHONE_PREFIXES[index % PHONE_PREFIXES.length];
+  const mid = String(100 + ((index * 37 + 19) % 890)).padStart(3, '0');
+  const tail = String(100 + ((index * 53 + 107) % 890)).padStart(3, '0');
+  const notes =
+    index % 4 === 0
+      ? DEMO_OCCASIONAL_NOTES[Math.floor(index / 4) % DEMO_OCCASIONAL_NOTES.length]
+      : '';
+
+  return {
+    name: `${surname}${given}${isFamily ? '家族' : ''}`,
+    phone: `${prefix}-${mid}-${tail}`,
+    notes,
+  };
+}
 
 const CONNECTING_ROOM_PAIRS: ReadonlyArray<[string, string]> = [
   ['room-a', 'room-a1'],
@@ -398,7 +437,7 @@ export function buildInitialDemoRoomBlocks(): RoomBlock[] {
  * Generates a realistic, conflict-free 1-month demo schedule:
  * - Weekdays (Sun–Fri): 2–3 rooms occupied per night
  * - Saturdays (Holidays): 10–15 rooms occupied per night (including 1 full-house 15/15 Saturday)
- * - Rich operational coverage: check-ins, check-outs, stayover, overdue & awaiting deposits, returning guests, and 1 cancelled record.
+ * - Realistic returning guest ratio (only 3 repeat guests across the month)
  */
 export function buildInitialDemoBookings(): Booking[] {
   const today = getTodayISO();
@@ -457,7 +496,7 @@ export function buildInitialDemoBookings(): Booking[] {
     reserveRooms?: boolean;
   }): void => {
     const id = params.id ?? `bk-demo-${seq++}`;
-    const poolItem = DEMO_GUEST_POOL[guestCursor % DEMO_GUEST_POOL.length];
+    const generated = makeUniqueDemoGuest(guestCursor);
     guestCursor += 1;
 
     const allocations = syncRoomAllocations(
@@ -489,8 +528,8 @@ export function buildInitialDemoBookings(): Booking[] {
       id,
       roomIds: params.roomIds,
       roomAllocations: allocations,
-      guestName: params.guestName ?? poolItem.name,
-      guestPhone: params.guestPhone ?? poolItem.phone,
+      guestName: params.guestName ?? generated.name,
+      guestPhone: params.guestPhone ?? generated.phone,
       checkInDate: params.checkInDate,
       checkOutDate: params.checkOutDate,
       adults,
@@ -501,7 +540,7 @@ export function buildInitialDemoBookings(): Booking[] {
       transferLastFour,
       paymentStatus: params.paymentStatus,
       status: params.status,
-      notes: params.notes ?? poolItem.notes ?? '',
+      notes: params.notes ?? generated.notes,
       createdAt: nowIso,
       updatedAt: nowIso,
       updatedByEmail: STAFF_EMAILS[seq % STAFF_EMAILS.length],

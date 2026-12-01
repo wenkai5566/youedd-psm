@@ -1,9 +1,6 @@
 import { Lock } from 'lucide-react';
-import {
-  BOOKING_STATUS_LABELS,
-  HOUSEKEEPING_LABELS,
-} from '../constants/labels';
-import { getDepositTrackingState } from '../domain/bookingLogic';
+import { HOUSEKEEPING_LABELS } from '../constants/labels';
+import { getBookingDisplayStatus } from '../domain/bookingLogic';
 import { groupRoomsByBuilding } from '../domain/roomLayout';
 import type { Booking, Room, RoomBlock } from '../types/domain';
 
@@ -41,20 +38,8 @@ function resolveRoomTone(
   if (!staying) {
     return { tone: 'vacant', statusLabel: '空房' };
   }
-  const depState = getDepositTrackingState(staying, todayISO);
-  if (staying.status === 'checked_out') {
-    return { tone: 'checked_out', statusLabel: BOOKING_STATUS_LABELS.checked_out };
-  }
-  if (depState === 'deposit_overdue') {
-    return { tone: 'overdue', statusLabel: '逾期未匯' };
-  }
-  if (staying.status === 'checked_in') {
-    return { tone: 'checked_in', statusLabel: BOOKING_STATUS_LABELS.checked_in };
-  }
-  if (depState === 'awaiting_deposit') {
-    return { tone: 'awaiting', statusLabel: '待付訂金' };
-  }
-  return { tone: 'confirmed', statusLabel: BOOKING_STATUS_LABELS.confirmed };
+  const ds = getBookingDisplayStatus(staying, todayISO);
+  return { tone: ds.rowTone, statusLabel: ds.label };
 }
 
 /**
@@ -153,8 +138,8 @@ export function RoomStatusMatrix({
                         {isDirty && (
                           <span
                             className="swiss-dirty-dot"
-                            title="待清掃"
-                            aria-label="待清掃"
+                            title="待打掃"
+                            aria-label="待打掃"
                           />
                         )}
                         {!staying && !activeBlock && departing && (

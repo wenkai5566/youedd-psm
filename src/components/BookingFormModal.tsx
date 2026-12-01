@@ -1123,7 +1123,7 @@ export function BookingFormModal({
                         fontSize: 13.5,
                       }}
                     >
-                      <span style={{ color: 'var(--ink-secondary)' }}>待收尾款</span>
+                      <span style={{ color: 'var(--ink-secondary)' }}>應收尾款</span>
                       <strong
                         className="tabular-nums"
                         style={{ color: 'var(--danger-fg)', fontSize: 15 }}

@@ -1,13 +1,10 @@
 import { useMemo, useState } from 'react';
 import { ChevronRight, Phone, Plus, Search, Star } from 'lucide-react';
-import {
-  BOOKING_STATUS_LABELS,
-  DEPOSIT_TRACKING_LABELS,
-  WEEKDAY_ZH,
-} from '../constants/labels';
+import { WEEKDAY_ZH } from '../constants/labels';
 import {
   formatShortDateZh,
   getBalanceDue,
+  getBookingDisplayStatus,
   getDepositTrackingState,
   getNightsCount,
   getTodayISO,
@@ -23,20 +20,12 @@ interface BookingsListViewProps {
   onInspectBooking: (booking: Booking) => void;
 }
 
-type ListTab =
-  | 'active'
-  | 'overdue'
-  | 'awaiting'
-  | 'deposit_paid'
-  | 'paid_in_full'
-  | 'cancelled';
+type ListTab = 'active' | 'unpaid' | 'balance_due' | 'cancelled';
 
 const LIST_TAB_ORDER: ListTab[] = [
   'active',
-  'overdue',
-  'awaiting',
-  'deposit_paid',
-  'paid_in_full',
+  'unpaid',
+  'balance_due',
   'cancelled',
 ];
 
@@ -95,10 +84,9 @@ export function BookingsListView({
 
   const counts = useMemo(() => {
     let active = 0;
+    let unpaid = 0;
     let overdue = 0;
-    let awaiting = 0;
-    let depositPaid = 0;
-    let paidInFull = 0;
+    let balanceDue = 0;
     let cancelled = 0;
 
     for (const b of bookings) {
@@ -108,13 +96,17 @@ export function BookingsListView({
       }
       active += 1;
       const dep = getDepositTrackingState(b, todayISO);
-      if (dep === 'deposit_overdue') overdue += 1;
-      else if (dep === 'awaiting_deposit') awaiting += 1;
-      else if (dep === 'deposit_paid') depositPaid += 1;
-      else paidInFull += 1;
+      if (dep === 'deposit_overdue') {
+        unpaid += 1;
+        overdue += 1;
+      } else if (dep === 'awaiting_deposit') {
+        unpaid += 1;
+      } else if (dep === 'deposit_paid') {
+        balanceDue += 1;
+      }
     }
 
-    return { active, overdue, awaiting, depositPaid, paidInFull, cancelled };
+    return { active, unpaid, overdue, balanceDue, cancelled };
   }, [bookings, todayISO]);
 
   const filtered = useMemo(() => {
@@ -126,13 +118,16 @@ export function BookingsListView({
         } else {
           if (b.status === 'cancelled') return false;
           const dep = getDepositTrackingState(b, todayISO);
-          if (activeTab === 'overdue' && dep !== 'deposit_overdue') return false;
-          if (activeTab === 'awaiting' && dep !== 'awaiting_deposit')
+          if (
+            activeTab === 'unpaid' &&
+            dep !== 'deposit_overdue' &&
+            dep !== 'awaiting_deposit'
+          ) {
             return false;
-          if (activeTab === 'deposit_paid' && dep !== 'deposit_paid')
+          }
+          if (activeTab === 'balance_due' && dep !== 'deposit_paid') {
             return false;
-          if (activeTab === 'paid_in_full' && dep !== 'paid_in_full')
-            return false;
+          }
         }
 
         if (q) {
@@ -149,19 +144,18 @@ export function BookingsListView({
         }
         return true;
       })
-      .sort((a, b) => a.checkInDate.localeCompare(b.checkInDate));
+      .sort((a, b) => {
+        if (activeTab === 'unpaid') {
+          const aOver =
+            getDepositTrackingState(a, todayISO) === 'deposit_overdue' ? 0 : 1;
+          const bOver =
+            getDepositTrackingState(b, todayISO) === 'deposit_overdue' ? 0 : 1;
+          if (aOver !== bOver) return aOver - bOver;
+          return a.depositDueDate.localeCompare(b.depositDueDate);
+        }
+        return a.checkInDate.localeCompare(b.checkInDate);
+      });
   }, [bookings, activeTab, searchText, roomMap, todayISO]);
-
-  const resolveDotClass = (booking: Booking): string => {
-    if (booking.status === 'cancelled' || booking.status === 'checked_out') {
-      return 'dot-gray';
-    }
-    const dep = getDepositTrackingState(booking, todayISO);
-    if (dep === 'deposit_overdue') return 'dot-red';
-    if (booking.status === 'checked_in') return 'dot-green';
-    if (dep === 'awaiting_deposit') return 'dot-amber';
-    return 'dot-blue';
-  };
 
   return (
     <section className="preno-page" aria-label="訂單管理">
@@ -195,16 +189,14 @@ export function BookingsListView({
       <div className="preno-underline-tabs" role="tablist" aria-label="訂單分類">
         {(
           [
-            { id: 'active', label: '全部有效', count: counts.active },
+            { id: 'active', label: '全部', count: counts.active },
             {
-              id: 'overdue',
-              label: '逾期未匯',
-              count: counts.overdue,
+              id: 'unpaid',
+              label: '未付訂',
+              count: counts.unpaid,
               alert: counts.overdue > 0,
             },
-            { id: 'awaiting', label: '待付訂金', count: counts.awaiting },
-            { id: 'deposit_paid', label: '已付訂金', count: counts.depositPaid },
-            { id: 'paid_in_full', label: '已付清', count: counts.paidInFull },
+            { id: 'balance_due', label: '有尾款', count: counts.balanceDue },
             { id: 'cancelled', label: '已取消', count: counts.cancelled },
           ] as Array<{
             id: ListTab;
@@ -215,6 +207,7 @@ export function BookingsListView({
         ).map((tab) => (
           <button
             key={tab.id}
+            id={`tab-bookings-${tab.id}`}
             type="button"
             role="tab"
             aria-selected={activeTab === tab.id}
@@ -233,134 +226,149 @@ export function BookingsListView({
         ))}
       </div>
 
-      <div className="preno-page-scroll swiss-page-body swipe-stage" {...listSwipe.swipeHandlers}>
+      <div
+        className="preno-page-scroll swiss-page-body swipe-stage"
+        {...listSwipe.swipeHandlers}
+      >
         <div
           key={`${activeTab}-${listSwipe.slideTick}`}
           className={listSwipe.slideClassName}
           style={listSwipe.dragStyle}
         >
-        {filtered.length === 0 ? (
-          <div className="preno-empty swiss-surface-card">
-            <div className="preno-empty-title">找不到符合條件的訂單</div>
-          </div>
-        ) : (
-          <div className="preno-flat-list swiss-surface-card">
-            {filtered.map((booking) => {
-              const roomCodes = booking.roomIds.map(
-                (rid) => roomMap.get(rid)?.code || rid
-              );
-              const nights = getNightsCount(
-                booking.checkInDate,
-                booking.checkOutDate
-              );
-              const balance = getBalanceDue(booking);
-              const depState = getDepositTrackingState(booking, todayISO);
-              const isReturning = returningPhoneSet.has(
-                booking.guestPhone.replace(/\D/g, '')
-              );
-              const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
+          {filtered.length === 0 ? (
+            <div className="preno-empty swiss-surface-card">
+              <div className="preno-empty-title">找不到符合條件的訂單</div>
+            </div>
+          ) : (
+            <div className="preno-flat-list swiss-surface-card">
+              {filtered.map((booking) => {
+                const roomCodes = booking.roomIds.map(
+                  (rid) => roomMap.get(rid)?.code || rid
+                );
+                const nights = getNightsCount(
+                  booking.checkInDate,
+                  booking.checkOutDate
+                );
+                const balance = getBalanceDue(booking);
+                const displayStatus = getBookingDisplayStatus(booking, todayISO);
+                const isReturning = returningPhoneSet.has(
+                  booking.guestPhone.replace(/\D/g, '')
+                );
+                const telHref = `tel:${sanitizePhoneForTel(booking.guestPhone)}`;
 
-              return (
-                <div
-                  key={booking.id}
-                  className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)}`}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onInspectBooking(booking)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onInspectBooking(booking);
-                    }
-                  }}
-                >
-                  <div className="preno-row-left">
-                    <div className="preno-row-text">
-                      <div className="preno-row-title">
-                        {isReturning && (
-                          <Star
-                            size={14}
-                            fill="#F39C12"
-                            color="#F39C12"
-                            style={{ flexShrink: 0 }}
-                          />
+                return (
+                  <div
+                    key={booking.id}
+                    className={`preno-flat-row preno-guest-row swiss-accent-row ${displayStatus.dotClass}`}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onInspectBooking(booking)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        onInspectBooking(booking);
+                      }
+                    }}
+                  >
+                    <div className="preno-row-left">
+                      <div className="preno-row-text">
+                        <div className="preno-row-title">
+                          {isReturning && (
+                            <Star
+                              size={14}
+                              fill="#F39C12"
+                              color="#F39C12"
+                              style={{ flexShrink: 0 }}
+                            />
+                          )}
+                          <strong className="preno-guest-name">
+                            {booking.guestName}
+                          </strong>
+                          <span
+                            className={`preno-mini-state state-${displayStatus.key}`}
+                          >
+                            {displayStatus.label}
+                          </span>
+                        </div>
+
+                        <div className="preno-row-sub tabular-nums">
+                          <span>
+                            {formatShortDateZh(booking.checkInDate, WEEKDAY_ZH)} →{' '}
+                            {formatShortDateZh(booking.checkOutDate, WEEKDAY_ZH)}・
+                            {nights}晚
+                          </span>
+                        </div>
+                        <div className="preno-row-sub swiss-row-meta-line tabular-nums">
+                          <span className="swiss-inline-rooms">
+                            {roomCodes.map((code) => (
+                              <span key={code} className="swiss-inline-room-pill">
+                                {code}
+                              </span>
+                            ))}
+                          </span>
+                          <span>
+                            {booking.adults}大
+                            {booking.children > 0 ? `${booking.children}小` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="preno-row-right">
+                      <div className="preno-money-col tabular-nums">
+                        <div
+                          style={{
+                            fontWeight: 700,
+                            fontSize: 15,
+                            color:
+                              booking.status === 'cancelled'
+                                ? 'var(--ink-muted)'
+                                : undefined,
+                          }}
+                        >
+                          ${booking.totalAmount.toLocaleString()}
+                        </div>
+                        {booking.status === 'cancelled' ? null : displayStatus.key ===
+                            'overdue' || displayStatus.key === 'awaiting' ? (
+                          <span
+                            className={`preno-money ${
+                              displayStatus.key === 'overdue'
+                                ? 'is-overdue'
+                                : 'is-amber'
+                            }`}
+                          >
+                            期限 {booking.depositDueDate.slice(5).replace('-', '/')}
+                          </span>
+                        ) : balance > 0 ? (
+                          <span className="preno-money is-amber">
+                            尾款 ${balance.toLocaleString()}
+                          </span>
+                        ) : (
+                          <span className="preno-money is-paid">已付清</span>
                         )}
-                        <strong className="preno-guest-name">
-                          {booking.guestName}
-                        </strong>
-                        <span className={`preno-mini-state state-${booking.status}`}>
-                          {BOOKING_STATUS_LABELS[booking.status]}
-                        </span>
                       </div>
 
-                      <div className="preno-row-sub tabular-nums">
-                        <span>
-                          {formatShortDateZh(booking.checkInDate, WEEKDAY_ZH)} →{' '}
-                          {formatShortDateZh(booking.checkOutDate, WEEKDAY_ZH)}・
-                          {nights}晚
-                        </span>
-                      </div>
-                      <div className="preno-row-sub swiss-row-meta-line tabular-nums">
-                        <span className="swiss-inline-rooms">
-                          {roomCodes.map((code) => (
-                            <span key={code} className="swiss-inline-room-pill">
-                              {code}
-                            </span>
-                          ))}
-                        </span>
-                        <span>
-                          {booking.adults}大
-                          {booking.children > 0 ? `${booking.children}小` : ''}
-                        </span>
-                      </div>
+                      <a
+                        href={telHref}
+                        className="preno-row-phone-btn"
+                        title={`撥打 ${booking.guestPhone}`}
+                        aria-label={`撥打電話給 ${booking.guestName}`}
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <Phone size={17} />
+                      </a>
+
+                      <ChevronRight
+                        size={18}
+                        color="var(--ink-faint)"
+                        style={{ flexShrink: 0 }}
+                      />
                     </div>
                   </div>
-
-                  <div className="preno-row-right">
-                    <div className="preno-money-col tabular-nums">
-                      <div style={{ fontWeight: 700, fontSize: 15 }}>
-                        ${booking.totalAmount.toLocaleString()}
-                      </div>
-                      {booking.status === 'cancelled' ? (
-                        <span className="preno-money is-muted">已取消</span>
-                      ) : depState === 'deposit_overdue' ? (
-                        <span className="preno-money is-overdue">
-                          {DEPOSIT_TRACKING_LABELS.deposit_overdue}
-                        </span>
-                      ) : depState === 'awaiting_deposit' ? (
-                        <span className="preno-money is-amber">
-                          期限 {booking.depositDueDate.slice(5).replace('-', '/')}
-                        </span>
-                      ) : balance > 0 ? (
-                        <span className="preno-money is-amber">
-                          尾款 ${balance.toLocaleString()}
-                        </span>
-                      ) : (
-                        <span className="preno-money is-paid">已付清</span>
-                      )}
-                    </div>
-
-                    <a
-                      href={telHref}
-                      className="preno-row-phone-btn"
-                      title={`撥打 ${booking.guestPhone}`}
-                      aria-label={`撥打電話給 ${booking.guestName}`}
-                      onClick={(e) => e.stopPropagation()}
-                    >
-                      <Phone size={17} />
-                    </a>
-
-                    <ChevronRight
-                      size={18}
-                      color="var(--ink-faint)"
-                      style={{ flexShrink: 0 }}
-                    />
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
+                );
+              })}
+            </div>
+          )}
         </div>
       </div>
     </section>

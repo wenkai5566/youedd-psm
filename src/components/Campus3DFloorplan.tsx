@@ -19,8 +19,8 @@ import {
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { TransformControls } from 'three/examples/jsm/controls/TransformControls.js';
-import { BOOKING_STATUS_LABELS, HOUSEKEEPING_LABELS } from '../constants/labels';
-import { getBalanceDue, getDepositTrackingState } from '../domain/bookingLogic';
+import { HOUSEKEEPING_LABELS } from '../constants/labels';
+import { getBalanceDue, getBookingDisplayStatus } from '../domain/bookingLogic';
 import type {
   Booking,
   HousekeepingStatus,
@@ -3389,11 +3389,7 @@ export function Campus3DFloorplan({
               {hoveredStay ? (
                 <span>
                   {hoveredStay.guestName}・
-                  {getDepositTrackingState(hoveredStay, todayISO) ===
-                  'deposit_overdue'
-                    ? '逾期未匯'
-                    : BOOKING_STATUS_LABELS[hoveredStay.status]}
-                  ・
+                  {getBookingDisplayStatus(hoveredStay, todayISO).label}・
                   {getBalanceDue(hoveredStay) > 0
                     ? `尾款 $${getBalanceDue(hoveredStay).toLocaleString()}`
                     : '已付清'}

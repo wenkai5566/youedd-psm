@@ -15,9 +15,7 @@ import {
   X,
 } from 'lucide-react';
 import {
-  BOOKING_STATUS_LABELS,
   BUILDING_LABELS,
-  DEPOSIT_TRACKING_LABELS,
   HOUSEKEEPING_LABELS,
   WEEKDAY_ZH,
 } from '../constants/labels';
@@ -29,6 +27,7 @@ import {
   formatShortDateZh,
   generateDateRange,
   getBalanceDue,
+  getBookingDisplayStatus,
   getDepositTrackingState,
   getNightsCount,
   getTodayISO,
@@ -48,7 +47,6 @@ import { useMediaQuery } from '../hooks/useMediaQuery';
 import { AvailabilityCalendarView } from './AvailabilityCalendarView';
 import type { BookingDraftPreset } from './BookingFormModal';
 import { NativeModalDialog } from './NativeModalDialog';
-import type { RoomBlockDraftPreset } from './RoomBlockModal';
 import { SmartDateInput } from './SmartDateInput';
 
 const Campus3DFloorplan = lazy(() =>
@@ -76,7 +74,6 @@ interface RoomTimelineViewProps {
     nextInput: BookingInput,
     summaryLabel: string
   ) => Promise<void>;
-  onCreateRoomBlock: (preset?: RoomBlockDraftPreset) => void;
   onInspectRoomBlock: (block: RoomBlock) => void;
   onToggleHousekeeping: (
     roomId: string,
@@ -158,7 +155,6 @@ export function RoomTimelineView({
   onCreateBookingAt,
   onInspectBooking,
   onMoveBooking,
-  onCreateRoomBlock,
   onInspectRoomBlock,
   onToggleHousekeeping,
   onNotifyError,
@@ -631,12 +627,8 @@ export function RoomTimelineView({
     if (colorMode === 'guests') {
       return isReturning ? 'bar-teal' : 'bar-muted';
     }
-    /* Default: Preno Status Mode */
-    if (booking.status === 'checked_out') return 'bar-gray';
-    if (depState === 'deposit_overdue') return 'bar-red';
-    if (booking.status === 'checked_in') return 'bar-green';
-    if (depState === 'awaiting_deposit') return 'bar-amber';
-    return 'bar-blue';
+    /* Default: Unified Single-Status Mode */
+    return getBookingDisplayStatus(booking, todayISO).barClass;
   };
 
   const openPopoverForBar = (
@@ -869,16 +861,6 @@ export function RoomTimelineView({
           </div>
 
           <button
-            id="btn-open-room-block"
-            type="button"
-            className="btn btn-secondary btn-sm"
-            onClick={() => onCreateRoomBlock({ startDate: anchorDate })}
-          >
-            <Lock size={13} />
-            <span>鎖房</span>
-          </button>
-
-          <button
             id="btn-grid-new-booking"
             type="button"
             className="btn btn-primary preno-topbar-cta desktop-only-flex"
@@ -960,7 +942,7 @@ export function RoomTimelineView({
           <div className="preno-view-pills" role="tablist" aria-label="格線著色模式">
             {(
               [
-                { id: 'status', label: '住房狀態' },
+                { id: 'status', label: '總覽' },
                 { id: 'groups', label: '團體' },
                 { id: 'payments', label: '收款狀態' },
                 { id: 'guests', label: '老顧客' },
@@ -1129,7 +1111,7 @@ export function RoomTimelineView({
             );
           }
 
-          const depState = getDepositTrackingState(staying, todayISO);
+          const displayStatus = getBookingDisplayStatus(staying, todayISO);
           const balance = getBalanceDue(staying);
           const barCls = resolveBarColorClass(staying);
 
@@ -1163,13 +1145,9 @@ export function RoomTimelineView({
               )}
               <div className="preno-fp-guest">{staying.guestName}</div>
               <div className="preno-fp-bot fp-hide-mobile tabular-nums">
-                <span>
-                  {depState === 'deposit_overdue'
-                    ? '逾期未匯'
-                    : BOOKING_STATUS_LABELS[staying.status]}
-                </span>
+                <span>{displayStatus.label}</span>
                 <strong>
-                  {balance > 0 ? `尾 $${balance.toLocaleString()}` : '已付清'}
+                  {balance > 0 ? `尾款 $${balance.toLocaleString()}` : '已付清'}
                 </strong>
               </div>
             </div>
@@ -1238,15 +1216,15 @@ export function RoomTimelineView({
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-blue" />
-                  已確認
+                  已預訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-green" />
-                  已入住
+                  入住中
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-amber" />
-                  待付訂金
+                  待付訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-red" />
@@ -1408,8 +1386,8 @@ export function RoomTimelineView({
                           {isDirty && (
                             <span
                               className="preno-dirty-dot"
-                              title="待清掃"
-                              aria-label="待清掃"
+                              title="待打掃"
+                              aria-label="待打掃"
                             />
                           )}
                         </div>
@@ -1645,11 +1623,11 @@ export function RoomTimelineView({
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-blue" />
-                  已付訂金
+                  已付訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-amber" />
-                  待付訂金
+                  待付訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-red" />
@@ -1681,15 +1659,15 @@ export function RoomTimelineView({
               <>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-blue" />
-                  已確認
+                  已預訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-green" />
-                  已入住
+                  入住中
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-amber" />
-                  待付訂金
+                  待付訂
                 </span>
                 <span className="preno-legend-item">
                   <span className="preno-swatch bar-red" />
@@ -1716,7 +1694,7 @@ export function RoomTimelineView({
       {/* Desktop Hover Preview Popover */}
       {popover && !dragMove && !dragCreate && !pendingMove && (() => {
         const b = popover.booking;
-        const depState = getDepositTrackingState(b, todayISO);
+        const displayStatus = getBookingDisplayStatus(b, todayISO);
         const balance = getBalanceDue(b);
         const nights = getNightsCount(b.checkInDate, b.checkOutDate);
         const roomCodes = b.roomIds
@@ -1733,8 +1711,8 @@ export function RoomTimelineView({
           >
             <div className="gantt-pop-header">
               <strong>{b.guestName}</strong>
-              <span className={`pill pill-dep-${depState}`}>
-                {DEPOSIT_TRACKING_LABELS[depState]}
+              <span className={`pill pill-display-${displayStatus.key}`}>
+                {displayStatus.label}
               </span>
             </div>
             <div className="gantt-pop-meta tabular-nums">
@@ -1745,8 +1723,7 @@ export function RoomTimelineView({
               <span className="gantt-pop-line">
                 <Users size={12} />
                 {roomCodes}・大人 {b.adults}
-                {b.children > 0 ? `、孩童 ${b.children}` : ''}・
-                {BOOKING_STATUS_LABELS[b.status]}
+                {b.children > 0 ? `、孩童 ${b.children}` : ''}
               </span>
               <span className="gantt-pop-line">
                 <Phone size={12} />
@@ -1761,7 +1738,7 @@ export function RoomTimelineView({
                     balance > 0 ? 'var(--status-overdue)' : 'var(--brand-teal)',
                 }}
               >
-                {balance > 0 ? `待收 ${formatCurrencyTWD(balance)}` : '已付清'}
+                {balance > 0 ? `尾款 ${formatCurrencyTWD(balance)}` : '已付清'}
               </strong>
             </div>
             {b.notes && <div className="gantt-pop-notes">{b.notes}</div>}

@@ -10,17 +10,13 @@ import {
   Sparkles,
   Star,
 } from 'lucide-react';
-import {
-  BOOKING_STATUS_LABELS,
-  DEPOSIT_TRACKING_LABELS,
-  WEEKDAY_ZH,
-} from '../constants/labels';
+import { WEEKDAY_ZH } from '../constants/labels';
 import {
   addDaysISO,
   calculateBreakfastSummary,
   formatShortDateZh,
   getBalanceDue,
-  getDepositTrackingState,
+  getBookingDisplayStatus,
   getNightsCount,
   getTodayISO,
   sanitizePhoneForTel,
@@ -225,15 +221,6 @@ export function TodayOperationsView({
       : activeTab === 'departures'
         ? departures
         : inHouse;
-
-  const resolveDotClass = (booking: Booking): string => {
-    const dep = getDepositTrackingState(booking, todayISO);
-    if (booking.status === 'checked_out') return 'dot-gray';
-    if (dep === 'deposit_overdue') return 'dot-red';
-    if (booking.status === 'checked_in') return 'dot-green';
-    if (dep === 'awaiting_deposit') return 'dot-amber';
-    return 'dot-blue';
-  };
 
   return (
     <section className="preno-page" aria-label="今日房務與清潔">
@@ -592,7 +579,7 @@ export function TodayOperationsView({
                   booking.checkOutDate
                 );
                 const balance = getBalanceDue(booking);
-                const depState = getDepositTrackingState(booking, todayISO);
+                const displayStatus = getBookingDisplayStatus(booking, todayISO);
                 const isReturning = returningPhoneSet.has(
                   booking.guestPhone.replace(/\D/g, '')
                 );
@@ -605,7 +592,7 @@ export function TodayOperationsView({
                 return (
                   <div
                     key={booking.id}
-                    className={`preno-flat-row preno-guest-row swiss-accent-row ${resolveDotClass(booking)} ${
+                    className={`preno-flat-row preno-guest-row swiss-accent-row ${displayStatus.dotClass} ${
                       isCompleted ? 'is-completed' : ''
                     }`}
                     role="button"
@@ -632,8 +619,10 @@ export function TodayOperationsView({
                           <strong className="preno-guest-name">
                             {booking.guestName}
                           </strong>
-                          <span className={`preno-mini-state state-${booking.status}`}>
-                            {BOOKING_STATUS_LABELS[booking.status]}
+                          <span
+                            className={`preno-mini-state state-${displayStatus.key}`}
+                          >
+                            {displayStatus.label}
                           </span>
                         </div>
 
@@ -655,18 +644,17 @@ export function TodayOperationsView({
 
                     <div className="preno-row-right">
                       <div className="preno-money-col tabular-nums">
-                        {depState === 'deposit_overdue' ? (
+                        {displayStatus.key === 'overdue' ? (
                           <span className="preno-money is-overdue">
-                            逾期 ${booking.totalAmount.toLocaleString()}
+                            期限 {booking.depositDueDate.slice(5).replace('-', '/')}
                           </span>
-                        ) : depState === 'awaiting_deposit' ? (
+                        ) : displayStatus.key === 'awaiting' ? (
                           <span className="preno-money is-amber">
-                            {DEPOSIT_TRACKING_LABELS.awaiting_deposit} $
-                            {booking.totalAmount.toLocaleString()}
+                            期限 {booking.depositDueDate.slice(5).replace('-', '/')}
                           </span>
                         ) : balance > 0 ? (
                           <span className="preno-money is-amber">
-                            待收 ${balance.toLocaleString()}
+                            尾款 ${balance.toLocaleString()}
                           </span>
                         ) : (
                           <span className="preno-money is-paid">已付清</span>

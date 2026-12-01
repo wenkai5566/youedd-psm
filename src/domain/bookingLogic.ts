@@ -451,7 +451,7 @@ export function buildConfirmationMessageZh(
 
   const paymentBlock =
     booking.paymentStatus === 'paid_in_full'
-      ? `・付款狀態：已全額結清（${formatCurrencyTWD(booking.totalAmount)}）`
+      ? `・付款狀態：已付清（${formatCurrencyTWD(booking.totalAmount)}）`
       : booking.paymentStatus === 'deposit_paid'
         ? `・總金額：${formatCurrencyTWD(booking.totalAmount)}\n・已收訂金：${formatCurrencyTWD(booking.depositPaid)}\n・現場尾款：${formatCurrencyTWD(balance)}`
         : `・總金額：${formatCurrencyTWD(booking.totalAmount)}\n・訂金（50%）：${formatCurrencyTWD(suggestedDeposit)}\n・匯款期限：${formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)} 前\n\n【匯款資訊】\n銀行代碼：${BANK_REMITTANCE_INFO.bankCode}（${BANK_REMITTANCE_INFO.bankName}）\n帳號：${BANK_REMITTANCE_INFO.accountNumber}\n戶名：${BANK_REMITTANCE_INFO.accountHolder}\n※ 匯款完成後請回覆帳號後四碼或來電 ${BANK_REMITTANCE_INFO.contactPhones} 確認，謝謝您！`;
@@ -469,6 +469,97 @@ export function buildConfirmationMessageZh(
     '',
     '期待在拉拉山與您相見！',
   ].join('\n');
+}
+
+export type BookingDisplayStatusKey =
+  | 'overdue'
+  | 'awaiting'
+  | 'booked'
+  | 'checked_in'
+  | 'checked_out'
+  | 'cancelled';
+
+export interface BookingDisplayStatus {
+  key: BookingDisplayStatusKey;
+  label: string;
+  tone: 'red' | 'amber' | 'blue' | 'green' | 'gray';
+  barClass: 'bar-red' | 'bar-amber' | 'bar-blue' | 'bar-green' | 'bar-gray';
+  dotClass: 'dot-red' | 'dot-amber' | 'dot-blue' | 'dot-green' | 'dot-gray';
+  rowTone: 'overdue' | 'awaiting' | 'confirmed' | 'checked_in' | 'checked_out';
+}
+
+/**
+ * Single Source of Truth for every booking's human-facing primary status across all views.
+ * Collapses stay lifecycle + deposit tracking into 6 intuitive, non-contradictory states:
+ * 已取消 / 已退房 / 入住中 / 逾期未匯 / 待付訂 / 已預訂.
+ */
+export function getBookingDisplayStatus(
+  booking: Pick<
+    Booking,
+    'status' | 'paymentStatus' | 'totalAmount' | 'depositPaid' | 'depositDueDate'
+  >,
+  todayISO: string = getTodayISO()
+): BookingDisplayStatus {
+  if (booking.status === 'cancelled') {
+    return {
+      key: 'cancelled',
+      label: '已取消',
+      tone: 'gray',
+      barClass: 'bar-gray',
+      dotClass: 'dot-gray',
+      rowTone: 'checked_out',
+    };
+  }
+  if (booking.status === 'checked_out') {
+    return {
+      key: 'checked_out',
+      label: '已退房',
+      tone: 'gray',
+      barClass: 'bar-gray',
+      dotClass: 'dot-gray',
+      rowTone: 'checked_out',
+    };
+  }
+  if (booking.status === 'checked_in') {
+    return {
+      key: 'checked_in',
+      label: '入住中',
+      tone: 'green',
+      barClass: 'bar-green',
+      dotClass: 'dot-green',
+      rowTone: 'checked_in',
+    };
+  }
+
+  const depState = getDepositTrackingState(booking, todayISO);
+  if (depState === 'deposit_overdue') {
+    return {
+      key: 'overdue',
+      label: '逾期未匯',
+      tone: 'red',
+      barClass: 'bar-red',
+      dotClass: 'dot-red',
+      rowTone: 'overdue',
+    };
+  }
+  if (depState === 'awaiting_deposit') {
+    return {
+      key: 'awaiting',
+      label: '待付訂',
+      tone: 'amber',
+      barClass: 'bar-amber',
+      dotClass: 'dot-amber',
+      rowTone: 'awaiting',
+    };
+  }
+  return {
+    key: 'booked',
+    label: '已預訂',
+    tone: 'blue',
+    barClass: 'bar-blue',
+    dotClass: 'dot-blue',
+    rowTone: 'confirmed',
+  };
 }
 
 /**

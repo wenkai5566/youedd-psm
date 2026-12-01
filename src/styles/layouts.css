@@ -855,6 +855,17 @@
   border-radius: var(--radius-pill);
 }
 
+.preno-mini-state.state-overdue {
+  background-color: var(--status-overdue-soft);
+  color: var(--status-overdue-fg);
+}
+
+.preno-mini-state.state-awaiting {
+  background-color: var(--status-awaiting-soft);
+  color: var(--status-awaiting-fg);
+}
+
+.preno-mini-state.state-booked,
 .preno-mini-state.state-confirmed {
   background-color: var(--status-confirmed-soft);
   color: var(--status-confirmed-fg);

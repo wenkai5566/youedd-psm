@@ -37,22 +37,22 @@ export const HOUSEKEEPING_LABELS: Record<HousekeepingStatus, string> = {
 };
 
 export const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
-  confirmed: '已確認',
-  checked_in: '已入住',
+  confirmed: '已預訂',
+  checked_in: '入住中',
   checked_out: '已退房',
   cancelled: '已取消',
 };
 
 export const PAYMENT_STATUS_LABELS: Record<PaymentStatus, string> = {
-  unpaid: '待付訂金',
-  deposit_paid: '已付訂金',
+  unpaid: '待付訂',
+  deposit_paid: '已付訂',
   paid_in_full: '已付清',
 };
 
 export const DEPOSIT_TRACKING_LABELS: Record<DepositTrackingState, string> = {
-  awaiting_deposit: '待付訂金',
+  awaiting_deposit: '待付訂',
   deposit_overdue: '逾期未匯',
-  deposit_paid: '已付訂金',
+  deposit_paid: '已付訂',
   paid_in_full: '已付清',
 };
 

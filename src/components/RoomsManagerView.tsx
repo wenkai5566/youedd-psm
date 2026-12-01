@@ -1,14 +1,29 @@
-import { useState, type FormEvent } from 'react';
-import { Edit3, Plus, Trash2, X } from 'lucide-react';
-import { BUILDING_LABELS } from '../constants/labels';
-import { formatCurrencyTWD } from '../domain/bookingLogic';
-import type { BuildingZone, RateTier, Room, RoomInput } from '../types/domain';
+import { useMemo, useState, type FormEvent } from 'react';
+import { ChevronRight, Edit3, Lock, Plus, Trash2, X } from 'lucide-react';
+import { BUILDING_LABELS, WEEKDAY_ZH } from '../constants/labels';
+import {
+  formatCurrencyTWD,
+  formatShortDateZh,
+  getNightsCount,
+  getTodayISO,
+} from '../domain/bookingLogic';
+import type {
+  BuildingZone,
+  RateTier,
+  Room,
+  RoomBlock,
+  RoomInput,
+} from '../types/domain';
 import { NativeModalDialog } from './NativeModalDialog';
+import type { RoomBlockDraftPreset } from './RoomBlockModal';
 
 interface RoomsManagerViewProps {
   rooms: Room[];
+  roomBlocks: RoomBlock[];
   onSaveRoom: (input: RoomInput, existingRoomId?: string) => Promise<void>;
   onDeleteRoom: (roomId: string) => Promise<void>;
+  onCreateRoomBlock: (preset?: RoomBlockDraftPreset) => void;
+  onInspectRoomBlock: (block: RoomBlock) => void;
 }
 
 const EMPTY_ROOM_INPUT: RoomInput = {
@@ -31,13 +46,30 @@ const EMPTY_ROOM_INPUT: RoomInput = {
 
 export function RoomsManagerView({
   rooms,
+  roomBlocks,
   onSaveRoom,
   onDeleteRoom,
+  onCreateRoomBlock,
+  onInspectRoomBlock,
 }: RoomsManagerViewProps) {
+  const todayISO = getTodayISO();
   const [modalOpen, setModalOpen] = useState(false);
   const [editingRoom, setEditingRoom] = useState<Room | null>(null);
   const [form, setForm] = useState<RoomInput>(EMPTY_ROOM_INPUT);
   const [saving, setSaving] = useState(false);
+
+  const roomMap = useMemo(
+    () => new Map(rooms.map((room) => [room.id, room])),
+    [rooms]
+  );
+
+  const upcomingBlocks = useMemo(
+    () =>
+      roomBlocks
+        .filter((blk) => blk.endDate > todayISO)
+        .sort((a, b) => a.startDate.localeCompare(b.startDate)),
+    [roomBlocks, todayISO]
+  );
 
   const openCreate = () => {
     setEditingRoom(null);
@@ -148,15 +180,126 @@ export function RoomsManagerView({
           </strong>
         </div>
 
-        <button
-          id="btn-add-room"
-          type="button"
-          className="btn btn-primary"
-          onClick={openCreate}
-        >
-          <Plus size={16} />
-          新增房型
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          <button
+            id="btn-open-room-block"
+            type="button"
+            className="btn btn-secondary"
+            onClick={() => onCreateRoomBlock({ startDate: todayISO })}
+          >
+            <Lock size={15} />
+            新增鎖房
+          </button>
+
+          <button
+            id="btn-add-room"
+            type="button"
+            className="btn btn-primary"
+            onClick={openCreate}
+          >
+            <Plus size={16} />
+            新增房型
+          </button>
+        </div>
+      </div>
+
+      {/* Room Blocks / Maintenance Schedule Card */}
+      <div className="preno-room-group swiss-surface-card" aria-label="鎖房與維修排程">
+        <div className="preno-list-section-header">
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Lock size={14} color="var(--ink-secondary)" />
+            鎖房／維修排程
+          </span>
+          <span className="swiss-section-meta tabular-nums">
+            {upcomingBlocks.length} 筆進行中／預約
+          </span>
+        </div>
+
+        {upcomingBlocks.length === 0 ? (
+          <div
+            style={{
+              padding: '14px 16px',
+              fontSize: 13.5,
+              color: 'var(--ink-muted)',
+            }}
+          >
+            目前沒有鎖房或維修排程。若需暫停特定日期排房，請點擊右上「新增鎖房」。
+          </div>
+        ) : (
+          <div className="preno-flat-list">
+            {upcomingBlocks.map((block) => {
+              const room = roomMap.get(block.roomId);
+              const nights = getNightsCount(block.startDate, block.endDate);
+              const isActiveNow =
+                block.startDate <= todayISO && block.endDate > todayISO;
+
+              return (
+                <div
+                  key={block.id}
+                  className="preno-flat-row preno-room-mgr-row"
+                  role="button"
+                  tabIndex={0}
+                  onClick={() => onInspectRoomBlock(block)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onInspectRoomBlock(block);
+                    }
+                  }}
+                >
+                  <div className="preno-room-mgr-main">
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <span className="swiss-inline-room-pill">
+                        {room?.code || block.roomId}
+                      </span>
+                      <strong style={{ fontSize: 15 }}>{block.reason}</strong>
+                      <span
+                        className={`preno-mini-state ${
+                          isActiveNow ? 'state-awaiting' : 'state-checked_out'
+                        }`}
+                      >
+                        {isActiveNow ? '鎖房中' : '預約鎖房'}
+                      </span>
+                    </div>
+                    <div
+                      className="tabular-nums"
+                      style={{
+                        fontSize: 13,
+                        color: 'var(--ink-muted)',
+                        marginTop: 2,
+                      }}
+                    >
+                      {formatShortDateZh(block.startDate, WEEKDAY_ZH)} →{' '}
+                      {formatShortDateZh(block.endDate, WEEKDAY_ZH)}（共 {nights} 晚）
+                      {room ? `・${room.name}` : ''}
+                    </div>
+                  </div>
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      flexShrink: 0,
+                      color: 'var(--ink-muted)',
+                      fontSize: 13,
+                    }}
+                  >
+                    <span>編輯／解除</span>
+                    <ChevronRight size={16} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {[

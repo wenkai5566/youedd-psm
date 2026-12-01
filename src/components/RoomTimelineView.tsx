@@ -223,8 +223,10 @@ export function RoomTimelineView({
   const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
 
   const suppressNextClickRef = useRef(false);
+  const toolbarRef = useRef<HTMLDivElement | null>(null);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const lastGridScrollTopRef = useRef(0);
+  const scrollYAnchorRef = useRef(0);
   const lastGridScrollLeftRef = useRef(0);
   const toolbarLockUntilRef = useRef(0);
   const prevColWidthRef = useRef(colWidthPx);
@@ -371,6 +373,9 @@ export function RoomTimelineView({
       };
       setVisibleMonthKey(focusDate.slice(0, 7));
       visibleLeftDateRef.current = focusDate;
+      lastGridScrollTopRef.current = 0;
+      scrollYAnchorRef.current = 0;
+      setMobileToolbarCollapsed(false);
     }
     setLocalDisplayMode(safeMode);
     onDisplayModeChange?.(safeMode);
@@ -953,6 +958,7 @@ export function RoomTimelineView({
     >
       {/* Clean Top Utility Bar (Single compact row on Mobile; Pixel-locked 60px on Desktop) */}
       <div
+        ref={toolbarRef}
         className={`preno-grid-toolbar ${
           isMobileToolbarHidden ? 'is-mobile-hidden' : ''
         }`}
@@ -1527,28 +1533,52 @@ export function RoomTimelineView({
               const now = Date.now();
               if (now < toolbarLockUntilRef.current) {
                 lastGridScrollTopRef.current = y;
+                scrollYAnchorRef.current = y;
                 return;
               }
-              const deltaY = y - lastGridScrollTopRef.current;
+              const prevY = lastGridScrollTopRef.current;
+              const deltaY = y - prevY;
               lastGridScrollTopRef.current = y;
 
               /* Never collapse/expand toolbar during horizontal swiping */
               if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                scrollYAnchorRef.current = y;
                 return;
               }
 
               if (y <= 8) {
+                scrollYAnchorRef.current = y;
                 if (mobileToolbarCollapsed) {
                   setMobileToolbarCollapsed(false);
                   toolbarLockUntilRef.current = now + 260;
                 }
                 return;
               }
-              if (deltaY > 10 && y > 36 && !mobileToolbarCollapsed) {
+
+              /* Reset cumulative anchor whenever vertical scroll reverses direction */
+              const anchorDelta = y - scrollYAnchorRef.current;
+              if (
+                (deltaY > 0 && anchorDelta < 0) ||
+                (deltaY < 0 && anchorDelta > 0)
+              ) {
+                scrollYAnchorRef.current = prevY;
+              }
+              const travelY = y - scrollYAnchorRef.current;
+
+              if (travelY > 14 && y > 28 && !mobileToolbarCollapsed) {
+                if (
+                  toolbarRef.current &&
+                  document.activeElement instanceof HTMLElement &&
+                  toolbarRef.current.contains(document.activeElement)
+                ) {
+                  document.activeElement.blur();
+                }
                 setMobileToolbarCollapsed(true);
+                scrollYAnchorRef.current = y;
                 toolbarLockUntilRef.current = now + 260;
-              } else if (deltaY < -14 && mobileToolbarCollapsed) {
+              } else if (travelY < -14 && mobileToolbarCollapsed) {
                 setMobileToolbarCollapsed(false);
+                scrollYAnchorRef.current = y;
                 toolbarLockUntilRef.current = now + 260;
               }
             }}

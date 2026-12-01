@@ -11,6 +11,7 @@ import {
   calculateMonthlyStats,
   calculateRoomAllocationStayPrice,
   calculateRoomOptionStayPrice,
+  computeTimelineWindowAdjustment,
   derivePaymentStatus,
   doDateRangesOverlap,
   enumerateOccupiedNights,
@@ -30,6 +31,7 @@ import {
   parseFlexibleDateInput,
   syncExtraBedNotes,
   syncRoomAllocations,
+  TIMELINE_MAX_WINDOW_DAYS,
   validateBookingInput,
   validateRoomBlockInput,
 } from './bookingLogic';
@@ -562,5 +564,51 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
         today
       )
     ).toMatchObject({ key: 'cancelled', label: '已取消', barClass: 'bar-gray' });
+  });
+
+  it('extends and trims rolling horizontal timeline buffer while preserving exact visible date', () => {
+    const start = '2026-11-17';
+
+    // Mid-window: no adjustment needed
+    expect(
+      computeTimelineWindowAdjustment(start, 60, 20, 6, { allowLeftMutation: true })
+    ).toBeNull();
+
+    // Near right edge while actively scrolling: append 30 days on right with 0 left shift
+    const rightExtend = computeTimelineWindowAdjustment(start, 60, 48, 6, {
+      allowLeftMutation: false,
+    });
+    expect(rightExtend).toEqual({
+      nextStart: start,
+      nextTotalDays: 90,
+      deltaLeftCols: 0,
+    });
+
+    // Near left edge while scrolling (allowLeftMutation: false): defer until scrollend
+    expect(
+      computeTimelineWindowAdjustment(start, 60, 4, 6, { allowLeftMutation: false })
+    ).toBeNull();
+
+    // Near left edge on scrollend (allowLeftMutation: true): prepend 30 days and shift scrollLeft +30 cols
+    const leftExtend = computeTimelineWindowAdjustment(start, 60, 4, 6, {
+      allowLeftMutation: true,
+    });
+    expect(leftExtend).not.toBeNull();
+    expect(leftExtend?.deltaLeftCols).toBe(30);
+    expect(leftExtend?.nextTotalDays).toBe(90);
+    expect(addDaysISO(leftExtend!.nextStart, 4 + leftExtend!.deltaLeftCols)).toBe(
+      addDaysISO(start, 4)
+    );
+
+    // Beyond max window (120 days) on scrollend: trims far-left columns and keeps visible date identical
+    const trimmed = computeTimelineWindowAdjustment(start, 150, 120, 6, {
+      allowLeftMutation: true,
+    });
+    expect(trimmed).not.toBeNull();
+    expect(trimmed!.nextTotalDays).toBeLessThanOrEqual(TIMELINE_MAX_WINDOW_DAYS);
+    expect(trimmed!.deltaLeftCols).toBeLessThan(0);
+    expect(addDaysISO(trimmed!.nextStart, 120 + trimmed!.deltaLeftCols)).toBe(
+      addDaysISO(start, 120)
+    );
   });
 });

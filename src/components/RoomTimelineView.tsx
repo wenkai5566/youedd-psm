@@ -1,6 +1,16 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react';
 import {
   CalendarDays,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ChevronsLeft,
@@ -21,6 +31,7 @@ import {
 } from '../constants/labels';
 import {
   addDaysISO,
+  computeTimelineWindowAdjustment,
   findBookingConflict,
   findRoomBlockConflictForBooking,
   formatCurrencyTWD,
@@ -34,6 +45,8 @@ import {
   isHolidayNight,
   parseDateISO,
   syncRoomAllocations,
+  TIMELINE_INITIAL_PAST_DAYS,
+  TIMELINE_INITIAL_TOTAL_DAYS,
 } from '../domain/bookingLogic';
 import type {
   Booking,
@@ -82,8 +95,12 @@ interface RoomTimelineViewProps {
   onNotifyError: (message: string) => void;
 }
 
-type GanttScale = 'five' | 'week' | 'fortnight' | 'month';
+type GanttScale = 'week' | 'fortnight' | 'month';
 type PrenoColorMode = 'status' | 'groups' | 'payments' | 'guests';
+type PendingScrollAction =
+  | { kind: 'date'; dateISO: string; offsetCols: number; behavior: ScrollBehavior }
+  | { kind: 'delta'; deltaPx: number }
+  | null;
 
 interface DragCreateState {
   roomId: string;
@@ -167,24 +184,18 @@ export function RoomTimelineView({
     rawDisplayMode === 'floorplan' && !isTabletOrDesktop
       ? 'grid'
       : rawDisplayMode;
-  const setDisplayMode = (mode: GridDisplayMode) => {
-    const safeMode = mode === 'floorplan' && !isTabletOrDesktop ? 'grid' : mode;
-    setLocalDisplayMode(safeMode);
-    onDisplayModeChange?.(safeMode);
-  };
 
-  const [selectedScale, setSelectedScale] = useState<GanttScale | null>(null);
-  const scale: GanttScale = useMemo(() => {
-    if (isTabletOrDesktop) {
-      if (!selectedScale || selectedScale === 'five') return 'fortnight';
-      return selectedScale;
-    }
-    if (!selectedScale || selectedScale === 'month') return 'five';
-    return selectedScale;
-  }, [isTabletOrDesktop, selectedScale]);
-
+  const [scale, setScale] = useState<GanttScale>('fortnight');
   const [colorMode, setColorMode] = useState<PrenoColorMode>('status');
   const [anchorDate, setAnchorDate] = useState<string>(todayISO);
+  const [windowStart, setWindowStart] = useState<string>(() =>
+    addDaysISO(todayISO, -TIMELINE_INITIAL_PAST_DAYS)
+  );
+  const [windowDays, setWindowDays] = useState<number>(TIMELINE_INITIAL_TOTAL_DAYS);
+  const [visibleMonthKey, setVisibleMonthKey] = useState<string>(() =>
+    todayISO.slice(0, 7)
+  );
+  const [isTodayInView, setIsTodayInView] = useState<boolean>(true);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searchFocused, setSearchFocused] = useState(false);
@@ -202,12 +213,168 @@ export function RoomTimelineView({
   const [movingBusy, setMovingBusy] = useState(false);
   const [mobileToolbarCollapsed, setMobileToolbarCollapsed] = useState(false);
 
+  const colWidthPx = isTabletOrDesktop
+    ? scale === 'month'
+      ? 54
+      : scale === 'fortnight'
+        ? 84
+        : 136
+    : 62;
+  const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
+
   const suppressNextClickRef = useRef(false);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
   const lastGridScrollTopRef = useRef(0);
+  const lastGridScrollLeftRef = useRef(0);
   const toolbarLockUntilRef = useRef(0);
+  const prevColWidthRef = useRef(colWidthPx);
+  const visibleLeftDateRef = useRef(todayISO);
+  const ganttStartRef = useRef(windowStart);
+  const ganttDaysRef = useRef(windowDays);
+  const colWidthRef = useRef(colWidthPx);
+  const roomColWidthRef = useRef(roomColWidthPx);
+  const pendingScrollActionRef = useRef<PendingScrollAction>({
+    kind: 'date',
+    dateISO: todayISO,
+    offsetCols: isTabletOrDesktop ? -1 : 0,
+    behavior: 'auto',
+  });
+
+  useLayoutEffect(() => {
+    colWidthRef.current = colWidthPx;
+    roomColWidthRef.current = roomColWidthPx;
+    ganttStartRef.current = windowStart;
+    ganttDaysRef.current = windowDays;
+  }, [colWidthPx, roomColWidthPx, windowStart, windowDays]);
+
   const isMobileToolbarHidden =
     !isTabletOrDesktop && displayMode === 'grid' && mobileToolbarCollapsed;
+
+  const syncVisibleMetrics = useCallback(
+    (el: HTMLDivElement) => {
+      const cw = colWidthRef.current;
+      const rw = roomColWidthRef.current;
+      const start = ganttStartRef.current;
+      const total = ganttDaysRef.current;
+      const firstCol = Math.max(
+        0,
+        Math.min(total - 1, Math.floor((el.scrollLeft + 4) / cw))
+      );
+      const visibleCols = Math.max(1, Math.floor((el.clientWidth - rw) / cw));
+      const leftDate = addDaysISO(start, firstCol);
+      visibleLeftDateRef.current = leftDate;
+
+      const nextMonthKey = leftDate.slice(0, 7);
+      setVisibleMonthKey((prev) => (prev === nextMonthKey ? prev : nextMonthKey));
+
+      const todayCol = getNightsCount(start, todayISO);
+      const inView = todayCol >= firstCol && todayCol < firstCol + visibleCols;
+      setIsTodayInView((prev) => (prev === inView ? prev : inView));
+
+      return { firstCol, visibleCols, start, total };
+    },
+    [todayISO]
+  );
+
+  const evaluateTimelineBuffer = useCallback(
+    (el: HTMLDivElement, allowLeftMutation: boolean) => {
+      const { firstCol, visibleCols, start, total } = syncVisibleMetrics(el);
+      const adj = computeTimelineWindowAdjustment(
+        start,
+        total,
+        firstCol,
+        visibleCols,
+        { allowLeftMutation }
+      );
+      if (!adj) return;
+
+      if (adj.deltaLeftCols !== 0) {
+        const prevDelta =
+          pendingScrollActionRef.current?.kind === 'delta'
+            ? pendingScrollActionRef.current.deltaPx
+            : 0;
+        pendingScrollActionRef.current = {
+          kind: 'delta',
+          deltaPx: prevDelta + adj.deltaLeftCols * colWidthRef.current,
+        };
+      }
+      ganttStartRef.current = adj.nextStart;
+      ganttDaysRef.current = adj.nextTotalDays;
+      setWindowStart(adj.nextStart);
+      setWindowDays(adj.nextTotalDays);
+    },
+    [syncVisibleMetrics]
+  );
+
+  const jumpToTimelineDate = useCallback(
+    (targetISO: string, smooth = true) => {
+      setAnchorDate(targetISO);
+      const offsetCols = isTabletOrDesktop ? -1 : 0;
+      const el = timelineScrollRef.current;
+
+      if (displayMode === 'grid' && el) {
+        const start = ganttStartRef.current;
+        const total = ganttDaysRef.current;
+        const targetCol = getNightsCount(start, targetISO) + offsetCols;
+        const visibleCols = Math.max(
+          1,
+          Math.floor(
+            (el.clientWidth - roomColWidthRef.current) / colWidthRef.current
+          )
+        );
+        if (targetCol >= 2 && targetCol + visibleCols <= total - 4) {
+          el.scrollTo({
+            left: targetCol * colWidthRef.current,
+            behavior: smooth ? 'smooth' : 'auto',
+          });
+          return;
+        }
+      }
+
+      const nextStart = addDaysISO(targetISO, -TIMELINE_INITIAL_PAST_DAYS);
+      ganttStartRef.current = nextStart;
+      ganttDaysRef.current = TIMELINE_INITIAL_TOTAL_DAYS;
+      pendingScrollActionRef.current = {
+        kind: 'date',
+        dateISO: targetISO,
+        offsetCols,
+        behavior: 'auto',
+      };
+      setWindowStart(nextStart);
+      setWindowDays(TIMELINE_INITIAL_TOTAL_DAYS);
+      setVisibleMonthKey(targetISO.slice(0, 7));
+      visibleLeftDateRef.current = targetISO;
+    },
+    [displayMode, isTabletOrDesktop]
+  );
+
+  const setDisplayMode = (mode: GridDisplayMode, targetDateISO?: string) => {
+    const safeMode = mode === 'floorplan' && !isTabletOrDesktop ? 'grid' : mode;
+    if (safeMode === 'grid' && displayMode !== 'grid') {
+      const focusDate = targetDateISO ?? anchorDate;
+      const offsetCols = isTabletOrDesktop ? -1 : 0;
+      const start = ganttStartRef.current;
+      const total = ganttDaysRef.current;
+      const col = getNightsCount(start, focusDate) + offsetCols;
+      if (col < 2 || col > total - 12) {
+        const nextStart = addDaysISO(focusDate, -TIMELINE_INITIAL_PAST_DAYS);
+        ganttStartRef.current = nextStart;
+        ganttDaysRef.current = TIMELINE_INITIAL_TOTAL_DAYS;
+        setWindowStart(nextStart);
+        setWindowDays(TIMELINE_INITIAL_TOTAL_DAYS);
+      }
+      pendingScrollActionRef.current = {
+        kind: 'date',
+        dateISO: focusDate,
+        offsetCols,
+        behavior: 'auto',
+      };
+      setVisibleMonthKey(focusDate.slice(0, 7));
+      visibleLeftDateRef.current = focusDate;
+    }
+    setLocalDisplayMode(safeMode);
+    onDisplayModeChange?.(safeMode);
+  };
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
   const roomMap = useMemo(() => new Map(rooms.map((r) => [r.id, r])), [rooms]);
@@ -267,8 +434,34 @@ export function RoomTimelineView({
       .slice(0, 6);
   }, [searchQuery, activeBookings, roomMap]);
 
+  const scrollTimelineByDays = (deltaDays: number) => {
+    if (displayMode !== 'grid') {
+      setAnchorDate((d) => addDaysISO(d, deltaDays));
+      return;
+    }
+    const el = timelineScrollRef.current;
+    if (!el) {
+      jumpToTimelineDate(addDaysISO(anchorDate, deltaDays), true);
+      return;
+    }
+    const cw = colWidthRef.current;
+    const rw = roomColWidthRef.current;
+    const firstCol = Math.floor((el.scrollLeft + 4) / cw);
+    const visibleCols = Math.max(1, Math.floor((el.clientWidth - rw) / cw));
+    const targetCol = firstCol + deltaDays;
+    if (targetCol >= 2 && targetCol + visibleCols <= ganttDaysRef.current - 4) {
+      el.scrollTo({ left: targetCol * cw, behavior: 'smooth' });
+    } else {
+      const baseDate = addDaysISO(
+        ganttStartRef.current,
+        firstCol + (isTabletOrDesktop ? 1 : 0)
+      );
+      jumpToTimelineDate(addDaysISO(baseDate, deltaDays), false);
+    }
+  };
+
   const shiftSingleDay = (direction: -1 | 1) => {
-    setAnchorDate((d) => addDaysISO(d, direction));
+    scrollTimelineByDays(direction);
   };
 
   const shiftWindow = (direction: -1 | 1) => {
@@ -276,47 +469,104 @@ export function RoomTimelineView({
       setAnchorDate((d) => addDaysISO(d, direction * 7));
       return;
     }
-    if (scale === 'five') {
-      setAnchorDate((d) => addDaysISO(d, direction * 5));
-      return;
-    }
-    if (scale === 'week') {
-      setAnchorDate((d) => addDaysISO(d, direction * 7));
-      return;
-    }
-    if (scale === 'fortnight') {
-      setAnchorDate((d) => addDaysISO(d, direction * 14));
-      return;
-    }
-    setAnchorDate((d) => addDaysISO(d, direction * 30));
+    const stepDays = scale === 'week' ? 7 : scale === 'fortnight' ? 14 : 30;
+    scrollTimelineByDays(direction * stepDays);
   };
 
-  const parsedAnchor = parseDateISO(anchorDate);
-  const monthYear = parsedAnchor.getFullYear();
-  const monthIndex = parsedAnchor.getMonth();
-
-  const { ganttStartDate, ganttDates } = useMemo(() => {
-    const start = addDaysISO(anchorDate, -1);
-    const days =
-      scale === 'five'
-        ? 5
-        : scale === 'week'
-          ? 7
-          : scale === 'fortnight'
-            ? 14
-            : 30;
-    return { ganttStartDate: start, ganttDates: generateDateRange(start, days) };
-  }, [scale, anchorDate]);
-
+  const ganttStartDate = windowStart;
+  const ganttDates = useMemo(
+    () => generateDateRange(windowStart, windowDays),
+    [windowStart, windowDays]
+  );
   const ganttEndExclusive = addDaysISO(ganttStartDate, ganttDates.length);
 
-  /* Reset scrollLeft to start when scale changes so anchorDate stays immediately visible */
+  /* Defer left-edge prepends & far-end trimming until scroll settles (scrollend + fallback) */
   useEffect(() => {
-    if (displayMode !== 'grid' || !timelineScrollRef.current) {
+    if (displayMode !== 'grid') return undefined;
+    const el = timelineScrollRef.current;
+    if (!el) return undefined;
+
+    let fallbackTimer: number | null = null;
+    const handleScrollEnd = () => {
+      evaluateTimelineBuffer(el, true);
+    };
+
+    const supportsScrollEnd = 'onscrollend' in window;
+    const handleScrollFallback = () => {
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+      }
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = null;
+        handleScrollEnd();
+      }, 120);
+    };
+
+    if (supportsScrollEnd) {
+      el.addEventListener('scrollend', handleScrollEnd, { passive: true });
+    } else {
+      el.addEventListener('scroll', handleScrollFallback, { passive: true });
+    }
+
+    return () => {
+      if (supportsScrollEnd) {
+        el.removeEventListener('scrollend', handleScrollEnd);
+      } else {
+        el.removeEventListener('scroll', handleScrollFallback);
+      }
+      if (fallbackTimer !== null) {
+        window.clearTimeout(fallbackTimer);
+      }
+    };
+  }, [displayMode, evaluateTimelineBuffer]);
+
+  /* Synchronously position/compensate scrollLeft before paint so infinite extension is 0px jank */
+  useLayoutEffect(() => {
+    if (displayMode !== 'grid') return;
+    const el = timelineScrollRef.current;
+    if (!el) return;
+
+    if (prevColWidthRef.current !== colWidthPx) {
+      const keepDate = visibleLeftDateRef.current || anchorDate;
+      const col = Math.max(0, getNightsCount(windowStart, keepDate));
+      prevColWidthRef.current = colWidthPx;
+      el.scrollLeft = col * colWidthPx;
+      lastGridScrollLeftRef.current = el.scrollLeft;
+      syncVisibleMetrics(el);
       return;
     }
-    timelineScrollRef.current.scrollLeft = 0;
-  }, [displayMode, scale]);
+
+    const action = pendingScrollActionRef.current;
+    if (!action) return;
+    pendingScrollActionRef.current = null;
+
+    if (action.kind === 'delta') {
+      el.scrollLeft = Math.max(0, el.scrollLeft + action.deltaPx);
+      lastGridScrollLeftRef.current = el.scrollLeft;
+      syncVisibleMetrics(el);
+      return;
+    }
+
+    const targetCol = Math.max(
+      0,
+      getNightsCount(windowStart, action.dateISO) + action.offsetCols
+    );
+    const targetPx = targetCol * colWidthPx;
+    if (action.behavior === 'smooth') {
+      el.scrollTo({ left: targetPx, behavior: 'smooth' });
+    } else {
+      el.scrollLeft = targetPx;
+      lastGridScrollLeftRef.current = targetPx;
+      syncVisibleMetrics(el);
+    }
+  }, [
+    displayMode,
+    windowStart,
+    windowDays,
+    colWidthPx,
+    anchorDate,
+    syncVisibleMetrics,
+  ]);
 
   /* Finalize horizontal drag-to-book */
   useEffect(() => {
@@ -649,35 +899,11 @@ export function RoomTimelineView({
   };
 
   const totalCols = ganttDates.length;
-  const isFluidFit =
-    (scale === 'week' && isTabletOrDesktop) ||
-    (scale === 'five' && !isTabletOrDesktop);
-
-  const colWidthPx = isTabletOrDesktop
-    ? scale === 'month'
-      ? 54
-      : scale === 'fortnight'
-        ? 84
-        : 112
-    : scale === 'fortnight'
-      ? 50
-      : scale === 'week'
-        ? 58
-        : 64;
-  const roomColWidthPx = isTabletOrDesktop ? 112 : 64;
-
-  const scaleOptions: Array<{ id: GanttScale; label: string }> =
-    isTabletOrDesktop
-      ? [
-          { id: 'week', label: '7天' },
-          { id: 'fortnight', label: '14天' },
-          { id: 'month', label: '30天' },
-        ]
-      : [
-          { id: 'five', label: '5天' },
-          { id: 'week', label: '7天' },
-          { id: 'fortnight', label: '14天' },
-        ];
+  const scaleOptions: Array<{ id: GanttScale; label: string }> = [
+    { id: 'week', label: '7天' },
+    { id: 'fortnight', label: '14天' },
+    { id: 'month', label: '30天' },
+  ];
 
   /* Authentic Half-Day Offset geometry: check-in starts at mid-day (+0.5), check-out ends at mid-day (+0.5) */
   const computeHalfDayBarStyle = (startDateISO: string, endDateISO: string) => {
@@ -693,15 +919,6 @@ export function RoomTimelineView({
     const leftPad = startsInside ? 3 : 1;
     const rightPad = endsInside ? 3 : 1;
 
-    if (isFluidFit) {
-      const leftPct = (startCol / totalCols) * 100;
-      const widthPct = Math.max(2, ((endCol - startCol) / totalCols) * 100);
-      return {
-        left: `calc(${leftPct}% + ${leftPad}px)`,
-        width: `calc(${widthPct}% - ${leftPad + rightPad}px)`,
-      };
-    }
-
     const leftPx = startCol * colWidthPx + leftPad;
     const widthPx = Math.max(
       24,
@@ -713,12 +930,19 @@ export function RoomTimelineView({
     };
   };
 
+  const [visibleYearStr, visibleMonthStr] = visibleMonthKey.split('-');
+  const visibleYear = Number(visibleYearStr) || parseDateISO(anchorDate).getFullYear();
+  const visibleMonthNum =
+    Number(visibleMonthStr) || parseDateISO(anchorDate).getMonth() + 1;
+
   const periodTitle =
     displayMode === 'floorplan'
       ? formatShortDateZh(anchorDate, WEEKDAY_ZH)
       : displayMode === 'calendar'
         ? '查空房'
-        : `${monthYear} 年 ${monthIndex + 1} 月`;
+        : `${visibleYear} 年 ${visibleMonthNum} 月`;
+
+  const mobileMonthCompactLabel = `${visibleYear}/${String(visibleMonthNum).padStart(2, '0')}`;
 
   return (
     <section
@@ -727,85 +951,127 @@ export function RoomTimelineView({
       }`}
       aria-label="房況時間軸"
     >
-      {/* Pure Preno Single White Top Utility Bar */}
+      {/* Clean Top Utility Bar (Single compact row on Mobile; Pixel-locked 60px on Desktop) */}
       <div
         className={`preno-grid-toolbar ${
           isMobileToolbarHidden ? 'is-mobile-hidden' : ''
         }`}
       >
         <div className="preno-toolbar-left">
-          {displayMode !== 'calendar' && (
-            <div className="preno-date-pill-group">
-              <button
-                id="btn-grid-prev-window"
-                type="button"
-                className="preno-step-btn"
-                aria-label="上一區間"
-                title="往前切換整個區間"
-                onClick={() => shiftWindow(-1)}
+          {displayMode === 'grid' && !isTabletOrDesktop ? (
+            <>
+              <label
+                className="preno-mobile-month-picker tabular-nums"
+                aria-label="選擇跳轉日期"
               >
-                <ChevronsLeft size={16} />
-              </button>
-              <button
-                id="btn-grid-prev"
-                type="button"
-                className="preno-step-btn"
-                aria-label="前一天"
-                title="往前一天"
-                onClick={() => shiftSingleDay(-1)}
-              >
-                <ChevronLeft size={16} />
-              </button>
+                <span id="mobile-grid-month-label">
+                  {mobileMonthCompactLabel}
+                </span>
+                <ChevronDown size={13} color="var(--ink-muted)" />
+                <input
+                  id="input-mobile-grid-date"
+                  type="date"
+                  className="preno-mobile-month-input"
+                  value={anchorDate}
+                  onChange={(e) => {
+                    if (e.target.value) {
+                      jumpToTimelineDate(e.target.value, false);
+                    }
+                  }}
+                />
+              </label>
+
               <button
                 id="btn-grid-today"
                 type="button"
-                className="preno-step-today"
-                onClick={() => setAnchorDate(todayISO)}
+                className={`preno-mobile-today-btn ${
+                  !isTodayInView ? 'is-away' : ''
+                }`}
+                onClick={() => jumpToTimelineDate(todayISO, true)}
               >
                 今天
               </button>
-              <button
-                id="btn-grid-next"
-                type="button"
-                className="preno-step-btn"
-                aria-label="後一天"
-                title="往後一天"
-                onClick={() => shiftSingleDay(1)}
-              >
-                <ChevronRight size={16} />
-              </button>
-              <button
-                id="btn-grid-next-window"
-                type="button"
-                className="preno-step-btn"
-                aria-label="下一區間"
-                title="往後切換整個區間"
-                onClick={() => shiftWindow(1)}
-              >
-                <ChevronsRight size={16} />
-              </button>
-            </div>
-          )}
+            </>
+          ) : (
+            <>
+              {displayMode !== 'calendar' && (
+                <div className="preno-date-pill-group">
+                  <button
+                    id="btn-grid-prev-window"
+                    type="button"
+                    className="preno-step-btn"
+                    aria-label="上一區間"
+                    title="往前切換整個區間"
+                    onClick={() => shiftWindow(-1)}
+                  >
+                    <ChevronsLeft size={16} />
+                  </button>
+                  <button
+                    id="btn-grid-prev"
+                    type="button"
+                    className="preno-step-btn"
+                    aria-label="前一天"
+                    title="往前一天"
+                    onClick={() => shiftSingleDay(-1)}
+                  >
+                    <ChevronLeft size={16} />
+                  </button>
+                  <button
+                    id="btn-grid-today"
+                    type="button"
+                    className={`preno-step-today ${
+                      displayMode === 'grid' && !isTodayInView ? 'is-away' : ''
+                    }`}
+                    onClick={() => jumpToTimelineDate(todayISO, true)}
+                  >
+                    今天
+                  </button>
+                  <button
+                    id="btn-grid-next"
+                    type="button"
+                    className="preno-step-btn"
+                    aria-label="後一天"
+                    title="往後一天"
+                    onClick={() => shiftSingleDay(1)}
+                  >
+                    <ChevronRight size={16} />
+                  </button>
+                  <button
+                    id="btn-grid-next-window"
+                    type="button"
+                    className="preno-step-btn"
+                    aria-label="下一區間"
+                    title="往後切換整個區間"
+                    onClick={() => shiftWindow(1)}
+                  >
+                    <ChevronsRight size={16} />
+                  </button>
+                </div>
+              )}
 
-          <span className="preno-period-label tabular-nums">{periodTitle}</span>
+              <span className="preno-period-label tabular-nums">
+                {periodTitle}
+              </span>
 
-          {displayMode !== 'calendar' && (
-            <div className="desktop-only-flex" style={{ width: 138 }}>
-              <SmartDateInput
-                id="input-grid-jump-date"
-                ariaLabel="跳轉日期"
-                value={anchorDate}
-                className="smart-date-compact"
-                onChange={setAnchorDate}
-              />
-            </div>
+              {displayMode !== 'calendar' && (
+                <div className="desktop-only-flex" style={{ width: 138 }}>
+                  <SmartDateInput
+                    id="input-grid-jump-date"
+                    ariaLabel="跳轉日期"
+                    value={anchorDate}
+                    className="smart-date-compact"
+                    onChange={(dateISO) => jumpToTimelineDate(dateISO, false)}
+                  />
+                </div>
+              )}
+            </>
           )}
         </div>
 
         <div className="preno-toolbar-right">
-          {/* Range Switcher (Mobile: 5天|7天|14天; Desktop: 7天|14天|30天) */}
-          {displayMode === 'grid' && (
-            <div className="preno-range-group" role="tablist" aria-label="天數範圍">
+          {/* Desktop Column-Density Zoom Switcher (7天|14天|30天); Mobile uses continuous swipe */}
+          {displayMode === 'grid' && isTabletOrDesktop && (
+            <div className="preno-range-group" role="tablist" aria-label="欄寬密度">
               {scaleOptions.map((opt) => (
                 <button
                   key={opt.id}
@@ -814,7 +1080,7 @@ export function RoomTimelineView({
                   role="tab"
                   aria-selected={scale === opt.id}
                   className={`preno-range-btn ${scale === opt.id ? 'active' : ''}`}
-                  onClick={() => setSelectedScale(opt.id)}
+                  onClick={() => setScale(opt.id)}
                 >
                   {opt.label}
                 </button>
@@ -916,7 +1182,7 @@ export function RoomTimelineView({
                         className="preno-search-hit"
                         onMouseDown={(e) => {
                           e.preventDefault();
-                          setAnchorDate(b.checkInDate);
+                          jumpToTimelineDate(b.checkInDate, true);
                           setSearchQuery('');
                           setSearchFocused(false);
                           onInspectBooking(b);
@@ -987,7 +1253,7 @@ export function RoomTimelineView({
           }
           onJumpToGrid={(dateISO) => {
             setAnchorDate(dateISO);
-            setDisplayMode('grid');
+            setDisplayMode('grid', dateISO);
           }}
           onBookRoomOnDate={(room, checkInDate, checkOutDate) =>
             onCreateBookingAt({
@@ -1246,8 +1512,15 @@ export function RoomTimelineView({
             ref={timelineScrollRef}
             onScroll={(e) => {
               if (popover) setPopover(null);
-              if (isTabletOrDesktop) return;
               const el = e.currentTarget;
+              const x = el.scrollLeft;
+              const deltaX = x - lastGridScrollLeftRef.current;
+              lastGridScrollLeftRef.current = x;
+
+              /* Update visible month / today indicator & extend right edge seamlessly without shifting scrollLeft */
+              evaluateTimelineBuffer(el, false);
+
+              if (isTabletOrDesktop) return;
               const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
               // Clamp scrollTop so rubber-band overscroll at top/bottom never flips direction
               const y = Math.max(0, Math.min(el.scrollTop, maxScroll));
@@ -1256,8 +1529,14 @@ export function RoomTimelineView({
                 lastGridScrollTopRef.current = y;
                 return;
               }
-              const delta = y - lastGridScrollTopRef.current;
+              const deltaY = y - lastGridScrollTopRef.current;
               lastGridScrollTopRef.current = y;
+
+              /* Never collapse/expand toolbar during horizontal swiping */
+              if (Math.abs(deltaX) > Math.abs(deltaY)) {
+                return;
+              }
+
               if (y <= 8) {
                 if (mobileToolbarCollapsed) {
                   setMobileToolbarCollapsed(false);
@@ -1265,10 +1544,10 @@ export function RoomTimelineView({
                 }
                 return;
               }
-              if (delta > 10 && y > 36 && !mobileToolbarCollapsed) {
+              if (deltaY > 10 && y > 36 && !mobileToolbarCollapsed) {
                 setMobileToolbarCollapsed(true);
                 toolbarLockUntilRef.current = now + 260;
-              } else if (delta < -14 && mobileToolbarCollapsed) {
+              } else if (deltaY < -14 && mobileToolbarCollapsed) {
                 setMobileToolbarCollapsed(false);
                 toolbarLockUntilRef.current = now + 260;
               }
@@ -1277,10 +1556,7 @@ export function RoomTimelineView({
             <div
               className="preno-grid-table"
               style={{
-                width: isFluidFit ? '100%' : undefined,
-                gridTemplateColumns: isFluidFit
-                  ? `${roomColWidthPx}px repeat(${totalCols}, minmax(${isTabletOrDesktop ? 112 : 54}px, 1fr))`
-                  : `${roomColWidthPx}px repeat(${totalCols}, ${colWidthPx}px)`,
+                gridTemplateColumns: `${roomColWidthPx}px repeat(${totalCols}, ${colWidthPx}px)`,
               }}
             >
               {/* Top-left corner */}
@@ -1349,7 +1625,9 @@ export function RoomTimelineView({
               {groupedRooms.map((group) => (
                 <div key={group.zone} style={{ display: 'contents' }}>
                   <div className="preno-grid-group-row">
-                    {BUILDING_LABELS[group.zone]}
+                    <span className="preno-grid-group-label">
+                      {BUILDING_LABELS[group.zone]}
+                    </span>
                   </div>
 
                   {group.items.map((room) => {
@@ -1397,9 +1675,7 @@ export function RoomTimelineView({
                           className="preno-cells-track"
                           style={{
                             gridColumn: `2 / span ${totalCols}`,
-                            gridTemplateColumns: isFluidFit
-                              ? `repeat(${totalCols}, minmax(0, 1fr))`
-                              : `repeat(${totalCols}, ${colWidthPx}px)`,
+                            gridTemplateColumns: `repeat(${totalCols}, ${colWidthPx}px)`,
                           }}
                         >
                           {ganttDates.map((dateISO) => {
@@ -1429,7 +1705,13 @@ export function RoomTimelineView({
                                 } ${isToday ? 'is-today' : ''}`}
                                 aria-label={`為 ${room.code} 於 ${dateISO} 新增訂房`}
                                 onMouseDown={(e) => {
-                                  if (e.button !== 0 || isCellOccupied) return;
+                                  if (
+                                    !isTabletOrDesktop ||
+                                    e.button !== 0 ||
+                                    isCellOccupied
+                                  ) {
+                                    return;
+                                  }
                                   setPopover(null);
                                   setDragCreate({
                                     roomId: room.id,
@@ -1544,7 +1826,9 @@ export function RoomTimelineView({
                               hoveredBookingId === booking.id;
                             const isDragging =
                               dragMove?.booking.id === booking.id;
-                            const canDrag = booking.status !== 'checked_out';
+                            const canDrag =
+                              isTabletOrDesktop &&
+                              booking.status !== 'checked_out';
 
                             return (
                               <button

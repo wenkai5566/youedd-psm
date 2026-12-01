@@ -1168,3 +1168,100 @@ export function calculateBreakfastSummary(
     dietaryNotes,
   };
 }
+
+export const TIMELINE_INITIAL_PAST_DAYS = 14;
+export const TIMELINE_INITIAL_FUTURE_DAYS = 46;
+export const TIMELINE_INITIAL_TOTAL_DAYS =
+  TIMELINE_INITIAL_PAST_DAYS + TIMELINE_INITIAL_FUTURE_DAYS;
+export const TIMELINE_EXTEND_STEP_DAYS = 30;
+export const TIMELINE_EDGE_THRESHOLD_DAYS = 10;
+export const TIMELINE_MAX_WINDOW_DAYS = 120;
+
+export interface TimelineWindowAdjustment {
+  nextStart: string;
+  nextTotalDays: number;
+  /** Column delta applied to the left edge (+N when prepended left, -N when trimmed left). */
+  deltaLeftCols: number;
+}
+
+/**
+ * Computes whether a rolling horizontal timeline buffer should extend or trim dates
+ * while preserving the exact visible date under scrollLeft via `deltaLeftCols`.
+ *
+ * Pass `allowLeftMutation: false` while the user is actively scrolling so right-edge
+ * appends never disturb scrollLeft or touch inertia; pass `allowLeftMutation: true`
+ * on `scrollend` to safely prepend past dates or trim far-away columns.
+ */
+export function computeTimelineWindowAdjustment(
+  windowStart: string,
+  totalDays: number,
+  firstVisibleCol: number,
+  visibleCols: number,
+  options: { allowLeftMutation: boolean }
+): TimelineWindowAdjustment | null {
+  const clampedFirst = Math.max(0, Math.min(totalDays - 1, firstVisibleCol));
+  const lastVisibleCol = Math.min(
+    totalDays - 1,
+    clampedFirst + Math.max(1, visibleCols)
+  );
+  const remainingLeft = clampedFirst;
+  const remainingRight = totalDays - 1 - lastVisibleCol;
+
+  let nextStart = windowStart;
+  let nextTotalDays = totalDays;
+  let deltaLeftCols = 0;
+
+  if (remainingRight < TIMELINE_EDGE_THRESHOLD_DAYS) {
+    nextTotalDays += TIMELINE_EXTEND_STEP_DAYS;
+  } else if (
+    options.allowLeftMutation &&
+    remainingLeft < TIMELINE_EDGE_THRESHOLD_DAYS
+  ) {
+    nextStart = addDaysISO(nextStart, -TIMELINE_EXTEND_STEP_DAYS);
+    nextTotalDays += TIMELINE_EXTEND_STEP_DAYS;
+    deltaLeftCols += TIMELINE_EXTEND_STEP_DAYS;
+  }
+
+  if (options.allowLeftMutation && nextTotalDays > TIMELINE_MAX_WINDOW_DAYS) {
+    let excess = nextTotalDays - TIMELINE_MAX_WINDOW_DAYS;
+    const adjustedFirst = clampedFirst + deltaLeftCols;
+    const adjustedLast = lastVisibleCol + deltaLeftCols;
+
+    const maxTrimLeft = Math.max(
+      0,
+      adjustedFirst - TIMELINE_EDGE_THRESHOLD_DAYS
+    );
+    const maxTrimRight = Math.max(
+      0,
+      nextTotalDays - 1 - adjustedLast - TIMELINE_EDGE_THRESHOLD_DAYS
+    );
+
+    if (maxTrimLeft >= maxTrimRight && maxTrimLeft > 0) {
+      const trimLeft = Math.min(excess, maxTrimLeft);
+      nextStart = addDaysISO(nextStart, trimLeft);
+      nextTotalDays -= trimLeft;
+      deltaLeftCols -= trimLeft;
+      excess -= trimLeft;
+    }
+
+    if (excess > 0 && maxTrimRight > 0) {
+      const trimRight = Math.min(excess, maxTrimRight);
+      nextTotalDays -= trimRight;
+      excess -= trimRight;
+    }
+
+    if (excess > 0 && maxTrimLeft > 0 && deltaLeftCols === 0) {
+      const trimLeft = Math.min(excess, maxTrimLeft);
+      nextStart = addDaysISO(nextStart, trimLeft);
+      nextTotalDays -= trimLeft;
+      deltaLeftCols -= trimLeft;
+    }
+  }
+
+  if (nextStart === windowStart && nextTotalDays === totalDays) {
+    return null;
+  }
+
+  return { nextStart, nextTotalDays, deltaLeftCols };
+}
+

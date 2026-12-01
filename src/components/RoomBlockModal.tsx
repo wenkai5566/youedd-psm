@@ -3,7 +3,9 @@ import { AlertTriangle, Lock, Trash2, X } from 'lucide-react';
 import { ROOM_BLOCK_REASON_PRESETS } from '../constants/labels';
 import {
   addDaysISO,
+  findBookingConflict,
   findConflictForRoomBlock,
+  findRoomBlockConflictForBooking,
   getNightsCount,
   getTodayISO,
   validateRoomBlockInput,
@@ -91,23 +93,36 @@ export function RoomBlockModal({
   const roomConflictMap = useMemo(() => {
     const map = new Map<string, RoomPickerConflict>();
     if (nights <= 0) return map;
+    const otherBlocks = editingBlock
+      ? roomBlocks.filter((b) => b.id !== editingBlock.id)
+      : roomBlocks;
     for (const room of activeRooms) {
-      const msg = findConflictForRoomBlock(
-        { ...form, roomId: room.id },
-        bookings,
-        roomBlocks,
-        rooms,
-        editingBlock?.id
-      );
-      if (msg) {
+      const candidate = {
+        roomIds: [room.id],
+        checkInDate: form.startDate,
+        checkOutDate: form.endDate,
+        status: 'confirmed' as const,
+      };
+      const bookingHit = findBookingConflict(candidate, bookings);
+      if (bookingHit) {
         map.set(room.id, {
-          kind: msg.includes('鎖房') ? 'block' : 'booking',
-          detail: msg.includes('鎖房') ? '已鎖房' : '已有訂房',
+          kind: 'booking',
+          detail: `${bookingHit.overlappingDates[0]} ${bookingHit.conflictingBooking.guestName}`,
+          shortLabel: bookingHit.conflictingBooking.guestName,
+        });
+        continue;
+      }
+      const blockHit = findRoomBlockConflictForBooking(candidate, otherBlocks);
+      if (blockHit) {
+        map.set(room.id, {
+          kind: 'block',
+          detail: `${blockHit.overlappingDates[0]} 鎖房（${blockHit.conflictingBlock.reason}）`,
+          shortLabel: blockHit.conflictingBlock.reason || '已鎖房',
         });
       }
     }
     return map;
-  }, [activeRooms, bookings, editingBlock?.id, form, nights, roomBlocks, rooms]);
+  }, [activeRooms, bookings, editingBlock, form.endDate, form.startDate, nights, roomBlocks]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();

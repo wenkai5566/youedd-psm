@@ -282,7 +282,7 @@ export function HousekeepingView({
                 {allYoude.length > 0 && (
                   <section className="swiss-section" aria-label={BUILDING_LABELS.youde}>
                     <div className="swiss-section-title">
-                      <span>{BUILDING_LABELS.youde}・獨棟木屋區</span>
+                      <span>{BUILDING_LABELS.youde}</span>
                     </div>
                     <div className="swiss-youde-grid">
                       {allYoude.map((room) => renderHkTile(room, true))}

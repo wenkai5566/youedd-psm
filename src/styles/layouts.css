@@ -4582,6 +4582,16 @@
   background-color: #94a3b8;
 }
 
+.swiss-row-meta-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 4px 6px;
+  white-space: normal;
+  overflow: visible;
+  margin-top: 2px;
+}
+
 .swiss-inline-rooms {
   display: inline-flex;
   align-items: center;

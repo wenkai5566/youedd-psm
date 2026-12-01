@@ -55,6 +55,7 @@ interface BookingFormModalProps {
 interface RoomConflictBadge {
   kind: 'booking' | 'block';
   detail: string;
+  shortLabel?: string;
 }
 
 export function BookingFormModal({
@@ -183,6 +184,7 @@ export function BookingFormModal({
         map.set(room.id, {
           kind: 'booking',
           detail: `${conflict.overlappingDates[0]} ${conflict.conflictingBooking.guestName}`,
+          shortLabel: conflict.conflictingBooking.guestName,
         });
         continue;
       }
@@ -194,6 +196,7 @@ export function BookingFormModal({
         map.set(room.id, {
           kind: 'block',
           detail: `${blockConflict.overlappingDates[0]} 鎖房（${blockConflict.conflictingBlock.reason}）`,
+          shortLabel: blockConflict.conflictingBlock.reason || '鎖房',
         });
       }
     }

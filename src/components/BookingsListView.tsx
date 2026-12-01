@@ -296,9 +296,11 @@ export function BookingsListView({
                       <div className="preno-row-sub tabular-nums">
                         <span>
                           {formatShortDateZh(booking.checkInDate, WEEKDAY_ZH)} →{' '}
-                          {formatShortDateZh(booking.checkOutDate, WEEKDAY_ZH)}（
-                          {nights}晚）
+                          {formatShortDateZh(booking.checkOutDate, WEEKDAY_ZH)}・
+                          {nights}晚
                         </span>
+                      </div>
+                      <div className="preno-row-sub swiss-row-meta-line tabular-nums">
                         <span className="swiss-inline-rooms">
                           {roomCodes.map((code) => (
                             <span key={code} className="swiss-inline-room-pill">
@@ -327,7 +329,7 @@ export function BookingsListView({
                         </span>
                       ) : depState === 'awaiting_deposit' ? (
                         <span className="preno-money is-amber">
-                          待付・期限 {formatShortDateZh(booking.depositDueDate, WEEKDAY_ZH)}
+                          期限 {booking.depositDueDate.slice(5).replace('-', '/')}
                         </span>
                       ) : balance > 0 ? (
                         <span className="preno-money is-amber">

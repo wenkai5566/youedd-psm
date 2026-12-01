@@ -9,6 +9,7 @@ import type { Room } from '../types/domain';
 export interface RoomPickerConflict {
   kind: 'booking' | 'block';
   detail: string;
+  shortLabel?: string;
 }
 
 interface SwissRoomPickerMatrixProps {
@@ -58,9 +59,7 @@ export function SwissRoomPickerMatrix({
       : `${room.name}（${room.rateTiers ? `${room.standardCapacity}~${room.maxCapacity}人` : `${room.standardCapacity}人`}）`;
 
     const subText = conflict
-      ? isBlocked
-        ? '鎖房'
-        : conflict.detail
+      ? conflict.shortLabel || (isBlocked ? '鎖房' : conflict.detail)
       : showRate
         ? room.rateTiers
           ? `$${room.standardRate.toLocaleString()}起`
@@ -138,7 +137,7 @@ export function SwissRoomPickerMatrix({
       {allYoude.length > 0 && (
         <div className="swiss-section">
           <div className="swiss-section-title">
-            <span>{BUILDING_LABELS.youde}・獨棟木屋區</span>
+            <span>{BUILDING_LABELS.youde}</span>
             <span className="swiss-section-meta tabular-nums">
               {allYoude.length} 間
             </span>

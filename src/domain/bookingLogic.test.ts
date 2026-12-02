@@ -907,5 +907,53 @@ describe('Preno 2026 commercial features (housekeeping, reports, CSV, remittance
     await expect(verifyDemoCredentials('', '')).resolves.toBe(false);
     await expect(verifyDemoCredentials('admin', 'wrongpass')).resolves.toBe(false);
   });
+
+  it('enforces the 4 guesthouse booking sources (default phone), demo-only guest names, and curated 全包 charters', async () => {
+    const { BOOKING_SOURCE_ORDER } = await import('../constants/labels');
+    const { formatRoomCodesCompact, normalizeBookingRecord } = await import(
+      './bookingLogic'
+    );
+
+    expect(BOOKING_SOURCE_ORDER).toEqual(['phone', 'line', 'walk_in', 'other']);
+
+    // Missing or legacy OTA sources normalize to default 'phone'
+    const normalized = normalizeBookingRecord({
+      id: 'legacy-1',
+      roomIds: ['room-a'],
+      bookingSource: 'agoda' as never,
+    });
+    expect(normalized.bookingSource).toBe('phone');
+
+    const demoBookings = buildInitialDemoBookings();
+    const validSourceSet = new Set<string>(BOOKING_SOURCE_ORDER);
+    for (const b of demoBookings) {
+      expect(validSourceSet.has(b.bookingSource || '')).toBe(true);
+      expect(b.guestName.includes('（範例）')).toBe(true);
+      expect(b.guestPhone.startsWith('0900-000-')).toBe(true);
+    }
+
+    // Must include full-house (all 15 rooms) and building charter (全包) bookings
+    const fullHouse = demoBookings.find(
+      (b) => b.roomIds.length === INITIAL_XINYUE_ROOMS.length
+    );
+    expect(fullHouse).toBeDefined();
+    expect(
+      formatRoomCodesCompact(fullHouse!.roomIds, INITIAL_XINYUE_ROOMS)
+    ).toBe('全館全包（15間）');
+
+    const xinyueIds = INITIAL_XINYUE_ROOMS.filter(
+      (r) => r.building === 'xinyue'
+    ).map((r) => r.id);
+    const youdeIds = INITIAL_XINYUE_ROOMS.filter(
+      (r) => r.building === 'youde'
+    ).map((r) => r.id);
+    expect(formatRoomCodesCompact(xinyueIds, INITIAL_XINYUE_ROOMS)).toBe(
+      '心悅本館全包（11間）'
+    );
+    expect(formatRoomCodesCompact(youdeIds, INITIAL_XINYUE_ROOMS)).toBe(
+      '侑德園木屋全包（4棟）'
+    );
+  });
 });
+
 

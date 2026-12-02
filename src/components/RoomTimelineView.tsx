@@ -224,12 +224,12 @@ export function RoomTimelineView({
 
   const colWidthPx = isTabletOrDesktop
     ? scale === 'month'
-      ? 54
+      ? 64
       : scale === 'fortnight'
-        ? 84
-        : 136
-    : 62;
-  const roomColWidthPx = isTabletOrDesktop ? 138 : 64;
+        ? 108
+        : 156
+    : 66;
+  const roomColWidthPx = isTabletOrDesktop ? 164 : 70;
 
   const suppressNextClickRef = useRef(false);
   const timelineScrollRef = useRef<HTMLDivElement | null>(null);
@@ -2043,7 +2043,7 @@ export function RoomTimelineView({
               <span>
                 {formatShortDateZh(b.checkInDate, WEEKDAY_ZH)} →{' '}
                 {formatShortDateZh(b.checkOutDate, WEEKDAY_ZH)}（{nights} 晚）·{' '}
-                {BOOKING_SOURCE_LABELS[b.bookingSource || 'line']}
+                {BOOKING_SOURCE_LABELS[b.bookingSource || 'phone']}
               </span>
               <span className="gantt-pop-line">
                 <Users size={12} />

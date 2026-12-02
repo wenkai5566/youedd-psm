@@ -851,7 +851,7 @@ export function normalizeBookingRecord(
   const bookingSource: BookingSource =
     raw.bookingSource && validSources.includes(raw.bookingSource)
       ? raw.bookingSource
-      : 'line';
+      : 'phone';
 
   const validMethods: readonly PaymentMethod[] = PAYMENT_METHOD_ORDER;
   const balancePaymentMethod: PaymentMethod | undefined =
@@ -1894,7 +1894,7 @@ export function calculateSourcesSummary(
     if (booking.checkInDate < safeStart || booking.checkInDate > safeEnd) {
       continue;
     }
-    const source: BookingSource = booking.bookingSource || 'line';
+    const source: BookingSource = booking.bookingSource || 'phone';
     const nights =
       Math.max(1, getNightsCount(booking.checkInDate, booking.checkOutDate)) *
       Math.max(1, booking.roomIds.length);
@@ -2059,7 +2059,7 @@ export function buildBookingsCsv(bookings: Booking[], rooms: Room[]): string {
       b.id,
       b.guestName,
       b.guestPhone,
-      BOOKING_SOURCE_LABELS[b.bookingSource || 'line'],
+      BOOKING_SOURCE_LABELS[b.bookingSource || 'phone'],
       roomCodes,
       b.checkInDate,
       b.checkOutDate,
@@ -2076,6 +2076,50 @@ export function buildBookingsCsv(bookings: Booking[], rooms: Room[]): string {
     ];
   });
   return buildCsvContent(headers, rows);
+}
+
+/**
+ * Formats room codes concisely for tables & headers, collapsing full-house or building charters cleanly.
+ */
+export function formatRoomCodesCompact(
+  roomIds: string[],
+  rooms: Room[]
+): string {
+  const roomMap = new Map(rooms.map((r) => [r.id, r]));
+  const activeRooms = rooms.filter((r) => r.isActive);
+  const activeXinyue = activeRooms.filter((r) => r.building === 'xinyue');
+  const activeYoude = activeRooms.filter((r) => r.building === 'youde');
+  const idSet = new Set(roomIds);
+
+  if (
+    activeRooms.length > 0 &&
+    roomIds.length >= activeRooms.length &&
+    activeRooms.every((r) => idSet.has(r.id))
+  ) {
+    return `全館全包（${roomIds.length}間）`;
+  }
+  if (
+    activeXinyue.length > 0 &&
+    roomIds.length === activeXinyue.length &&
+    activeXinyue.every((r) => idSet.has(r.id))
+  ) {
+    return `心悅本館全包（${roomIds.length}間）`;
+  }
+  if (
+    activeYoude.length > 0 &&
+    roomIds.length === activeYoude.length &&
+    activeYoude.every((r) => idSet.has(r.id))
+  ) {
+    return `侑德園木屋全包（${roomIds.length}棟）`;
+  }
+  if (roomIds.length > 4) {
+    const firstTwo = roomIds
+      .slice(0, 2)
+      .map((id) => roomMap.get(id)?.code || id)
+      .join(', ');
+    return `${firstTwo} 等 ${roomIds.length} 間`;
+  }
+  return roomIds.map((id) => roomMap.get(id)?.code || id).join(', ');
 }
 
 export function buildRevenueCsv(report: PeriodPerformanceReport): string {

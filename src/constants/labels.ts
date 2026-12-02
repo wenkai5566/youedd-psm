@@ -85,21 +85,24 @@ export const DEPOSIT_TRACKING_LABELS: Record<DepositTrackingState, string> = {
 };
 
 export const BOOKING_SOURCE_LABELS: Record<BookingSource, string> = {
-  line: 'LINE 官方',
-  phone: '電話訂房',
-  website: '官網直訂',
-  booking_com: 'Booking.com',
-  agoda: 'Agoda',
-  walk_in: '現場／親友',
+  phone: '電話',
+  line: 'LINE',
+  walk_in: '現場',
+  other: '其他（親友等）',
+};
+
+export const BOOKING_SOURCE_SHORT_LABELS: Record<BookingSource, string> = {
+  phone: '電話',
+  line: 'LINE',
+  walk_in: '現場',
+  other: '其他',
 };
 
 export const BOOKING_SOURCE_ORDER: BookingSource[] = [
-  'line',
   'phone',
-  'website',
-  'booking_com',
-  'agoda',
+  'line',
   'walk_in',
+  'other',
 ];
 
 export const PAYMENT_METHOD_LABELS: Record<PaymentMethod, string> = {

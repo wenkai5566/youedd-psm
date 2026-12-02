@@ -16,13 +16,7 @@ export type DepositTrackingState =
   | 'deposit_paid'
   | 'paid_in_full';
 
-export type BookingSource =
-  | 'line'
-  | 'phone'
-  | 'website'
-  | 'booking_com'
-  | 'agoda'
-  | 'walk_in';
+export type BookingSource = 'phone' | 'line' | 'walk_in' | 'other';
 
 export type PaymentMethod =
   | 'bank_transfer'

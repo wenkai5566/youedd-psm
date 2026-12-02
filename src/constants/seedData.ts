@@ -296,22 +296,44 @@ const RETURNING_DEMO_GUESTS: ReadonlyArray<{
   phone: string;
   notes: string;
 }> = [
-  { name: '陳柏宇家族', phone: '0912-345-678', notes: '老顧客回訪，約 15:30 抵達，需兒童澡盆' },
-  { name: '張志豪', phone: '0933-510-892', notes: '老顧客回訪，喜歡高樓層安靜房' },
-  { name: '蘇雅雯', phone: '0961-508-347', notes: '老顧客回訪，蛋奶素（1位）' },
+  { name: '王小明（範例）', phone: '0900-000-001', notes: '老顧客回訪（範例），約 15:30 抵達，需兒童澡盆' },
+  { name: '林小美（範例）', phone: '0900-000-002', notes: '老顧客回訪（範例），偏好高樓層安靜房' },
+  { name: '陳大華（範例）', phone: '0900-000-003', notes: '老顧客回訪（範例），蛋奶素（1位）' },
 ];
 
-const DEMO_SURNAMES = [
-  '林', '陳', '黃', '張', '李', '王', '吳', '劉', '蔡', '楊',
-  '許', '鄭', '謝', '郭', '洪', '曾', '邱', '廖', '賴', '周',
-  '徐', '葉', '呂', '高', '羅', '簡', '蕭', '江', '潘', '莊',
-] as const;
-
-const DEMO_GIVEN_NAMES = [
-  '美玲', '家豪', '婉君', '俊宏', '詩涵', '冠宇', '佳蓉', '文傑',
-  '怡君', '志明', '曉琪', '宏達', '佩儀', '建志', '威廷', '淑華',
-  '宗憲', '子晴', '明德', '佳慧', '承恩', '雅婷', '宗翰', '柏翰',
-  '郁婷', '宇辰', '品妤', '冠廷', '宜臻', '哲瑋', '心怡', '彥廷',
+const DEMO_SAMPLE_NAMES = [
+  '李小桃',
+  '張大寶',
+  '黃小玉',
+  '吳阿強',
+  '周小安',
+  '蔡小晴',
+  '許小文',
+  '鄭小山',
+  '謝小雲',
+  '劉小鹿',
+  '楊小楓',
+  '郭小竹',
+  '曾小茶',
+  '賴小星',
+  '徐小月',
+  '高小溪',
+  '羅小森',
+  '葉小風',
+  '潘小雨',
+  '簡小魚',
+  '江小光',
+  '呂小木',
+  '邱小石',
+  '廖小草',
+  '洪小花',
+  '蕭小雪',
+  '莊小樂',
+  '測試客A',
+  '測試客B',
+  '測試客C',
+  '測試客D',
+  '測試客E',
 ] as const;
 
 const DEMO_OCCASIONAL_NOTES = [
@@ -329,36 +351,29 @@ const DEMO_OCCASIONAL_NOTES = [
   '預計 16:00 抵達，庭院借用泡茶組',
 ] as const;
 
-const PHONE_PREFIXES = ['0910', '0912', '0916', '0918', '0921', '0926', '0932', '0935', '0952', '0963', '0972', '0988'] as const;
-
 function makeUniqueDemoGuest(index: number): {
   name: string;
   phone: string;
   notes: string;
 } {
-  // Deliberately place only 3 returning guests (each appearing at two distinct indices)
+  // Deliberately place only 3 returning demo guests (each appearing at two distinct indices)
   if (index === 2 || index === 36) return RETURNING_DEMO_GUESTS[0];
   if (index === 11 || index === 52) return RETURNING_DEMO_GUESTS[1];
   if (index === 21 || index === 68) return RETURNING_DEMO_GUESTS[2];
 
-  const surname = DEMO_SURNAMES[index % DEMO_SURNAMES.length];
-  const given =
-    DEMO_GIVEN_NAMES[
-      (index * 7 + Math.floor(index / DEMO_SURNAMES.length) * 3) %
-        DEMO_GIVEN_NAMES.length
-    ];
+  const baseName = DEMO_SAMPLE_NAMES[index % DEMO_SAMPLE_NAMES.length];
+  const round = Math.floor(index / DEMO_SAMPLE_NAMES.length);
   const isFamily = index % 9 === 0;
-  const prefix = PHONE_PREFIXES[index % PHONE_PREFIXES.length];
-  const mid = String(100 + ((index * 37 + 19) % 890)).padStart(3, '0');
-  const tail = String(100 + ((index * 53 + 107) % 890)).padStart(3, '0');
+  const suffix = isFamily ? '團' : round > 0 ? `${round + 1}` : '';
+  const tail = String(200 + (index % 790)).padStart(3, '0');
   const notes =
     index % 4 === 0
       ? DEMO_OCCASIONAL_NOTES[Math.floor(index / 4) % DEMO_OCCASIONAL_NOTES.length]
       : '';
 
   return {
-    name: `${surname}${given}${isFamily ? '家族' : ''}`,
-    phone: `${prefix}-${mid}-${tail}`,
+    name: `${baseName}${suffix}（範例）`,
+    phone: `0900-000-${tail}`,
     notes,
   };
 }
@@ -438,8 +453,9 @@ export function buildInitialDemoRoomBlocks(): RoomBlock[] {
 /**
  * Generates a realistic, conflict-free 1-month demo schedule:
  * - Weekdays (Sun–Fri): 2–3 rooms occupied per night
- * - Saturdays (Holidays): 10–15 rooms occupied per night (including 1 full-house 15/15 Saturday)
- * - Realistic returning guest ratio (only 3 repeat guests across the month)
+ * - Saturdays (Holidays): 10–15 rooms occupied per night (including curated 全包 full-house / building charters)
+ * - Clearly fictional Demo names (`範例・...`) + unassigned `0900-000-XXX` dummy phones
+ * - Strictly uses the 4 guesthouse booking sources (`phone` [default], `line`, `walk_in`, `other`)
  */
 export function buildInitialDemoBookings(): Booking[] {
   const today = getTodayISO();
@@ -491,6 +507,8 @@ export function buildInitialDemoBookings(): Booking[] {
     checkOutDate: string;
     guestName?: string;
     guestPhone?: string;
+    bookingSource?: Booking['bookingSource'];
+    roomLocked?: boolean;
     paymentStatus: Booking['paymentStatus'];
     status: Booking['status'];
     depositDueDate: string;
@@ -527,16 +545,15 @@ export function buildInitialDemoBookings(): Booking[] {
     }
 
     const demoSources: Array<NonNullable<Booking['bookingSource']>> = [
-      'line',
-      'line',
-      'line',
-      'line',
       'phone',
       'phone',
-      'website',
-      'booking_com',
-      'agoda',
+      'phone',
+      'phone',
+      'line',
+      'line',
+      'line',
       'walk_in',
+      'other',
     ];
     const demoPayMethods: Array<NonNullable<Booking['balancePaymentMethod']>> = [
       'cash',
@@ -545,7 +562,8 @@ export function buildInitialDemoBookings(): Booking[] {
       'travel_card',
       'line_pay',
     ];
-    const bookingSource = demoSources[seq % demoSources.length];
+    const bookingSource =
+      params.bookingSource ?? demoSources[seq % demoSources.length];
     const balancePaymentMethod =
       params.paymentStatus === 'paid_in_full'
         ? demoPayMethods[seq % demoPayMethods.length]
@@ -569,7 +587,10 @@ export function buildInitialDemoBookings(): Booking[] {
       status: params.status,
       bookingSource,
       balancePaymentMethod,
-      roomLocked: params.roomIds.length >= 2 && seq % 3 === 0,
+      roomLocked:
+        params.roomLocked !== undefined
+          ? params.roomLocked
+          : params.roomIds.length >= 2 && seq % 3 === 0,
       notes: params.notes ?? generated.notes,
       createdAt: nowIso,
       updatedAt: nowIso,
@@ -583,8 +604,9 @@ export function buildInitialDemoBookings(): Booking[] {
     roomIds: ['room-c1'],
     checkInDate: addDaysISO(today, -1),
     checkOutDate: today,
-    guestName: '黃淑芬',
-    guestPhone: '0955-204-771',
+    guestName: '黃小玉（範例）',
+    guestPhone: '0900-000-101',
+    bookingSource: 'phone',
     paymentStatus: 'deposit_paid',
     status: 'checked_in',
     depositDueDate: addDaysISO(today, -4),
@@ -597,8 +619,9 @@ export function buildInitialDemoBookings(): Booking[] {
     roomIds: ['room-f'],
     checkInDate: addDaysISO(today, -2),
     checkOutDate: today,
-    guestName: '王建民',
-    guestPhone: '0918-882-135',
+    guestName: '張大明（範例）',
+    guestPhone: '0900-000-102',
+    bookingSource: 'line',
     paymentStatus: 'paid_in_full',
     status: 'checked_out',
     depositDueDate: addDaysISO(today, -6),
@@ -611,18 +634,20 @@ export function buildInitialDemoBookings(): Booking[] {
     roomIds: ['room-b'],
     checkInDate: today,
     checkOutDate: addDaysISO(today, 2),
-    guestName: '鄭宇軒',
-    guestPhone: '0921-509-118',
+    guestName: '測試取消客（範例）',
+    guestPhone: '0900-000-103',
+    bookingSource: 'phone',
     paymentStatus: 'unpaid',
     status: 'cancelled',
     depositDueDate: addDaysISO(today, -2),
-    notes: '行程變更取消',
+    notes: '行程變更取消（範例）',
     reserveRooms: false,
   });
 
   /* 2. Compute per-night occupancy targets for the next 31 nights (today .. today + 30) */
   const HORIZON_DAYS = 31;
   const targetByDate = new Map<string, number>();
+  const saturdayDates: string[] = [];
   let satIdx = 0;
   let wkIdx = 0;
 
@@ -630,6 +655,7 @@ export function buildInitialDemoBookings(): Booking[] {
     const dateISO = addDaysISO(today, offset);
     const isSat = parseDateISO(dateISO).getDay() === 6;
     if (isSat) {
+      saturdayDates.push(dateISO);
       targetByDate.set(dateISO, SATURDAY_TARGETS[satIdx % SATURDAY_TARGETS.length]);
       satIdx += 1;
     } else {
@@ -646,8 +672,9 @@ export function buildInitialDemoBookings(): Booking[] {
       roomIds: ['room-cabin-4-2r'],
       checkInDate: addDaysISO(today, -1),
       checkOutDate: addDaysISO(today, 1),
-      guestName: '吳佩珊',
-      guestPhone: '0972-194-330',
+      guestName: '吳阿強（範例）',
+      guestPhone: '0900-000-104',
+      bookingSource: 'phone',
       paymentStatus: 'deposit_paid',
       status: 'checked_in',
       depositDueDate: addDaysISO(today, -4),
@@ -659,8 +686,9 @@ export function buildInitialDemoBookings(): Booking[] {
       roomIds: ['room-e'],
       checkInDate: today,
       checkOutDate: addDaysISO(today, 1),
-      guestName: '林佳穎',
-      guestPhone: '0928-761-204',
+      guestName: '蔡小晴（範例）',
+      guestPhone: '0900-000-105',
+      bookingSource: 'line',
       paymentStatus: 'unpaid',
       status: 'confirmed',
       depositDueDate: addDaysISO(today, -1),
@@ -672,12 +700,85 @@ export function buildInitialDemoBookings(): Booking[] {
       roomIds: ['room-f'],
       checkInDate: today,
       checkOutDate: addDaysISO(today, 1),
-      guestName: '周明哲',
-      guestPhone: '0919-220-883',
+      guestName: '周小安（範例）',
+      guestPhone: '0900-000-106',
+      bookingSource: 'walk_in',
       paymentStatus: 'deposit_paid',
       status: 'confirmed',
       depositDueDate: addDaysISO(today, -2),
       notes: '約 15:00 抵達（接續上午 F 房退房）',
+    });
+  }
+
+  /* 3.5 Curated Full-House & Building Charter ("全包") Demo Bookings on selected Saturdays */
+  const allRoomIds = INITIAL_XINYUE_ROOMS.map((r) => r.id);
+  const xinyueRoomIds = INITIAL_XINYUE_ROOMS.filter((r) => r.building === 'xinyue').map(
+    (r) => r.id
+  );
+  const youdeRoomIds = INITIAL_XINYUE_ROOMS.filter((r) => r.building === 'youde').map(
+    (r) => r.id
+  );
+
+  // Full-house 15-room charter on the 2nd Saturday
+  const fullHouseSat = saturdayDates[1];
+  if (fullHouseSat && isFree(allRoomIds, fullHouseSat, addDaysISO(fullHouseSat, 1))) {
+    pushBooking({
+      id: 'bk-demo-full-house',
+      roomIds: allRoomIds,
+      checkInDate: fullHouseSat,
+      checkOutDate: addDaysISO(fullHouseSat, 1),
+      guestName: '全館全包・測試春酒（範例）',
+      guestPhone: '0900-000-888',
+      bookingSource: 'phone',
+      roomLocked: true,
+      paymentStatus: 'deposit_paid',
+      status: fullHouseSat === today ? 'checked_in' : 'confirmed',
+      depositDueDate: addDaysISO(fullHouseSat, -5),
+      notes: '全館 15 間包棟（範例全包資料），含早餐與烤肉區使用',
+    });
+  }
+
+  // Youde Garden 4-cabin charter on the 3rd Saturday
+  const cabinCharterSat = saturdayDates[2];
+  if (
+    cabinCharterSat &&
+    isFree(youdeRoomIds, cabinCharterSat, addDaysISO(cabinCharterSat, 1))
+  ) {
+    pushBooking({
+      id: 'bk-demo-youde-charter',
+      roomIds: youdeRoomIds,
+      checkInDate: cabinCharterSat,
+      checkOutDate: addDaysISO(cabinCharterSat, 1),
+      guestName: '木屋全包・露營團（範例）',
+      guestPhone: '0900-000-889',
+      bookingSource: 'line',
+      roomLocked: true,
+      paymentStatus: 'deposit_paid',
+      status: cabinCharterSat === today ? 'checked_in' : 'confirmed',
+      depositDueDate: addDaysISO(cabinCharterSat, -4),
+      notes: '侑德園 4 棟木屋全包（範例全包資料），庭院泡茶聚會',
+    });
+  }
+
+  // Xinyue main building 11-room charter on the 4th Saturday
+  const mainCharterSat = saturdayDates[3];
+  if (
+    mainCharterSat &&
+    isFree(xinyueRoomIds, mainCharterSat, addDaysISO(mainCharterSat, 1))
+  ) {
+    pushBooking({
+      id: 'bk-demo-xinyue-charter',
+      roomIds: xinyueRoomIds,
+      checkInDate: mainCharterSat,
+      checkOutDate: addDaysISO(mainCharterSat, 1),
+      guestName: '本館全包・同學會（範例）',
+      guestPhone: '0900-000-890',
+      bookingSource: 'other',
+      roomLocked: true,
+      paymentStatus: 'paid_in_full',
+      status: mainCharterSat === today ? 'checked_in' : 'confirmed',
+      depositDueDate: addDaysISO(mainCharterSat, -6),
+      notes: '心悅本館 11 間包棟（範例全包資料），親友介紹代訂合菜',
     });
   }
 
@@ -759,7 +860,7 @@ export function buildInitialDemoBookings(): Booking[] {
           paymentStatus: p === 0 ? 'deposit_paid' : 'paid_in_full',
           status: offset === 0 ? 'checked_in' : 'confirmed',
           depositDueDate: addDaysISO(satISO, -4),
-          notes: `連通房型（${pair.map((id) => roomMap.get(id)?.code || id).join('+')}）家族入住`,
+          notes: `連通房型（${pair.map((id) => roomMap.get(id)?.code || id).join('+')}）範例家族入住`,
         });
       }
     }

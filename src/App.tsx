@@ -114,6 +114,8 @@ export default function App() {
   const handleSelectView = useCallback(
     (nextView: AppView) => {
       setCalendarSheetOpen(false);
+      setInspectedBookingId(null);
+      setFormModalOpen(false);
       if (nextView !== 'settings') {
         setLastMainView(nextView);
       }
@@ -316,6 +318,7 @@ export default function App() {
             rooms={rooms}
             bookings={bookings}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onCreateBooking={() => openNewBooking()}
             onNotify={(msg) => pushToast(msg, 'success')}
           />
         )}

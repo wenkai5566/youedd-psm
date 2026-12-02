@@ -1,5 +1,10 @@
 import { useMemo, useState, type FormEvent } from 'react';
-import { AlertTriangle, RotateCcw, UserCheck, X } from 'lucide-react';
+import {
+  AlertTriangle,
+  ArrowLeft,
+  RotateCcw,
+  UserCheck,
+} from 'lucide-react';
 import {
   BOOKING_SOURCE_LABELS,
   BOOKING_SOURCE_ORDER,
@@ -16,6 +21,7 @@ import {
   findRoomBlockConflictForBooking,
   formatCurrencyTWD,
   formatRoomAllocationLabel,
+  formatRoomCodesCompact,
   formatShortDateZh,
   formatTaiwanPhone,
   getNightsCount,
@@ -26,6 +32,7 @@ import {
   syncRoomAllocations,
   validateBookingInput,
 } from '../domain/bookingLogic';
+import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type {
   Booking,
   BookingInput,
@@ -37,7 +44,6 @@ import type {
   RoomAllocation,
   RoomBlock,
 } from '../types/domain';
-import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
 import { SwissRoomPickerMatrix } from './SwissRoomPickerMatrix';
 
@@ -76,6 +82,11 @@ export function BookingFormModal({
 }: BookingFormModalProps) {
   const todayISO = getTodayISO();
 
+  useOverlayBackDismiss({
+    active: true,
+    onClose,
+  });
+
   const activeRooms = useMemo(
     () =>
       rooms.filter(
@@ -113,7 +124,7 @@ export function BookingFormModal({
         transferLastFour: editingBooking.transferLastFour || '',
         paymentStatus: editingBooking.paymentStatus,
         status: editingBooking.status,
-        bookingSource: editingBooking.bookingSource || 'line',
+        bookingSource: editingBooking.bookingSource || 'phone',
         balancePaymentMethod: editingBooking.balancePaymentMethod,
         roomLocked: editingBooking.roomLocked,
         notes: editingBooking.notes,
@@ -150,14 +161,13 @@ export function BookingFormModal({
       transferLastFour: '',
       paymentStatus: 'unpaid',
       status: 'confirmed',
-      bookingSource: 'line',
+      bookingSource: 'phone',
       balancePaymentMethod: undefined,
       roomLocked: false,
       notes: '',
     };
   });
 
-  /* Once staff manually enters actual adults/children, room changes never overwrite them */
   const [hasCustomGuestCount, setHasCustomGuestCount] = useState<boolean>(
     Boolean(editingBooking)
   );
@@ -174,7 +184,6 @@ export function BookingFormModal({
 
   const nights = getNightsCount(form.checkInDate, form.checkOutDate);
 
-  /* Live conflict check (both guest bookings and maintenance/owner room blocks) */
   const roomConflictMap = useMemo(() => {
     const map = new Map<string, RoomConflictBadge>();
     if (nights <= 0) {
@@ -302,12 +311,7 @@ export function BookingFormModal({
     [form.guestPhone, bookings, editingBooking?.id]
   );
 
-  const toggleRoomSelection = (roomId: string) => {
-    const exists = form.roomIds.includes(roomId);
-    const nextRoomIds = exists
-      ? form.roomIds.filter((id) => id !== roomId)
-      : [...form.roomIds, roomId];
-
+  const setSelectedRoomsBulk = (nextRoomIds: string[]) => {
     const nextAllocations = syncRoomAllocations(
       nextRoomIds,
       rooms,
@@ -327,6 +331,26 @@ export function BookingFormModal({
       false,
       hadExtraBeds
     );
+  };
+
+  const toggleRoomSelection = (roomId: string) => {
+    const exists = form.roomIds.includes(roomId);
+    const nextRoomIds = exists
+      ? form.roomIds.filter((id) => id !== roomId)
+      : [...form.roomIds, roomId];
+    setSelectedRoomsBulk(nextRoomIds);
+  };
+
+  const selectCharterScope = (scope: 'all' | 'xinyue' | 'youde' | 'clear') => {
+    if (scope === 'clear') {
+      setSelectedRoomsBulk([]);
+      return;
+    }
+    const candidates = activeRooms.filter((r) => {
+      if (scope !== 'all' && r.building !== scope) return false;
+      return !roomConflictMap.has(r.id);
+    });
+    setSelectedRoomsBulk(candidates.map((r) => r.id));
   };
 
   const updateDates = (nextIn: string, nextOut: string) => {
@@ -541,43 +565,53 @@ export function BookingFormModal({
     }
   };
 
-  return (
-    <NativeModalDialog
-      labelledBy="booking-modal-title"
-      maxWidth={900}
-      className="is-mobile-sheet"
-      onClose={onClose}
-    >
-      <form
-        className="modal-card modal-card-workbench"
-        onSubmit={(e) => void handleSubmit(e)}
-      >
-        <div className="mobile-sheet-grabber" aria-hidden="true" />
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <h2 id="booking-modal-title" style={{ fontSize: 17, fontWeight: 700 }}>
-              {editingBooking ? '編輯訂房' : '新增訂房'}
-            </h2>
-            {nights > 0 && form.roomIds.length > 0 && (
-              <span className="pill pill-confirmed tabular-nums">
-                {form.roomIds.length} 間・{nights} 晚・
-                {formatCurrencyTWD(form.totalAmount)}
-              </span>
-            )}
-          </div>
-          <button
-            type="button"
-            className="btn btn-ghost btn-icon"
-            aria-label="關閉視窗"
-            onClick={onClose}
-          >
-            <X size={18} />
-          </button>
-        </div>
+  const selectedRoomSummary =
+    form.roomIds.length > 0
+      ? formatRoomCodesCompact(form.roomIds, rooms)
+      : '尚未選房';
 
-        <div className="modal-body workbench-modal-body">
+  return (
+    <div
+      className="preno-fullpage-overlay"
+      role="region"
+      aria-labelledby="booking-modal-title"
+    >
+      <div className="preno-fullpage-scroll">
+        <form
+          className="preno-native-container preno-nb-container"
+          onSubmit={(e) => void handleSubmit(e)}
+        >
+          {/* Back link on mobile + Top Native Preno Header Row */}
+          <div className="preno-nb-header">
+            <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <button
+                type="button"
+                className="preno-back-link mobile-only-inline"
+                onClick={onClose}
+              >
+                <ArrowLeft size={16} aria-hidden="true" />
+              </button>
+              <h1 id="booking-modal-title" className="preno-native-h1">
+                {editingBooking ? '編輯訂房' : '新增訂房'}
+              </h1>
+            </div>
+
+            <button
+              type="button"
+              className="btn btn-danger-outline"
+              onClick={onClose}
+              disabled={submitting}
+            >
+              取消
+            </button>
+          </div>
+
           {(submitError || selectedConflicts.length > 0) && (
-            <div className="alert-box alert-danger" role="alert">
+            <div
+              className="alert-box alert-danger"
+              role="alert"
+              style={{ marginBottom: 16 }}
+            >
               <AlertTriangle size={18} style={{ flexShrink: 0, marginTop: 2 }} />
               <div>
                 {submitError ||
@@ -592,713 +626,839 @@ export function BookingFormModal({
             </div>
           )}
 
-          <div className="booking-workbench-grid">
-            {/* LEFT PANE: Stay Dates + Physical Floorplan Multi-Room Picker */}
-            <div className="wb-left-pane">
-              <div className="form-grid-2">
-                <div className="field-group">
-                  <label htmlFor="input-checkin-date" className="field-label">
-                    <span>
-                      入住日期<span className="field-required">*</span>
-                    </span>
-                  </label>
-                  <SmartDateInput
-                    id="input-checkin-date"
-                    ariaLabel="入住日期"
-                    value={form.checkInDate}
-                    required
-                    onChange={(nextIn) => updateDates(nextIn, form.checkOutDate)}
-                  />
-                </div>
-
-                <div className="field-group">
-                  <label htmlFor="input-checkout-date" className="field-label">
-                    <span>
-                      退房日期<span className="field-required">*</span>
-                    </span>
-                    {nights > 0 && (
-                      <span style={{ color: 'var(--accent-pine)', fontWeight: 700 }}>
-                        {nights} 晚
-                      </span>
-                    )}
-                  </label>
-                  <SmartDateInput
-                    id="input-checkout-date"
-                    ariaLabel="退房日期"
-                    value={form.checkOutDate}
-                    min={addDaysISO(form.checkInDate, 1)}
-                    required
-                    onChange={(nextOut) => updateDates(form.checkInDate, nextOut)}
-                  />
-                </div>
-              </div>
-
-              <div className="field-group">
-                <div className="field-label">
-                  <span>
-                    點選房間（可複選）<span className="field-required">*</span>
-                  </span>
-                  <span
-                    className="tabular-nums"
-                    style={{ color: 'var(--accent-pine)', fontWeight: 700 }}
-                  >
-                    已選 {form.roomIds.length} 間
-                  </span>
-                </div>
-
-                <SwissRoomPickerMatrix
-                  rooms={activeRooms}
-                  selectedRoomIds={form.roomIds}
-                  conflictMap={roomConflictMap}
-                  allowSelectConflicted={form.status === 'cancelled'}
-                  onToggleRoom={toggleRoomSelection}
-                />
-              </div>
-            </div>
-
-            {/* RIGHT PANE: Guest Identity, Pricing Options, Deposit & Notes */}
-            <div className="wb-right-pane">
-              {/* Guest Identity */}
-              <div className="form-grid-2">
-                <label className="field-group">
-                  <span className="field-label">
-                    <span>
-                      旅客姓名<span className="field-required">*</span>
-                    </span>
-                  </span>
-                  <input
-                    id="input-guest-name"
-                    name="guestName"
-                    type="text"
-                    autoComplete="off"
-                    className="input"
-                    placeholder="姓名"
-                    value={form.guestName}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, guestName: e.target.value }))
-                    }
-                    required
-                  />
-                </label>
-
-                <label className="field-group">
-                  <span className="field-label">
-                    <span>
-                      聯絡電話<span className="field-required">*</span>
-                    </span>
-                  </span>
-                  <input
-                    id="input-guest-phone"
-                    name="guestPhone"
-                    type="tel"
-                    inputMode="tel"
-                    autoComplete="off"
-                    spellCheck={false}
-                    className="input tabular-nums"
-                    placeholder="直接輸入數字（自動排版）"
-                    value={form.guestPhone}
-                    onChange={(e) =>
-                      setForm((prev) => ({ ...prev, guestPhone: e.target.value }))
-                    }
-                    onBlur={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        guestPhone: formatTaiwanPhone(prev.guestPhone),
-                      }))
-                    }
-                    required
-                  />
-                </label>
-              </div>
-
-              {/* Returning Guest Auto-Recognition Banner */}
-              {returningGuest && (
-                <div className="returning-guest-bar">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
-                    <UserCheck size={16} style={{ flexShrink: 0 }} />
-                    <div style={{ fontSize: 13 }}>
-                      <strong>老顧客：{returningGuest.guestName}</strong>
-                      <span style={{ marginLeft: 6, opacity: 0.85 }} className="tabular-nums">
-                        曾入住 {returningGuest.visitCount} 次（最近{' '}
-                        {formatShortDateZh(returningGuest.lastCheckIn, WEEKDAY_ZH)}）
-                      </span>
+          {/* Authentic Native Preno Two-Column Grid: Left Form Cards + Right Sticky Summary */}
+          <div className="preno-nb-grid">
+            {/* LEFT MAIN COLUMN */}
+            <div className="preno-nb-main">
+              {/* Card 1: Source & Primary Guest */}
+              <div className="preno-native-surface preno-nb-card">
+                <div className="preno-nb-card-body">
+                  {/* Source: 4 visible radio options (default: phone) */}
+                  <fieldset className="preno-nb-source-fieldset">
+                    <legend className="field-label">訂房來源（預設電話）</legend>
+                    <div className="preno-nb-radio-row">
+                      {BOOKING_SOURCE_ORDER.map((src) => {
+                        const checked = (form.bookingSource || 'phone') === src;
+                        return (
+                          <label
+                            key={src}
+                            className={`preno-nb-radio-option ${checked ? 'is-checked' : ''}`}
+                          >
+                            <input
+                              type="radio"
+                              name="bookingSource"
+                              value={src}
+                              checked={checked}
+                              onChange={() =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  bookingSource: src as BookingSource,
+                                }))
+                              }
+                            />
+                            <span>{BOOKING_SOURCE_LABELS[src]}</span>
+                          </label>
+                        );
+                      })}
                     </div>
-                  </div>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        guestName: returningGuest.guestName,
-                        notes: prev.notes || returningGuest.lastNotes,
-                      }))
-                    }
-                  >
-                    帶入資料
-                  </button>
-                </div>
-              )}
+                  </fieldset>
 
-              {/* Per-Room Pricing Option Selector & Independent Guest Counts */}
-              {form.roomAllocations.length > 0 ? (
-                <div className="allocations-box">
-                  <div className="allocations-header">
-                    <strong style={{ fontSize: 13.5 }}>
-                      客房價位與加床（{form.roomAllocations.length} 間）
-                    </strong>
-                    {(totalDiscount > 0 || manualTotalOverride) && (
+                  <div className="form-grid-2">
+                    <label className="field-group">
+                      <span className="field-label">
+                        <span>
+                          旅客姓名<span className="field-required">*</span>
+                        </span>
+                      </span>
+                      <input
+                        id="input-guest-name"
+                        name="guestName"
+                        type="text"
+                        autoComplete="off"
+                        className="input"
+                        placeholder="請輸入旅客姓名或團體名稱"
+                        value={form.guestName}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guestName: e.target.value,
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+
+                    <label className="field-group">
+                      <span className="field-label">
+                        <span>
+                          聯絡電話<span className="field-required">*</span>
+                        </span>
+                      </span>
+                      <input
+                        id="input-guest-phone"
+                        name="guestPhone"
+                        type="tel"
+                        inputMode="tel"
+                        autoComplete="off"
+                        spellCheck={false}
+                        className="input tabular-nums"
+                        placeholder="直接輸入數字（自動排版）"
+                        value={form.guestPhone}
+                        onChange={(e) =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guestPhone: e.target.value,
+                          }))
+                        }
+                        onBlur={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guestPhone: formatTaiwanPhone(prev.guestPhone),
+                          }))
+                        }
+                        required
+                      />
+                    </label>
+                  </div>
+
+                  {/* Returning Guest Auto-Recognition */}
+                  {returningGuest && (
+                    <div className="returning-guest-bar">
+                      <div
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 8,
+                          minWidth: 0,
+                        }}
+                      >
+                        <UserCheck size={16} style={{ flexShrink: 0 }} />
+                        <div style={{ fontSize: '0.875rem' }}>
+                          <strong>老顧客：{returningGuest.guestName}</strong>
+                          <span
+                            style={{ marginLeft: 6, opacity: 0.85 }}
+                            className="tabular-nums"
+                          >
+                            曾入住 {returningGuest.visitCount} 次（最近{' '}
+                            {formatShortDateZh(
+                              returningGuest.lastCheckIn,
+                              WEEKDAY_ZH
+                            )}
+                            ）
+                          </span>
+                        </div>
+                      </div>
                       <button
                         type="button"
-                        className="btn btn-ghost btn-sm"
-                        onClick={handleResetPricesToOriginal}
+                        className="btn btn-secondary btn-sm"
+                        onClick={() =>
+                          setForm((prev) => ({
+                            ...prev,
+                            guestName: returningGuest.guestName,
+                            notes: prev.notes || returningGuest.lastNotes,
+                          }))
+                        }
                       >
-                        <RotateCcw size={13} />
-                        恢復原價
+                        帶入資料
                       </button>
-                    )}
+                    </div>
+                  )}
+
+                  {/* Notes & Quick Chips */}
+                  <div className="field-group">
+                    <label
+                      htmlFor="textarea-booking-notes"
+                      className="field-label"
+                    >
+                      <span>訂房備註（素食／不需早餐將自動連動今日早餐）</span>
+                    </label>
+                    <div
+                      className="quick-note-chips"
+                      role="group"
+                      aria-label="常用備註快捷標籤"
+                    >
+                      {QUICK_NOTE_CHIPS.map((chip) => {
+                        const active = hasQuickNote(chip.text);
+                        return (
+                          <button
+                            key={chip.label}
+                            type="button"
+                            className={`quick-note-chip ${
+                              chip.group === 'diet' ? 'is-diet' : 'is-stay'
+                            } ${active ? 'is-active' : ''}`}
+                            onClick={() => toggleQuickNote(chip.text)}
+                          >
+                            {active ? '✓ ' : '+ '}
+                            {chip.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                    <textarea
+                      id="textarea-booking-notes"
+                      name="notes"
+                      className="textarea"
+                      placeholder="點選上方常用標籤快速填入，或自行輸入抵達時間、特殊需求…"
+                      value={form.notes}
+                      onChange={(e) =>
+                        setForm((prev) => ({ ...prev, notes: e.target.value }))
+                      }
+                    />
+                  </div>
+                </div>
+              </div>
+
+              {/* Card 2: Authentic Native Preno ROOM DETAILS Gray Header Bar */}
+              <div className="preno-native-surface preno-nb-card">
+                <div className="preno-nb-dark-strip">客房明細（ROOM DETAILS）</div>
+                <div className="preno-nb-card-body">
+                  {/* Native Preno 3-Column Date + Nights Row */}
+                  <div className="preno-nb-dates-grid">
+                    <div className="field-group">
+                      <label htmlFor="input-checkin-date" className="field-label">
+                        <span>
+                          入住日期<span className="field-required">*</span>
+                        </span>
+                      </label>
+                      <SmartDateInput
+                        id="input-checkin-date"
+                        ariaLabel="入住日期"
+                        value={form.checkInDate}
+                        required
+                        onChange={(nextIn) =>
+                          updateDates(nextIn, form.checkOutDate)
+                        }
+                      />
+                    </div>
+
+                    <div className="field-group">
+                      <label
+                        htmlFor="input-checkout-date"
+                        className="field-label"
+                      >
+                        <span>
+                          退房日期<span className="field-required">*</span>
+                        </span>
+                      </label>
+                      <SmartDateInput
+                        id="input-checkout-date"
+                        ariaLabel="退房日期"
+                        value={form.checkOutDate}
+                        min={addDaysISO(form.checkInDate, 1)}
+                        required
+                        onChange={(nextOut) =>
+                          updateDates(form.checkInDate, nextOut)
+                        }
+                      />
+                    </div>
+
+                    <div className="field-group">
+                      <span className="field-label">晚數</span>
+                      <div className="preno-nb-nights-box tabular-nums">
+                        {nights > 0 ? `${nights} 晚` : '—'}
+                      </div>
+                    </div>
                   </div>
 
-                  <div className="allocations-list">
-                    {form.roomAllocations.map((alloc) => {
-                      const room = roomMap.get(alloc.roomId);
-                      if (!room) return null;
-                      const options = getRoomRateOptions(room);
-                      const extraBedCount = getRoomExtraBedCount(alloc);
-                      const maxExtraSelectable = room.standardCapacity >= 8 ? 6 : 4;
-                      const roomDiff = alloc.originalPrice - alloc.adjustedPrice;
+                  {/* Multi-Room Picker + 1-Click 全包 Charter Shortcuts */}
+                  <div className="field-group">
+                    <div className="preno-nb-room-picker-head">
+                      <span className="field-label">
+                        <span>
+                          選擇客房（可複選）<span className="field-required">*</span>
+                        </span>
+                        <span
+                          className="tabular-nums"
+                          style={{
+                            color: 'var(--brand-teal)',
+                            fontWeight: 600,
+                            marginLeft: 8,
+                          }}
+                        >
+                          已選 {form.roomIds.length} 間
+                        </span>
+                      </span>
 
-                      return (
-                        <div key={alloc.roomId} className="allocation-row">
-                          <div className="allocation-room-info">
-                            <span className="room-code-chip">{room.code}</span>
-                            <div className="alloc-controls-col">
-                              <div className="alloc-controls-inline">
-                                {options.length > 1 ? (
-                                  <select
-                                    className="select alloc-compact-select"
-                                    aria-label={`${room.code} 人數方案`}
-                                    value={alloc.rateOptionKey}
-                                    onChange={(e) =>
-                                      selectRoomRateOption(room.id, e.target.value)
-                                    }
-                                  >
-                                    {options.map((opt) => (
-                                      <option key={opt.key} value={opt.key}>
-                                        {opt.label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                ) : (
-                                  <span className="alloc-cap-badge tabular-nums">
-                                    {options[0]?.label || `${room.standardCapacity}人`}房
-                                  </span>
-                                )}
+                      <div className="preno-nb-charter-btns">
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => selectCharterScope('all')}
+                        >
+                          全館全包
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => selectCharterScope('xinyue')}
+                        >
+                          心悅全包
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-secondary btn-xs"
+                          onClick={() => selectCharterScope('youde')}
+                        >
+                          木屋全包
+                        </button>
+                        {form.roomIds.length > 0 && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-xs"
+                            onClick={() => selectCharterScope('clear')}
+                          >
+                            清空
+                          </button>
+                        )}
+                      </div>
+                    </div>
 
-                                <select
-                                  className={`select alloc-compact-select alloc-extrabed-select ${
-                                    extraBedCount > 0 ? 'is-active' : ''
-                                  }`}
-                                  aria-label={`${room.code} 加床人數`}
-                                  value={extraBedCount}
+                    <SwissRoomPickerMatrix
+                      rooms={activeRooms}
+                      selectedRoomIds={form.roomIds}
+                      conflictMap={roomConflictMap}
+                      allowSelectConflicted={form.status === 'cancelled'}
+                      onToggleRoom={toggleRoomSelection}
+                    />
+                  </div>
+
+                  {/* Per-Room Pricing, Extra Bed & Actual Guest Count */}
+                  {form.roomAllocations.length > 0 && (
+                    <div className="allocations-box">
+                      <div className="allocations-header">
+                        <strong>
+                          客房方案、加床與金額（{form.roomAllocations.length} 間）
+                        </strong>
+                        {(totalDiscount > 0 || manualTotalOverride) && (
+                          <button
+                            type="button"
+                            className="btn btn-ghost btn-sm"
+                            onClick={handleResetPricesToOriginal}
+                          >
+                            <RotateCcw size={14} />
+                            恢復原價
+                          </button>
+                        )}
+                      </div>
+
+                      <div className="allocations-list">
+                        {form.roomAllocations.map((alloc) => {
+                          const room = roomMap.get(alloc.roomId);
+                          if (!room) return null;
+                          const options = getRoomRateOptions(room);
+                          const extraBedCount = getRoomExtraBedCount(alloc);
+                          const maxExtraSelectable =
+                            room.standardCapacity >= 8 ? 6 : 4;
+                          const roomDiff =
+                            alloc.originalPrice - alloc.adjustedPrice;
+
+                          return (
+                            <div key={alloc.roomId} className="allocation-row">
+                              <div className="allocation-room-info">
+                                <span className="room-code-chip">
+                                  {room.code}
+                                </span>
+                                <div className="alloc-controls-col">
+                                  <div className="alloc-controls-inline">
+                                    {options.length > 1 ? (
+                                      <select
+                                        className="select alloc-compact-select"
+                                        aria-label={`${room.code} 人數方案`}
+                                        value={alloc.rateOptionKey}
+                                        onChange={(e) =>
+                                          selectRoomRateOption(
+                                            room.id,
+                                            e.target.value
+                                          )
+                                        }
+                                      >
+                                        {options.map((opt) => (
+                                          <option key={opt.key} value={opt.key}>
+                                            {opt.label}
+                                          </option>
+                                        ))}
+                                      </select>
+                                    ) : (
+                                      <span className="alloc-cap-badge tabular-nums">
+                                        {options[0]?.label ||
+                                          `${room.standardCapacity}人`}
+                                        房
+                                      </span>
+                                    )}
+
+                                    <select
+                                      className={`select alloc-compact-select alloc-extrabed-select ${
+                                        extraBedCount > 0 ? 'is-active' : ''
+                                      }`}
+                                      aria-label={`${room.code} 加床人數`}
+                                      value={extraBedCount}
+                                      onChange={(e) =>
+                                        updateRoomExtraBedCount(
+                                          room.id,
+                                          Number(e.target.value)
+                                        )
+                                      }
+                                    >
+                                      <option value={0}>不加床</option>
+                                      {Array.from(
+                                        { length: maxExtraSelectable },
+                                        (_, idx) => idx + 1
+                                      ).map((n) => (
+                                        <option key={n} value={n}>
+                                          加床 +{n}人 (+$
+                                          {(n * 500).toLocaleString()}/晚)
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </div>
+
+                                  {roomDiff > 0 && (
+                                    <div
+                                      className="tabular-nums"
+                                      style={{
+                                        fontSize: '0.8125rem',
+                                        color: 'var(--tone-awaiting-ink)',
+                                        fontWeight: 600,
+                                        marginTop: 3,
+                                      }}
+                                    >
+                                      原價 {formatCurrencyTWD(alloc.originalPrice)}
+                                      （折 {formatCurrencyTWD(roomDiff)}）
+                                    </div>
+                                  )}
+                                </div>
+                              </div>
+
+                              <label className="alloc-mini-field">
+                                <span>金額</span>
+                                <input
+                                  type="number"
+                                  min={0}
+                                  step={1}
+                                  inputMode="numeric"
+                                  className="input alloc-price-input tabular-nums"
+                                  value={alloc.adjustedPrice}
                                   onChange={(e) =>
-                                    updateRoomExtraBedCount(
+                                    updateRoomAdjustedPrice(
                                       room.id,
                                       Number(e.target.value)
                                     )
                                   }
-                                >
-                                  <option value={0}>不加床</option>
-                                  {Array.from(
-                                    { length: maxExtraSelectable },
-                                    (_, idx) => idx + 1
-                                  ).map((n) => (
-                                    <option key={n} value={n}>
-                                      加床 +{n}人 (+${(n * 500).toLocaleString()}/晚)
-                                    </option>
-                                  ))}
-                                </select>
-                              </div>
-
-                              {roomDiff > 0 && (
-                                <div
-                                  className="tabular-nums"
-                                  style={{
-                                    fontSize: 11.5,
-                                    color: 'var(--tone-awaiting-ink)',
-                                    fontWeight: 700,
-                                    marginTop: 3,
-                                  }}
-                                >
-                                  原價 {formatCurrencyTWD(alloc.originalPrice)}（折{' '}
-                                  {formatCurrencyTWD(roomDiff)}）
-                                </div>
-                              )}
+                                />
+                              </label>
                             </div>
-                          </div>
+                          );
+                        })}
+                      </div>
 
+                      <div className="allocations-total-bar">
+                        <div
+                          style={{
+                            display: 'flex',
+                            gap: 12,
+                            alignItems: 'center',
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <span className="field-label">實際入住人數</span>
                           <label className="alloc-mini-field">
-                            <span>金額</span>
+                            <span>大人</span>
                             <input
+                              id="input-adults"
+                              type="number"
+                              min={1}
+                              max={80}
+                              step={1}
+                              inputMode="numeric"
+                              className="input alloc-num-input tabular-nums"
+                              value={form.adults}
+                              onChange={(e) => {
+                                setHasCustomGuestCount(true);
+                                setForm((prev) => ({
+                                  ...prev,
+                                  adults: Math.max(
+                                    1,
+                                    Number(e.target.value) || 1
+                                  ),
+                                }));
+                              }}
+                            />
+                          </label>
+                          <label className="alloc-mini-field">
+                            <span>孩童</span>
+                            <input
+                              id="input-children"
+                              type="number"
+                              min={0}
+                              max={40}
+                              step={1}
+                              inputMode="numeric"
+                              className="input alloc-num-input tabular-nums"
+                              value={form.children}
+                              onChange={(e) => {
+                                setHasCustomGuestCount(true);
+                                setForm((prev) => ({
+                                  ...prev,
+                                  children: Math.max(
+                                    0,
+                                    Number(e.target.value) || 0
+                                  ),
+                                }));
+                              }}
+                            />
+                          </label>
+                        </div>
+
+                        <div className="total-price-editor">
+                          <label
+                            htmlFor="input-total-amount"
+                            className="field-label"
+                          >
+                            實收總額（可改價）
+                          </label>
+                          <input
+                            id="input-total-amount"
+                            name="totalAmount"
+                            type="number"
+                            min={0}
+                            step={1}
+                            inputMode="numeric"
+                            aria-label="實收總額"
+                            className="input total-amount-input tabular-nums"
+                            value={form.totalAmount}
+                            onChange={(e) => {
+                              const nextTotal = Math.max(
+                                0,
+                                Number(e.target.value) || 0
+                              );
+                              setManualTotalOverride(
+                                nextTotal !== roomsAdjustedSubtotal
+                              );
+                              setForm((prev) => ({
+                                ...prev,
+                                totalAmount: nextTotal,
+                                depositPaid:
+                                  prev.paymentStatus === 'paid_in_full'
+                                    ? nextTotal
+                                    : prev.depositPaid,
+                              }));
+                            }}
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+
+              {/* Card 3: Deposit & Status */}
+              <div className="preno-native-surface preno-nb-card">
+                <div className="preno-nb-card-body">
+                  <div className="deposit-workflow-box">
+                    <span className="field-label">訂金與收款狀態</span>
+
+                    <div
+                      className="payment-mode-tabs"
+                      role="radiogroup"
+                      aria-label="訂金狀態"
+                    >
+                      <button
+                        type="button"
+                        className={`payment-mode-tab ${
+                          form.paymentStatus === 'unpaid'
+                            ? 'active is-awaiting'
+                            : ''
+                        }`}
+                        onClick={() => handlePaymentModeChange('unpaid')}
+                      >
+                        <strong>待付訂金</strong>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`payment-mode-tab ${
+                          form.paymentStatus === 'deposit_paid'
+                            ? 'active is-paid'
+                            : ''
+                        }`}
+                        onClick={() => handlePaymentModeChange('deposit_paid')}
+                      >
+                        <strong>已付訂金</strong>
+                      </button>
+
+                      <button
+                        type="button"
+                        className={`payment-mode-tab ${
+                          form.paymentStatus === 'paid_in_full'
+                            ? 'active is-full'
+                            : ''
+                        }`}
+                        onClick={() => handlePaymentModeChange('paid_in_full')}
+                      >
+                        <strong>已結清</strong>
+                      </button>
+                    </div>
+
+                    {form.paymentStatus === 'unpaid' && (
+                      <div className="deposit-subpanel">
+                        <div
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 10,
+                            flexWrap: 'wrap',
+                          }}
+                        >
+                          <div className="alloc-mini-field">
+                            <span>匯款期限</span>
+                            <SmartDateInput
+                              id="input-deposit-due-date"
+                              ariaLabel="匯款期限"
+                              value={form.depositDueDate}
+                              className="smart-date-compact"
+                              onChange={(nextDue) =>
+                                setForm((prev) => ({
+                                  ...prev,
+                                  depositDueDate: nextDue,
+                                }))
+                              }
+                            />
+                          </div>
+                          <div style={{ display: 'flex', gap: 6 }}>
+                            {[
+                              { label: '明天', days: 1 },
+                              { label: '後天', days: 2 },
+                              { label: '3天後', days: 3 },
+                            ].map((opt) => {
+                              const targetDate = addDaysISO(todayISO, opt.days);
+                              return (
+                                <button
+                                  key={opt.days}
+                                  type="button"
+                                  className={`btn btn-sm ${
+                                    form.depositDueDate === targetDate
+                                      ? 'btn-primary'
+                                      : 'btn-secondary'
+                                  }`}
+                                  onClick={() =>
+                                    setForm((prev) => ({
+                                      ...prev,
+                                      depositDueDate: targetDate,
+                                    }))
+                                  }
+                                >
+                                  {opt.label}
+                                </button>
+                              );
+                            })}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {form.paymentStatus === 'deposit_paid' && (
+                      <div className="deposit-subpanel">
+                        <div className="form-grid-2">
+                          <label className="field-group">
+                            <span className="field-label">實收訂金（NT$）</span>
+                            <input
+                              id="input-deposit-paid"
                               type="number"
                               min={0}
                               step={1}
                               inputMode="numeric"
-                              className="input alloc-price-input tabular-nums"
-                              value={alloc.adjustedPrice}
+                              className="input tabular-nums"
+                              value={form.depositPaid}
+                              onChange={(e) => {
+                                const val = Math.max(
+                                  0,
+                                  Number(e.target.value) || 0
+                                );
+                                setForm((prev) => ({
+                                  ...prev,
+                                  depositPaid: val,
+                                  paymentStatus:
+                                    prev.totalAmount > 0 &&
+                                    val >= prev.totalAmount
+                                      ? 'paid_in_full'
+                                      : 'deposit_paid',
+                                }));
+                              }}
+                            />
+                          </label>
+
+                          <label className="field-group">
+                            <span className="field-label">帳號後四碼</span>
+                            <input
+                              id="input-transfer-last4"
+                              name="transferLastFour"
+                              type="text"
+                              maxLength={8}
+                              autoComplete="off"
+                              spellCheck={false}
+                              className="input tabular-nums"
+                              placeholder="選填"
+                              value={form.transferLastFour || ''}
                               onChange={(e) =>
-                                updateRoomAdjustedPrice(
-                                  room.id,
-                                  Number(e.target.value)
-                                )
+                                setForm((prev) => ({
+                                  ...prev,
+                                  transferLastFour: e.target.value,
+                                }))
                               }
                             />
                           </label>
                         </div>
-                      );
-                    })}
-                  </div>
+                      </div>
+                    )}
 
-                  {/* Independent Actual Guest Counts + Editable Total */}
-                  <div className="allocations-total-bar">
-                    <div
-                      style={{
-                        display: 'flex',
-                        gap: 10,
-                        alignItems: 'center',
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <span
-                        style={{
-                          fontSize: 12.5,
-                          fontWeight: 700,
-                          color: 'var(--ink-secondary)',
-                        }}
-                      >
-                        實際人數
-                      </span>
-                      <label className="alloc-mini-field">
-                        <span>大人</span>
-                        <input
-                          id="input-adults"
-                          type="number"
-                          min={1}
-                          max={30}
-                          step={1}
-                          inputMode="numeric"
-                          className="input alloc-num-input tabular-nums"
-                          value={form.adults}
-                          onChange={(e) => {
-                            setHasCustomGuestCount(true);
-                            setForm((prev) => ({
-                              ...prev,
-                              adults: Math.max(1, Number(e.target.value) || 1),
-                            }));
-                          }}
-                        />
-                      </label>
-                      <label className="alloc-mini-field">
-                        <span>孩童</span>
-                        <input
-                          id="input-children"
-                          type="number"
-                          min={0}
-                          max={20}
-                          step={1}
-                          inputMode="numeric"
-                          className="input alloc-num-input tabular-nums"
-                          value={form.children}
-                          onChange={(e) => {
-                            setHasCustomGuestCount(true);
-                            setForm((prev) => ({
-                              ...prev,
-                              children: Math.max(0, Number(e.target.value) || 0),
-                            }));
-                          }}
-                        />
-                      </label>
-                    </div>
-
-                    <div className="total-price-editor">
-                      <div style={{ textAlign: 'right' }}>
-                        <label
-                          htmlFor="input-total-amount"
-                          style={{
-                            fontSize: 12.5,
-                            fontWeight: 700,
-                            color: 'var(--ink-secondary)',
-                            display: 'block',
-                          }}
+                    {form.paymentStatus === 'paid_in_full' && (
+                      <div className="deposit-subpanel">
+                        <div
+                          className="form-grid-2"
+                          style={{ alignItems: 'center' }}
                         >
-                          實收總額
-                        </label>
-                        {originalSubtotal > 0 && totalDiscount > 0 && (
                           <div
                             className="tabular-nums"
                             style={{
-                              fontSize: 11.5,
-                              color: 'var(--tone-awaiting-ink)',
-                              fontWeight: 700,
+                              fontSize: '0.9375rem',
+                              color: 'var(--success-fg)',
+                              fontWeight: 600,
                             }}
                           >
-                            折抵 {formatCurrencyTWD(totalDiscount)}
+                            全額已結清 {formatCurrencyTWD(form.totalAmount)}
                           </div>
-                        )}
+                          <select
+                            aria-label="全額收款方式"
+                            className="select"
+                            value={form.balancePaymentMethod || 'bank_transfer'}
+                            onChange={(e) =>
+                              setForm((prev) => ({
+                                ...prev,
+                                balancePaymentMethod: e.target
+                                  .value as PaymentMethod,
+                              }))
+                            }
+                          >
+                            {PAYMENT_METHOD_ORDER.map((m) => (
+                              <option key={m} value={m}>
+                                收款方式：{PAYMENT_METHOD_LABELS[m]}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
                       </div>
-                      <input
-                        id="input-total-amount"
-                        name="totalAmount"
-                        type="number"
-                        min={0}
-                        step={1}
-                        inputMode="numeric"
-                        aria-label="實收總額"
-                        className="input total-amount-input tabular-nums"
-                        value={form.totalAmount}
-                        onChange={(e) => {
-                          const nextTotal = Math.max(
-                            0,
-                            Number(e.target.value) || 0
-                          );
-                          setManualTotalOverride(
-                            nextTotal !== roomsAdjustedSubtotal
-                          );
-                          setForm((prev) => ({
-                            ...prev,
-                            totalAmount: nextTotal,
-                            depositPaid:
-                              prev.paymentStatus === 'paid_in_full'
-                                ? nextTotal
-                                : prev.depositPaid,
-                          }));
-                        }}
-                      />
-                    </div>
+                    )}
                   </div>
-                </div>
-              ) : (
-                <div className="wb-empty-rooms">
-                  請先於左側平面圖點選至少 1 間客房，右側將即時顯示計價與加床選項
-                </div>
-              )}
 
-              {/* 3-Stage Deposit Selector */}
-              <div className="deposit-workflow-box">
-                <span className="field-label">訂金狀態</span>
-
-                <div
-                  className="payment-mode-tabs"
-                  role="radiogroup"
-                  aria-label="訂金狀態"
-                >
-                  <button
-                    type="button"
-                    className={`payment-mode-tab ${
-                      form.paymentStatus === 'unpaid' ? 'active is-awaiting' : ''
-                    }`}
-                    onClick={() => handlePaymentModeChange('unpaid')}
-                  >
-                    <strong>待付訂金</strong>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`payment-mode-tab ${
-                      form.paymentStatus === 'deposit_paid' ? 'active is-paid' : ''
-                    }`}
-                    onClick={() => handlePaymentModeChange('deposit_paid')}
-                  >
-                    <strong>已付訂金</strong>
-                  </button>
-
-                  <button
-                    type="button"
-                    className={`payment-mode-tab ${
-                      form.paymentStatus === 'paid_in_full' ? 'active is-full' : ''
-                    }`}
-                    onClick={() => handlePaymentModeChange('paid_in_full')}
-                  >
-                    <strong>已結清</strong>
-                  </button>
-                </div>
-
-                {form.paymentStatus === 'unpaid' && (
-                  <div className="deposit-subpanel">
-                    <div
-                      style={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                        gap: 8,
-                        flexWrap: 'wrap',
-                      }}
-                    >
-                      <div className="alloc-mini-field">
-                        <span>匯款期限</span>
-                        <SmartDateInput
-                          id="input-deposit-due-date"
-                          ariaLabel="匯款期限"
-                          value={form.depositDueDate}
-                          className="smart-date-compact"
-                          onChange={(nextDue) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              depositDueDate: nextDue,
-                            }))
-                          }
-                        />
-                      </div>
-                      <div style={{ display: 'flex', gap: 6 }}>
-                        {[
-                          { label: '明天', days: 1 },
-                          { label: '後天', days: 2 },
-                          { label: '3天後', days: 3 },
-                        ].map((opt) => {
-                          const targetDate = addDaysISO(todayISO, opt.days);
-                          return (
-                            <button
-                              key={opt.days}
-                              type="button"
-                              className={`btn btn-sm ${
-                                form.depositDueDate === targetDate
-                                  ? 'btn-primary'
-                                  : 'btn-secondary'
-                              }`}
-                              onClick={() =>
-                                setForm((prev) => ({
-                                  ...prev,
-                                  depositDueDate: targetDate,
-                                }))
-                              }
-                            >
-                              {opt.label}
-                            </button>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {form.paymentStatus === 'deposit_paid' && (
-                  <div className="deposit-subpanel">
-                    <div className="form-grid-2">
-                      <label className="field-group">
-                        <span className="field-label">實收訂金（NT$）</span>
-                        <input
-                          id="input-deposit-paid"
-                          type="number"
-                          min={0}
-                          step={1}
-                          inputMode="numeric"
-                          className="input tabular-nums"
-                          value={form.depositPaid}
-                          onChange={(e) => {
-                            const val = Math.max(0, Number(e.target.value) || 0);
-                            setForm((prev) => ({
-                              ...prev,
-                              depositPaid: val,
-                              paymentStatus:
-                                prev.totalAmount > 0 && val >= prev.totalAmount
-                                  ? 'paid_in_full'
-                                  : 'deposit_paid',
-                            }));
-                          }}
-                        />
-                      </label>
-
-                      <label className="field-group">
-                        <span className="field-label">帳號後四碼</span>
-                        <input
-                          id="input-transfer-last4"
-                          name="transferLastFour"
-                          type="text"
-                          maxLength={8}
-                          autoComplete="off"
-                          spellCheck={false}
-                          className="input tabular-nums"
-                          placeholder="選填"
-                          value={form.transferLastFour || ''}
-                          onChange={(e) =>
-                            setForm((prev) => ({
-                              ...prev,
-                              transferLastFour: e.target.value,
-                            }))
-                          }
-                        />
-                      </label>
-                    </div>
-
-                    <div
-                      style={{
-                        display: 'flex',
-                        justifyContent: 'space-between',
-                        fontSize: 13.5,
-                      }}
-                    >
-                      <span style={{ color: 'var(--ink-secondary)' }}>應收尾款</span>
-                      <strong
-                        className="tabular-nums"
-                        style={{ color: 'var(--danger-fg)', fontSize: 15 }}
-                      >
-                        {formatCurrencyTWD(balanceDue)}
-                      </strong>
-                    </div>
-                  </div>
-                )}
-
-                {form.paymentStatus === 'paid_in_full' && (
-                  <div className="deposit-subpanel">
-                    <div className="form-grid-2" style={{ alignItems: 'center' }}>
-                      <div
-                        className="tabular-nums"
-                        style={{
-                          fontSize: 13.5,
-                          color: 'var(--success-fg)',
-                          fontWeight: 700,
-                        }}
-                      >
-                        全額已結清 {formatCurrencyTWD(form.totalAmount)}
-                      </div>
+                  {editingBooking && (
+                    <label className="field-group">
+                      <span className="field-label">住房狀態</span>
                       <select
-                        aria-label="全額收款方式"
+                        id="select-booking-status"
                         className="select"
-                        value={form.balancePaymentMethod || 'bank_transfer'}
+                        value={form.status}
                         onChange={(e) =>
                           setForm((prev) => ({
                             ...prev,
-                            balancePaymentMethod: e.target.value as PaymentMethod,
+                            status: e.target.value as BookingStatus,
                           }))
                         }
                       >
-                        {PAYMENT_METHOD_ORDER.map((m) => (
-                          <option key={m} value={m}>
-                            收款方式：{PAYMENT_METHOD_LABELS[m]}
+                        {(
+                          Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[]
+                        ).map((st) => (
+                          <option key={st} value={st}>
+                            {BOOKING_STATUS_LABELS[st]}
                           </option>
                         ))}
                       </select>
-                    </div>
-                  </div>
-                )}
-              </div>
-
-              {/* Preno Booking Source Quick Pills (default: LINE 官方) */}
-              <div className="field-group">
-                <span className="field-label">訂房來源</span>
-                <div className="quick-note-chips" role="group" aria-label="訂房來源">
-                  {BOOKING_SOURCE_ORDER.map((src) => {
-                    const active = (form.bookingSource || 'line') === src;
-                    return (
-                      <button
-                        key={src}
-                        type="button"
-                        aria-pressed={active}
-                        className={`quick-note-chip is-stay ${active ? 'is-active' : ''}`}
-                        onClick={() =>
-                          setForm((prev) => ({
-                            ...prev,
-                            bookingSource: src as BookingSource,
-                          }))
-                        }
-                      >
-                        {BOOKING_SOURCE_LABELS[src]}
-                      </button>
-                    );
-                  })}
+                    </label>
+                  )}
                 </div>
-              </div>
-
-              {editingBooking && (
-                <label className="field-group">
-                  <span className="field-label">住房狀態</span>
-                  <select
-                    id="select-booking-status"
-                    className="select"
-                    value={form.status}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        status: e.target.value as BookingStatus,
-                      }))
-                    }
-                  >
-                    {(Object.keys(BOOKING_STATUS_LABELS) as BookingStatus[]).map(
-                      (st) => (
-                        <option key={st} value={st}>
-                          {BOOKING_STATUS_LABELS[st]}
-                        </option>
-                      )
-                    )}
-                  </select>
-                </label>
-              )}
-
-              <div className="field-group">
-                <label htmlFor="textarea-booking-notes" className="field-label">
-                  <span>備註（飲食／素食／不需早餐將自動連動今日早餐）</span>
-                </label>
-                <div className="quick-note-chips" role="group" aria-label="常用備註快捷標籤">
-                  {QUICK_NOTE_CHIPS.map((chip) => {
-                    const active = hasQuickNote(chip.text);
-                    return (
-                      <button
-                        key={chip.label}
-                        type="button"
-                        className={`quick-note-chip ${
-                          chip.group === 'diet' ? 'is-diet' : 'is-stay'
-                        } ${active ? 'is-active' : ''}`}
-                        onClick={() => toggleQuickNote(chip.text)}
-                      >
-                        {active ? '✓ ' : '+ '}
-                        {chip.label}
-                      </button>
-                    );
-                  })}
-                </div>
-                <textarea
-                  id="textarea-booking-notes"
-                  name="notes"
-                  className="textarea"
-                  style={{ minHeight: 68 }}
-                  placeholder="點選上方常用標籤快速填入，或自行輸入抵達時間、特殊需求…"
-                  value={form.notes}
-                  onChange={(e) =>
-                    setForm((prev) => ({ ...prev, notes: e.target.value }))
-                  }
-                />
               </div>
             </div>
-          </div>
-        </div>
 
-        <div className="modal-footer">
-          <button
-            type="button"
-            className="btn btn-secondary"
-            onClick={onClose}
-            disabled={submitting}
-          >
-            取消
-          </button>
-          <button
-            id="btn-submit-booking"
-            type="submit"
-            className="btn btn-primary"
-            disabled={
-              submitting ||
-              form.roomIds.length === 0 ||
-              (selectedConflicts.length > 0 && form.status !== 'cancelled')
-            }
-          >
-            {submitting
-              ? '儲存中…'
-              : editingBooking
-                ? '儲存變更'
-                : `確認訂房（${form.roomIds.length} 間）`}
-          </button>
-        </div>
-      </form>
-    </NativeModalDialog>
+            {/* RIGHT STICKY SUMMARY COLUMN (1:1 Native Preno Summary Card) */}
+            <aside className="preno-nb-summary-col" aria-label="訂房摘要">
+              <div className="preno-native-surface preno-nb-summary-card">
+                <h2 className="preno-nb-summary-title">摘要</h2>
+
+                <dl className="preno-nb-summary-list tabular-nums">
+                  <div className="preno-nb-summary-row">
+                    <dt>住宿晚數</dt>
+                    <dd>{nights > 0 ? `${nights} 晚` : '—'}</dd>
+                  </div>
+                  <div className="preno-nb-summary-row">
+                    <dt>預訂客房</dt>
+                    <dd>{selectedRoomSummary}</dd>
+                  </div>
+                  <div className="preno-nb-summary-row">
+                    <dt>入住人數</dt>
+                    <dd>
+                      {form.adults} 大
+                      {form.children > 0 ? ` ${form.children} 小` : ''}
+                    </dd>
+                  </div>
+                  <div className="preno-nb-summary-row">
+                    <dt>訂房來源</dt>
+                    <dd>
+                      {BOOKING_SOURCE_LABELS[form.bookingSource || 'phone']}
+                    </dd>
+                  </div>
+                  {totalDiscount > 0 && (
+                    <div className="preno-nb-summary-row is-discount">
+                      <dt>房價折抵</dt>
+                      <dd>- {formatCurrencyTWD(totalDiscount)}</dd>
+                    </div>
+                  )}
+                </dl>
+
+                <div className="preno-nb-summary-total tabular-nums">
+                  <span>總計</span>
+                  <strong>{formatCurrencyTWD(form.totalAmount)}</strong>
+                </div>
+
+                <div className="preno-nb-summary-balance tabular-nums">
+                  <span>待收尾款</span>
+                  <span>{formatCurrencyTWD(balanceDue)}</span>
+                </div>
+
+                <div className="preno-nb-summary-actions">
+                  <button
+                    id="btn-submit-booking"
+                    type="submit"
+                    className="btn btn-success btn-lg"
+                    style={{ width: '100%' }}
+                    disabled={
+                      submitting ||
+                      form.roomIds.length === 0 ||
+                      (selectedConflicts.length > 0 &&
+                        form.status !== 'cancelled')
+                    }
+                  >
+                    {submitting
+                      ? '儲存中…'
+                      : editingBooking
+                        ? '儲存訂房變更'
+                        : `確認訂房（${form.roomIds.length} 間）`}
+                  </button>
+
+                  <button
+                    type="button"
+                    className="btn btn-secondary"
+                    style={{ width: '100%' }}
+                    onClick={onClose}
+                    disabled={submitting}
+                  >
+                    取消返回
+                  </button>
+                </div>
+              </div>
+            </aside>
+          </div>
+        </form>
+      </div>
+    </div>
   );
 }

@@ -302,88 +302,138 @@ export function RoomsManagerView({
         )}
       </div>
 
-      {[
-        { title: BUILDING_LABELS.xinyue, list: xinyueRooms },
-        { title: BUILDING_LABELS.youde, list: youdeRooms },
-      ].map((section) => (
-        <div key={section.title} className="preno-room-group swiss-surface-card">
-          <div className="preno-list-section-header">
-            <span>{section.title}</span>
-            <span className="swiss-section-meta tabular-nums">
-              {section.list.length} 間
-            </span>
-          </div>
+      {/* Native Preno Unified "Room types & rooms" Flat Card */}
+      <div className="preno-native-surface preno-settings-rooms-card">
+        <div className="preno-settings-card-head">
+          <h2>房型與客房清單</h2>
+        </div>
 
-          <div className="preno-flat-list">
-            {section.list.map((room) => (
-              <div
-                key={room.id}
-                className={`preno-flat-row preno-room-mgr-row ${
-                  room.isActive ? '' : 'is-inactive'
-                }`}
-              >
-                <div className="preno-room-mgr-main">
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
-                    <span className="swiss-inline-room-pill tabular-nums">
-                      {room.floorLabel}
-                    </span>
-                    <strong style={{ fontSize: 15.5 }}>{room.code}</strong>
-                    <span style={{ fontSize: 14, color: 'var(--ink-secondary)' }}>
-                      {room.name}
-                    </span>
-                    {!room.isActive && (
-                      <span className="pill pill-cancelled">已停用</span>
+        {[
+          { title: BUILDING_LABELS.xinyue, list: xinyueRooms },
+          { title: BUILDING_LABELS.youde, list: youdeRooms },
+        ].map((section) => (
+          <div key={section.title} className="preno-settings-room-group">
+            <div className="preno-settings-room-group-head">
+              <strong className="preno-link-text">{section.title}</strong>
+              <span className="preno-td-muted tabular-nums">
+                （{section.list.length} 間）
+              </span>
+            </div>
+
+            <div className="preno-flat-list">
+              {section.list.map((room) => (
+                <div
+                  key={room.id}
+                  className={`preno-flat-row preno-room-mgr-row ${
+                    room.isActive ? '' : 'is-inactive'
+                  }`}
+                >
+                  <div className="preno-room-mgr-main">
+                    <div
+                      style={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        gap: 8,
+                        flexWrap: 'wrap',
+                      }}
+                    >
+                      <button
+                        type="button"
+                        className="preno-inline-link-btn preno-settings-room-link"
+                        onClick={() => openEdit(room)}
+                      >
+                        {room.name.startsWith(room.code)
+                          ? room.name
+                          : `${room.code}・${room.name}`}
+                      </button>
+                      <span className="preno-td-muted tabular-nums">
+                        （{room.floorLabel} · 標準 {room.standardCapacity} 人 / 上限{' '}
+                        {room.maxCapacity} 人）
+                      </span>
+                      {!room.isActive && (
+                        <span className="pill pill-cancelled">已停用</span>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="preno-room-mgr-rates tabular-nums">
+                    {room.rateTiers && room.rateTiers.length > 0 ? (
+                      <div
+                        style={{
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: 2,
+                          alignItems: 'flex-end',
+                        }}
+                      >
+                        {room.rateTiers.map((tier) => (
+                          <span key={tier.label} style={{ fontSize: '0.875rem' }}>
+                            <strong>{tier.label}</strong> 平{' '}
+                            {formatCurrencyTWD(tier.standardRate)} ／ 假{' '}
+                            {formatCurrencyTWD(tier.weekendRate)}
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <div style={{ fontSize: '0.9375rem' }}>
+                        平日 <strong>{formatCurrencyTWD(room.standardRate)}</strong>
+                        <span
+                          style={{ margin: '0 8px', color: 'var(--border-strong)' }}
+                        >
+                          |
+                        </span>
+                        假日 <strong>{formatCurrencyTWD(room.weekendRate)}</strong>
+                      </div>
                     )}
                   </div>
-                  <div style={{ fontSize: 13, color: 'var(--ink-muted)', marginTop: 2 }}>
-                    標準 {room.standardCapacity} 人（上限 {room.maxCapacity} 人）
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 6,
+                      flexShrink: 0,
+                    }}
+                  >
+                    <button
+                      type="button"
+                      className="btn btn-secondary btn-sm"
+                      onClick={() => openEdit(room)}
+                    >
+                      <Edit3 size={14} />
+                      編輯
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-icon"
+                      style={{ color: 'var(--status-overdue)' }}
+                      title="刪除房型"
+                      aria-label={`刪除 ${room.code}`}
+                      onClick={() => handleDelete(room)}
+                    >
+                      <Trash2 size={15} />
+                    </button>
                   </div>
                 </div>
-
-                <div className="preno-room-mgr-rates tabular-nums">
-                  {room.rateTiers && room.rateTiers.length > 0 ? (
-                    <div style={{ display: 'flex', flexDirection: 'column', gap: 2, alignItems: 'flex-end' }}>
-                      {room.rateTiers.map((tier) => (
-                        <span key={tier.label} style={{ fontSize: 13 }}>
-                          <strong>{tier.label}</strong> 平 {formatCurrencyTWD(tier.standardRate)} ／ 假{' '}
-                          {formatCurrencyTWD(tier.weekendRate)}
-                        </span>
-                      ))}
-                    </div>
-                  ) : (
-                    <div style={{ fontSize: 13.5 }}>
-                      平日 <strong>{formatCurrencyTWD(room.standardRate)}</strong>
-                      <span style={{ margin: '0 6px', color: 'var(--border-strong)' }}>|</span>
-                      假日 <strong>{formatCurrencyTWD(room.weekendRate)}</strong>
-                    </div>
-                  )}
-                </div>
-
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexShrink: 0 }}>
-                  <button
-                    type="button"
-                    className="btn btn-secondary btn-sm"
-                    onClick={() => openEdit(room)}
-                  >
-                    <Edit3 size={14} />
-                    編輯
-                  </button>
-                  <button
-                    type="button"
-                    className="btn btn-ghost btn-icon"
-                    style={{ color: 'var(--status-overdue)' }}
-                    title="刪除房型"
-                    aria-label={`刪除 ${room.code}`}
-                    onClick={() => handleDelete(room)}
-                  >
-                    <Trash2 size={15} />
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
+        ))}
+
+        <div className="preno-settings-card-foot">
+          <span className="preno-td-muted tabular-nums">
+            目前共管理 <strong>{rooms.length}</strong> 間實體客房
+          </span>
+          <button
+            type="button"
+            className="btn btn-primary"
+            onClick={openCreate}
+          >
+            <Plus size={15} />
+            新增房型
+          </button>
         </div>
-      ))}
+      </div>
 
       {modalOpen && (
         <NativeModalDialog

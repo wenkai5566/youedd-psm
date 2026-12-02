@@ -143,13 +143,22 @@ export function ReportsView({
   const chartBars = useMemo(() => {
     const series = performance.dailySeries;
     if (series.length <= 35) {
-      return series.map((pt) => ({
-        key: pt.dateISO,
-        label: pt.label,
-        revenue: pt.revenue,
-        occupancyRate: pt.occupancyRate,
-        tooltip: `${pt.dateISO}｜住房率 ${pt.occupancyRate}%｜房費 ${formatCurrencyTWD(pt.revenue)}`,
-      }));
+      return series.map((pt, idx) => {
+        const [, mm, dd] = pt.dateISO.split('-');
+        const compactLabel =
+          series.length > 16
+            ? idx === 0 || dd === '01'
+              ? `${Number(mm)}/${Number(dd)}`
+              : String(Number(dd))
+            : pt.label;
+        return {
+          key: pt.dateISO,
+          label: compactLabel,
+          revenue: pt.revenue,
+          occupancyRate: pt.occupancyRate,
+          tooltip: `${pt.dateISO}｜住房率 ${pt.occupancyRate}%｜房費 ${formatCurrencyTWD(pt.revenue)}`,
+        };
+      });
     }
     const byMonth = new Map<string, { revenue: number; occSum: number; count: number }>();
     for (const pt of series) {
@@ -291,7 +300,7 @@ export function ReportsView({
               </div>
 
               <div className="preno-report-date-range desktop-only-flex no-print">
-                <div style={{ width: 136 }}>
+                <div style={{ width: 162 }}>
                   <SmartDateInput
                     value={startDate}
                     ariaLabel="報表開始日期"
@@ -302,7 +311,7 @@ export function ReportsView({
                   />
                 </div>
                 <span className="preno-range-sep">→</span>
-                <div style={{ width: 136 }}>
+                <div style={{ width: 162 }}>
                   <SmartDateInput
                     value={endDate}
                     ariaLabel="報表結束日期"
@@ -452,8 +461,8 @@ export function ReportsView({
               </div>
             </div>
 
-            {/* Revenue Trend Bar Chart */}
-            <section className="swiss-surface-card preno-report-card">
+            {/* Revenue Trend Bar Chart (Authentic Native Preno Slate Chart + Charcoal Key Bar) */}
+            <section className="preno-native-surface preno-report-card">
               <div className="preno-list-section-header">
                 <span>
                   {performance.dailySeries.length <= 35
@@ -464,30 +473,44 @@ export function ReportsView({
                   {performance.startISO} → {performance.endISO}
                 </span>
               </div>
-              <div className="preno-bar-chart" role="img" aria-label="期間營收長條圖">
-                {chartBars.map((bar) => {
-                  const pct = Math.max(
-                    bar.revenue > 0 ? 4 : 0,
-                    Math.round((bar.revenue / maxChartRevenue) * 100)
-                  );
-                  return (
-                    <div
-                      key={bar.key}
-                      className="preno-bar-col"
-                      title={bar.tooltip}
-                    >
-                      <div className="preno-bar-track">
-                        <div
-                          className="preno-bar-fill"
-                          style={{ height: `${pct}%` }}
-                        />
+              <div className="preno-chart-slate-wrap">
+                <div className="preno-bar-chart" role="img" aria-label="期間營收長條圖">
+                  {chartBars.map((bar) => {
+                    const pct = Math.max(
+                      bar.revenue > 0 ? 4 : 0,
+                      Math.round((bar.revenue / maxChartRevenue) * 100)
+                    );
+                    return (
+                      <div
+                        key={bar.key}
+                        className="preno-bar-col"
+                        title={bar.tooltip}
+                      >
+                        <div className="preno-bar-track">
+                          <div
+                            className="preno-bar-fill"
+                            style={{ height: `${pct}%` }}
+                          />
+                        </div>
+                        <span className="preno-bar-label tabular-nums">
+                          {bar.label}
+                        </span>
                       </div>
-                      <span className="preno-bar-label tabular-nums">
-                        {bar.label}
-                      </span>
-                    </div>
-                  );
-                })}
+                    );
+                  })}
+                </div>
+                <div className="preno-chart-key-bar">
+                  <span className="preno-chart-key-title">圖例（Key）</span>
+                  <div className="preno-chart-key-items tabular-nums">
+                    <span className="preno-chart-key-item">
+                      <span className="preno-chart-key-swatch is-mint" aria-hidden="true" />
+                      每日房費營收（滑鼠移至長條查看單日金額與住房率）
+                    </span>
+                    <span className="preno-chart-key-item">
+                      最高單日：{formatCurrencyTWD(maxChartRevenue)}
+                    </span>
+                  </div>
+                </div>
               </div>
             </section>
 

@@ -6,7 +6,6 @@ import {
   Download,
   Lock,
   Phone,
-  Plus,
   Printer,
   Search,
   SlidersHorizontal,
@@ -41,7 +40,6 @@ interface BookingsListViewProps {
   rooms: Room[];
   bookings: Booking[];
   onInspectBooking: (booking: Booking) => void;
-  onCreateBooking?: () => void;
   onNotify?: (message: string) => void;
 }
 
@@ -81,7 +79,6 @@ export function BookingsListView({
   rooms,
   bookings,
   onInspectBooking,
-  onCreateBooking,
   onNotify,
 }: BookingsListViewProps) {
   const todayISO = getTodayISO();
@@ -630,17 +627,6 @@ export function BookingsListView({
               >
                 清除篩選
               </button>
-              {onCreateBooking && (
-                <button
-                  id="btn-bookings-create"
-                  type="button"
-                  className="btn btn-primary"
-                  onClick={onCreateBooking}
-                >
-                  <Plus size={16} strokeWidth={2.4} aria-hidden="true" />
-                  新增訂房
-                </button>
-              )}
             </div>
           </div>
 

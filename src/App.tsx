@@ -318,7 +318,6 @@ export default function App() {
             rooms={rooms}
             bookings={bookings}
             onInspectBooking={(b) => setInspectedBookingId(b.id)}
-            onCreateBooking={() => openNewBooking()}
             onNotify={(msg) => pushToast(msg, 'success')}
           />
         )}

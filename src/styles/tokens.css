@@ -1,106 +1,118 @@
-/* Pure Native Preno Design Tokens (Xero-inspired minimalist hospitality PMS) */
+/* Authentic 2026 Native Preno Flat Design Tokens (verified against help.prenohq.com screenshots) */
 :root {
-  /* Core Preno Navy-Slate & Mint-Teal Brand */
-  --rail-bg: #25313e;
-  --rail-hover: #314152;
-  --rail-active-bg: #1c2630;
-  --brand-teal: #00b8a9;
-  --brand-teal-hover: #009e91;
-  --brand-teal-soft: #e6f8f6;
-  --brand-teal-ink: #00756b;
+  /* Core Preno Charcoal, Primary Blue & Mint Check-In Action Palette */
+  --rail-bg: #424242;
+  --rail-hover: #525252;
+  --rail-active-bg: #363636;
+  --preno-charcoal: #424242;
+  --preno-charcoal-deep: #3a3f42;
+  --preno-blue: #007be4;
+  --preno-blue-hover: #0064bd;
+  --preno-blue-ink: #0062b8;
+  --preno-blue-soft: #e9f5ff;
+  --preno-mint: #1ea87c;
+  --preno-mint-hover: #178e68;
+  --preno-mint-soft: #e7f8f1;
+  --preno-mint-ink: #126d50;
 
-  /* Compatibility aliases so existing form/modal components stay cohesive */
-  --accent-pine: #00b8a9;
-  --accent-pine-hover: #009e91;
-  --accent-pine-soft: #e6f8f6;
-  --accent-pine-ink: #00756b;
-  --accent-cedar: #3898ec;
+  /* Primary brand tokens mapped to authentic Preno Blue */
+  --brand-teal: #0070d2;
+  --brand-teal-hover: #005bb0;
+  --brand-teal-soft: #e9f5ff;
+  --brand-teal-ink: #0056a3;
+
+  /* Compatibility aliases so existing components stay 100% cohesive */
+  --accent-pine: #0070d2;
+  --accent-pine-hover: #005bb0;
+  --accent-pine-soft: #e9f5ff;
+  --accent-pine-ink: #0056a3;
+  --accent-cedar: #007be4;
   --accent-cedar-soft: #fef6e7;
-  --accent-cedar-border: #f5d69b;
+  --accent-cedar-border: #e7c989;
 
-  /* Pure White Surfaces & Cool Mist Accents */
-  --bg-canvas: #f8fafc;
+  /* Pure White Cards on Authentic Neutral Preno #f5f5f5 Canvas */
+  --bg-canvas: #f5f5f5;
   --bg-surface: #ffffff;
-  --bg-subtle: #f1f5f9;
-  --bg-muted: #e6eaee;
-  --bg-weekend: #f4f6f9;
-  --bg-today-tint: #eefaf9;
+  --bg-subtle: #f1f1f1;
+  --bg-muted: #e6e6e6;
+  --bg-weekend: #eff1fd;
+  --bg-today-tint: #ffffff;
 
-  /* Crisp Charcoal Ink */
-  --ink-primary: #1e293b;
-  --ink-secondary: #475569;
-  --ink-tertiary: #64748b;
-  --ink-muted: #64748b;
-  --ink-faint: #94a3b8;
+  /* Crisp Flat Charcoal Typography */
+  --ink-primary: #333333;
+  --ink-secondary: #555555;
+  --ink-tertiary: #6e6e6e;
+  --ink-muted: #757575;
+  --ink-faint: #9e9e9e;
   --ink-inverse: #ffffff;
 
-  /* Hairline Borders */
-  --border-subtle: #e6eaee;
-  --border-strong: #cbd5e1;
+  /* Crisp Flat 1px Structural Borders */
+  --border-subtle: #e4e4e4;
+  --border-strong: #d0d0d0;
 
-  /* Authentic Preno Status Palette */
-  --status-confirmed: #3898ec;
-  --status-confirmed-soft: #ebf5fe;
-  --status-confirmed-fg: #1d6fb8;
+  /* Authentic Preno Default Theme Status Palette */
+  --status-confirmed: #64b5f6;
+  --status-confirmed-soft: #f0f8ff;
+  --status-confirmed-fg: #0277bd;
 
-  --status-checkedin: #2ecc71;
-  --status-checkedin-bar: #27b865;
-  --status-checkedin-soft: #e9f9f0;
-  --status-checkedin-fg: #187a42;
+  --status-checkedin: #64a2d7;
+  --status-checkedin-bar: #1ea87c;
+  --status-checkedin-soft: #edf7e1;
+  --status-checkedin-fg: #2b6e1f;
 
-  --status-awaiting: #f39c12;
-  --status-awaiting-soft: #fef5e6;
-  --status-awaiting-fg: #a66506;
+  --status-awaiting: #c89b3c;
+  --status-awaiting-soft: #fdf5df;
+  --status-awaiting-fg: #7a5200;
 
-  --status-overdue: #e74c3c;
-  --status-overdue-soft: #fdeceb;
-  --status-overdue-fg: #b82c1e;
+  --status-overdue: #d32f2f;
+  --status-overdue-soft: #fdecec;
+  --status-overdue-fg: #b71c1c;
 
-  --status-checkedout: #bdc3c7;
-  --status-checkedout-soft: #f1f5f9;
-  --status-checkedout-fg: #475569;
+  --status-checkedout: #bdbdbd;
+  --status-checkedout-soft: #f1f1f1;
+  --status-checkedout-fg: #424242;
 
-  --status-cancelled-bg: #f1f5f9;
-  --status-cancelled-fg: #64748b;
+  --status-cancelled-bg: #f1f1f1;
+  --status-cancelled-fg: #666666;
 
   /* Compatibility tone tokens */
-  --tone-awaiting-bar: #f39c12;
-  --tone-awaiting-bg: #fef5e6;
-  --tone-awaiting-border: #f7d9a4;
-  --tone-awaiting-ink: #a66506;
-  --tone-overdue-bar: #e74c3c;
-  --tone-overdue-bg: #fdeceb;
-  --tone-overdue-border: #f5b7b1;
-  --tone-overdue-ink: #b82c1e;
+  --tone-awaiting-bar: #c89b3c;
+  --tone-awaiting-bg: #fdf5df;
+  --tone-awaiting-border: #e5c475;
+  --tone-awaiting-ink: #7a5200;
+  --tone-overdue-bar: #d32f2f;
+  --tone-overdue-bg: #fdecec;
+  --tone-overdue-border: #ebb3b3;
+  --tone-overdue-ink: #b71c1c;
 
   /* Semantic Alerts */
-  --danger-fg: #c0392b;
-  --danger-bg: #fdeceb;
-  --danger-border: #f5b7b1;
-  --success-fg: #187a42;
-  --success-bg: #e9f9f0;
+  --danger-fg: #c62828;
+  --danger-bg: #fdecec;
+  --danger-border: #ebb3b3;
+  --success-fg: #126d50;
+  --success-bg: #e7f8f1;
 
   /* Typography */
   --font-sans: 'Inter', 'Noto Sans TC', -apple-system, BlinkMacSystemFont,
     'PingFang TC', 'Microsoft JhengHei', sans-serif;
 
-  /* Radii */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 10px;
-  --radius-lg: 14px;
+  /* Authentic Preno Flat Radii (sharp 2-3px edges across cards, buttons, inputs, modals) */
+  --radius-xs: 2px;
+  --radius-sm: 2px;
+  --radius-md: 3px;
+  --radius-lg: 3px;
   --radius-pill: 999px;
 
-  /* Minimal Shadows (only elevated popovers/modals/drawers) */
-  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-sm: 0 4px 12px rgba(15, 23, 42, 0.08);
-  --shadow-md: 0 10px 28px rgba(15, 23, 42, 0.12);
-  --shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.18);
+  /* Authentic Flat Elevation (zero card shadows; minimal crisp shadow only for dialogs/popovers) */
+  --shadow-xs: none;
+  --shadow-sm: none;
+  --shadow-md: 0 3px 12px rgba(0, 0, 0, 0.12);
+  --shadow-lg: 0 8px 28px rgba(0, 0, 0, 0.18);
 
   /* Layout Metrics */
   --rail-width: 68px;
-  --mobile-header-height: 54px;
-  --mobile-tabs-height: 60px;
+  --mobile-header-height: 52px;
+  --mobile-tabs-height: 58px;
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-top: env(safe-area-inset-top, 0px);
 

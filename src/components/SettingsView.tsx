@@ -140,81 +140,104 @@ export function SettingsView({
     }
   };
 
+  const settingsMeta: Record<SettingsTab, { title: string; desc: string }> = {
+    rooms: {
+      title: '房型與房價',
+      desc: '管理各館客房定價、加床費規則與維修鎖房排程。',
+    },
+    holidays: {
+      title: '特殊假日',
+      desc: '週六晚預設為假日價；將國定連假或旺季加入下方即可自動套用假日房價。',
+    },
+    remittance: {
+      title: '匯款與通知',
+      desc: '修改民宿銀行匯款帳號與 LINE 確認通知範本，全站訂房即時套用。',
+    },
+    access: {
+      title: '團隊授權',
+      desc: '管理允許登入系統的員工白名單與展示模式資料重設。',
+    },
+  };
+
   return (
-    <section className="preno-page" aria-label="系統設定">
-      <div className="preno-topbar desktop-only-flex">
-        <div className="preno-topbar-left">
-          <h2 className="preno-topbar-title">設定</h2>
-          <span className="preno-topbar-sub">
-            房型價目、鎖房排程、特殊假日、匯款帳號與團隊授權白名單
-          </span>
+    <section className="preno-page preno-sidebar-page" aria-label="系統設定">
+      <div className="preno-sidebar-page-header desktop-only-flex">
+        <h2 className="preno-sidebar-page-title">設定</h2>
+      </div>
+
+      <div className="preno-sidebar-shell">
+        <div
+          className="preno-underline-tabs preno-side-nav"
+          role="tablist"
+          aria-label="設定分頁"
+        >
+          <button
+            id="tab-settings-rooms"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'rooms'}
+            className={`preno-tab-btn preno-side-nav-btn ${activeTab === 'rooms' ? 'active' : ''}`}
+            onClick={() => setActiveTab('rooms')}
+          >
+            <BedDouble size={15} className="mobile-only-inline" aria-hidden="true" />
+            <span>房型與房價</span>
+          </button>
+
+          <button
+            id="tab-settings-holidays"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'holidays'}
+            className={`preno-tab-btn preno-side-nav-btn ${activeTab === 'holidays' ? 'active' : ''}`}
+            onClick={() => setActiveTab('holidays')}
+          >
+            <CalendarHeart size={15} className="mobile-only-inline" aria-hidden="true" />
+            <span>特殊假日</span>
+            <span className="preno-tab-count tabular-nums">
+              {specialHolidayDates.length}
+            </span>
+          </button>
+
+          <button
+            id="tab-settings-remittance"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'remittance'}
+            className={`preno-tab-btn preno-side-nav-btn ${activeTab === 'remittance' ? 'active' : ''}`}
+            onClick={handleOpenRemittanceTab}
+          >
+            <Landmark size={15} className="mobile-only-inline" aria-hidden="true" />
+            <span>匯款與通知</span>
+          </button>
+
+          <button
+            id="tab-settings-access"
+            type="button"
+            role="tab"
+            aria-selected={activeTab === 'access'}
+            className={`preno-tab-btn preno-side-nav-btn ${activeTab === 'access' ? 'active' : ''}`}
+            onClick={() => setActiveTab('access')}
+          >
+            <ShieldCheck size={15} className="mobile-only-inline" aria-hidden="true" />
+            <span>團隊授權</span>
+          </button>
         </div>
-      </div>
 
-      <div className="preno-underline-tabs" role="tablist" aria-label="設定分頁">
-        <button
-          id="tab-settings-rooms"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'rooms'}
-          className={`preno-tab-btn ${activeTab === 'rooms' ? 'active' : ''}`}
-          onClick={() => setActiveTab('rooms')}
-        >
-          <BedDouble size={15} />
-          <span>房型與房價</span>
-        </button>
-
-        <button
-          id="tab-settings-holidays"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'holidays'}
-          className={`preno-tab-btn ${activeTab === 'holidays' ? 'active' : ''}`}
-          onClick={() => setActiveTab('holidays')}
-        >
-          <CalendarHeart size={15} />
-          <span>特殊假日</span>
-          <span className="preno-tab-count tabular-nums">
-            {specialHolidayDates.length}
-          </span>
-        </button>
-
-        <button
-          id="tab-settings-remittance"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'remittance'}
-          className={`preno-tab-btn ${activeTab === 'remittance' ? 'active' : ''}`}
-          onClick={handleOpenRemittanceTab}
-        >
-          <Landmark size={15} />
-          <span>匯款與通知</span>
-        </button>
-
-        <button
-          id="tab-settings-access"
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'access'}
-          className={`preno-tab-btn ${activeTab === 'access' ? 'active' : ''}`}
-          onClick={() => setActiveTab('access')}
-        >
-          <ShieldCheck size={15} />
-          <span>團隊授權</span>
-        </button>
-      </div>
-
-      <div className="preno-page-scroll preno-settings-body">
-        {activeTab === 'rooms' && (
-          <RoomsManagerView
-            rooms={rooms}
-            roomBlocks={roomBlocks}
-            onSaveRoom={onSaveRoom}
-            onDeleteRoom={onDeleteRoom}
-            onCreateRoomBlock={onCreateRoomBlock}
-            onInspectRoomBlock={onInspectRoomBlock}
-          />
-        )}
+        <div className="preno-page-scroll preno-settings-body preno-sidebar-main">
+          <div className="preno-sidebar-content-head desktop-only-block">
+            <h3 className="preno-blue-section-title">{settingsMeta[activeTab].title}</h3>
+            <p className="preno-section-info-strip">{settingsMeta[activeTab].desc}</p>
+          </div>
+          {activeTab === 'rooms' && (
+            <RoomsManagerView
+              rooms={rooms}
+              roomBlocks={roomBlocks}
+              onSaveRoom={onSaveRoom}
+              onDeleteRoom={onDeleteRoom}
+              onCreateRoomBlock={onCreateRoomBlock}
+              onInspectRoomBlock={onInspectRoomBlock}
+            />
+          )}
 
         {activeTab === 'holidays' && (
           <div className="preno-section-block">
@@ -441,6 +464,7 @@ ${extraLineNote}`}</pre>
             onSignOut={onSignOut}
           />
         )}
+        </div>
       </div>
     </section>
   );

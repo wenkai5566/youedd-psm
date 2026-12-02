@@ -655,7 +655,7 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
 
   it('aligns Gantt bars strictly to occupied stay nights via computeGanttBarGeometry', () => {
     // Window starts 2026-12-01, 14 cols, 62px/col
-    // 1-night stay on 12/5 (col 4): left = 4*62 + 3 = 251, width = 62 - 6 = 56
+    // 1-night stay on 12/5 (col 4): left = 4*62 + 1 = 249, width = 62 - 2 = 60 (native Preno full-cell fill)
     const oneNight = computeGanttBarGeometry(
       '2026-12-01',
       14,
@@ -664,13 +664,13 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
       62
     );
     expect(oneNight).toEqual({
-      leftPx: 251,
-      widthPx: 56,
+      leftPx: 249,
+      widthPx: 60,
       startsInside: true,
       endsInside: true,
     });
 
-    // Back-to-back stay starting 12/6 (col 5): left = 5*62 + 3 = 313 -> exact 6px gap after 251 + 56 = 307
+    // Back-to-back stay starting 12/6 (col 5): left = 5*62 + 1 = 311 -> exact 2px hairline seam after 249 + 60 = 309
     const nextNight = computeGanttBarGeometry(
       '2026-12-01',
       14,
@@ -678,8 +678,8 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
       '2026-12-08',
       62
     );
-    expect(nextNight.leftPx - (oneNight.leftPx + oneNight.widthPx)).toBe(6);
-    expect(nextNight.widthPx).toBe(2 * 62 - 6);
+    expect(nextNight.leftPx - (oneNight.leftPx + oneNight.widthPx)).toBe(2);
+    expect(nextNight.widthPx).toBe(2 * 62 - 2);
 
     // Stay clipped at left window boundary: startsInside = false, leftPx = 0
     const clippedLeft = computeGanttBarGeometry(
@@ -691,7 +691,7 @@ describe('seedData 1-month demo schedule & room naming integrity', () => {
     );
     expect(clippedLeft).toEqual({
       leftPx: 0,
-      widthPx: 62 - 3,
+      widthPx: 62 - 1,
       startsInside: false,
       endsInside: true,
     });

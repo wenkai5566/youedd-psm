@@ -1522,8 +1522,8 @@ export function computeGanttBarGeometry(
   const startCol = Math.max(0, rawStart);
   const endCol = Math.min(totalCols, rawEnd);
 
-  const leftPad = startsInside ? 3 : 0;
-  const rightPad = endsInside ? 3 : 0;
+  const leftPad = startsInside ? 1 : 0;
+  const rightPad = endsInside ? 1 : 0;
 
   const leftPx = startCol * colWidthPx + leftPad;
   const widthPx = Math.max(

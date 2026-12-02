@@ -237,7 +237,7 @@ export function BookingDetailDrawer({
                 <button
                   id="btn-bv-checkin"
                   type="button"
-                  className="btn btn-primary btn-sm"
+                  className="btn btn-success btn-sm"
                   onClick={() => void onStatusChange(booking.id, 'checked_in')}
                 >
                   <LogIn size={14} /> 辦理入住
@@ -660,7 +660,7 @@ export function BookingDetailDrawer({
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <button
                 type="button"
-                className="btn btn-secondary"
+                className="btn btn-primary"
                 onClick={() => onEdit(booking)}
               >
                 <Edit3 size={15} />

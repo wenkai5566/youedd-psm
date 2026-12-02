@@ -210,187 +210,209 @@ export function ReportsView({
     [bookings]
   );
 
+  const reportTitles: Record<ReportTab, string> = {
+    revenue: '營運業績',
+    reconciliation: '收款對帳',
+    sources: '訂房來源',
+    guests: '旅客分析',
+  };
+
   return (
-    <section className="preno-page" aria-label="營運報表與財務對帳">
+    <section className="preno-page preno-sidebar-page" aria-label="營運報表與財務對帳">
       <div className="sr-only" role="status" aria-live="polite">
         {sortAnnouncement}
       </div>
 
-      {/* Top Period & Export Bar */}
-      <div className="preno-topbar preno-reports-topbar">
-        <div className="preno-topbar-left">
-          <div className="preno-segmented preno-reports-presets no-print" role="group" aria-label="報表期間快選">
-            {(
-              [
-                { id: 'this_month', label: '本月' },
-                { id: 'last_month', label: '上月' },
-                { id: 'next_30', label: '未來 30 天' },
-                { id: 'this_year', label: '今年' },
-              ] as const
-            ).map((opt) => (
+      {/* Desktop Top Page Heading (matching native Preno Reports header) */}
+      <div className="preno-sidebar-page-header desktop-only-flex no-print">
+        <h2 className="preno-sidebar-page-title">報表</h2>
+      </div>
+
+      <div className="preno-sidebar-shell">
+        {/* Desktop Left Sidebar / Mobile Horizontal Underline Tabs */}
+        <div
+          className="preno-underline-tabs preno-side-nav no-print"
+          role="tablist"
+          aria-label="報表類型"
+        >
+          {(
+            [
+              { id: 'revenue', label: '營運業績', icon: BarChart3 },
+              { id: 'reconciliation', label: '收款對帳', icon: Wallet },
+              { id: 'sources', label: '訂房來源', icon: Share2 },
+              { id: 'guests', label: '旅客分析', icon: Users },
+            ] as const
+          ).map((tab) => {
+            const Icon = tab.icon;
+            const active = activeTab === tab.id;
+            return (
               <button
-                key={opt.id}
+                key={tab.id}
+                id={`tab-report-${tab.id}`}
                 type="button"
-                className={`preno-seg-btn ${preset === opt.id ? 'active' : ''}`}
-                onClick={() => applyPreset(opt.id)}
+                role="tab"
+                aria-selected={active}
+                className={`preno-tab-btn preno-side-nav-btn ${active ? 'active' : ''}`}
+                onClick={() => setActiveTab(tab.id)}
               >
-                {opt.label}
+                <Icon size={15} className="mobile-only-inline" aria-hidden="true" />
+                <span>{tab.label}</span>
               </button>
-            ))}
-          </div>
+            );
+          })}
+        </div>
 
-          <div className="preno-report-date-range desktop-only-flex no-print">
-            <div style={{ width: 142 }}>
-              <SmartDateInput
-                value={startDate}
-                ariaLabel="報表開始日期"
-                onChange={(val) => {
-                  setPreset('custom');
-                  setStartDate(val);
-                }}
-              />
+        <div className="preno-sidebar-main preno-reports-main">
+          {/* Period & Export Controls Bar (Preno Blue Section Title + Right Controls on Desktop) */}
+          <div className="preno-topbar preno-reports-topbar">
+            <div className="preno-topbar-left">
+              <h3 className="preno-blue-section-title desktop-only-inline">
+                {reportTitles[activeTab]}
+              </h3>
+
+              <div className="preno-segmented preno-reports-presets no-print" role="group" aria-label="報表期間快選">
+                {(
+                  [
+                    { id: 'this_month', label: '本月' },
+                    { id: 'last_month', label: '上月' },
+                    { id: 'next_30', label: '未來 30 天' },
+                    { id: 'this_year', label: '今年' },
+                  ] as const
+                ).map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    className={`preno-seg-btn ${preset === opt.id ? 'active' : ''}`}
+                    onClick={() => applyPreset(opt.id)}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="preno-report-date-range desktop-only-flex no-print">
+                <div style={{ width: 136 }}>
+                  <SmartDateInput
+                    value={startDate}
+                    ariaLabel="報表開始日期"
+                    onChange={(val) => {
+                      setPreset('custom');
+                      setStartDate(val);
+                    }}
+                  />
+                </div>
+                <span className="preno-range-sep">→</span>
+                <div style={{ width: 136 }}>
+                  <SmartDateInput
+                    value={endDate}
+                    ariaLabel="報表結束日期"
+                    onChange={(val) => {
+                      setPreset('custom');
+                      setEndDate(val);
+                    }}
+                  />
+                </div>
+              </div>
             </div>
-            <span className="preno-range-sep">→</span>
-            <div style={{ width: 142 }}>
-              <SmartDateInput
-                value={endDate}
-                ariaLabel="報表結束日期"
-                onChange={(val) => {
-                  setPreset('custom');
-                  setEndDate(val);
-                }}
-              />
+
+            <div className="preno-topbar-right no-print">
+              <button
+                id="btn-reports-mobile-tools"
+                type="button"
+                aria-expanded={mobileToolsOpen}
+                className={`mobile-filter-toggle-btn ${
+                  mobileToolsOpen || preset === 'custom' ? 'active' : ''
+                }`}
+                onClick={() => setMobileToolsOpen((prev) => !prev)}
+              >
+                <SlidersHorizontal size={14} aria-hidden="true" />
+                <span>區間</span>
+              </button>
+
+              <button
+                id="btn-report-export-csv"
+                type="button"
+                className="btn btn-secondary btn-sm desktop-only-flex"
+                onClick={handleExportCsv}
+              >
+                <Download size={14} />
+                匯出 CSV
+              </button>
+              <button
+                id="btn-report-print"
+                type="button"
+                className="btn btn-secondary btn-sm desktop-only-flex"
+                onClick={() => window.print()}
+              >
+                <Printer size={14} />
+                列印／PDF
+              </button>
             </div>
           </div>
-        </div>
 
-        <div className="preno-topbar-right no-print">
-          <button
-            id="btn-reports-mobile-tools"
-            type="button"
-            aria-expanded={mobileToolsOpen}
-            className={`mobile-filter-toggle-btn ${
-              mobileToolsOpen || preset === 'custom' ? 'active' : ''
-            }`}
-            onClick={() => setMobileToolsOpen((prev) => !prev)}
-          >
-            <SlidersHorizontal size={14} aria-hidden="true" />
-            <span>區間</span>
-          </button>
+          {/* Mobile Collapsible Date Range & Export Drawer */}
+          {mobileToolsOpen && (
+            <div className="mobile-tools-drawer no-print" aria-label="自訂報表區間與匯出">
+              <div className="preno-report-date-range">
+                <SmartDateInput
+                  value={startDate}
+                  ariaLabel="報表開始日期"
+                  onChange={(val) => {
+                    setPreset('custom');
+                    setStartDate(val);
+                  }}
+                />
+                <span className="preno-range-sep">→</span>
+                <SmartDateInput
+                  value={endDate}
+                  ariaLabel="報表結束日期"
+                  onChange={(val) => {
+                    setPreset('custom');
+                    setEndDate(val);
+                  }}
+                />
+              </div>
+              <div className="mobile-tools-actions">
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleExportCsv}
+                >
+                  <Download size={14} />
+                  匯出 CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => window.print()}
+                >
+                  <Printer size={14} />
+                  列印／PDF
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => setMobileToolsOpen(false)}
+                >
+                  完成
+                </button>
+              </div>
+            </div>
+          )}
 
-          <button
-            id="btn-report-export-csv"
-            type="button"
-            className="btn btn-secondary btn-sm desktop-only-flex"
-            onClick={handleExportCsv}
-          >
-            <Download size={14} />
-            匯出 CSV
-          </button>
-          <button
-            id="btn-report-print"
-            type="button"
-            className="btn btn-secondary btn-sm desktop-only-flex"
-            onClick={() => window.print()}
-          >
-            <Printer size={14} />
-            列印／PDF
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile Collapsible Date Range & Export Drawer */}
-      {mobileToolsOpen && (
-        <div className="mobile-tools-drawer no-print" aria-label="自訂報表區間與匯出">
-          <div className="preno-report-date-range">
-            <SmartDateInput
-              value={startDate}
-              ariaLabel="報表開始日期"
-              onChange={(val) => {
-                setPreset('custom');
-                setStartDate(val);
-              }}
-            />
-            <span className="preno-range-sep">→</span>
-            <SmartDateInput
-              value={endDate}
-              ariaLabel="報表結束日期"
-              onChange={(val) => {
-                setPreset('custom');
-                setEndDate(val);
-              }}
-            />
+          {/* Print Header */}
+          <div className="print-only-header">
+            <h1>侑德心悅・侑德園｜營運報表</h1>
+            <p>
+              統計期間：{performance.startISO} ～ {performance.endISO}（共{' '}
+              {performance.dayCount} 天）
+            </p>
           </div>
-          <div className="mobile-tools-actions">
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={handleExportCsv}
-            >
-              <Download size={14} />
-              匯出 CSV
-            </button>
-            <button
-              type="button"
-              className="btn btn-secondary btn-sm"
-              onClick={() => window.print()}
-            >
-              <Printer size={14} />
-              列印／PDF
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm"
-              onClick={() => setMobileToolsOpen(false)}
-            >
-              完成
-            </button>
-          </div>
-        </div>
-      )}
 
-      {/* Preno 4 Report Underline Tabs */}
-      <div className="preno-underline-tabs no-print" role="tablist" aria-label="報表類型">
-        {(
-          [
-            { id: 'revenue', label: '營運業績', icon: BarChart3 },
-            { id: 'reconciliation', label: '收款對帳', icon: Wallet },
-            { id: 'sources', label: '訂房來源', icon: Share2 },
-            { id: 'guests', label: '旅客分析', icon: Users },
-          ] as const
-        ).map((tab) => {
-          const Icon = tab.icon;
-          const active = activeTab === tab.id;
-          return (
-            <button
-              key={tab.id}
-              id={`tab-report-${tab.id}`}
-              type="button"
-              role="tab"
-              aria-selected={active}
-              className={`preno-tab-btn ${active ? 'active' : ''}`}
-              onClick={() => setActiveTab(tab.id)}
-            >
-              <Icon size={15} aria-hidden="true" />
-              <span>{tab.label}</span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Print Header */}
-      <div className="print-only-header">
-        <h1>侑德心悅・侑德園｜營運報表</h1>
-        <p>
-          統計期間：{performance.startISO} ～ {performance.endISO}（共{' '}
-          {performance.dayCount} 天）
-        </p>
-      </div>
-
-      {/* Scrollable 1040px Centered Report Canvas */}
-      <div className="preno-page-scroll swiss-page-body">
-        {activeTab === 'revenue' && (
-          <div className="preno-report-stack">
+          {/* Scrollable Report Canvas */}
+          <div className="preno-page-scroll swiss-page-body">
+            {activeTab === 'revenue' && (
+              <div className="preno-report-stack">
             {/* 4 Preno Headline KPI Cards */}
             <div className="preno-kpi-grid">
               <div className="preno-kpi-card">
@@ -892,6 +914,8 @@ export function ReportsView({
             </section>
           </div>
         )}
+          </div>
+        </div>
       </div>
     </section>
   );

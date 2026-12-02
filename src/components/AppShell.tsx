@@ -139,7 +139,7 @@ export function AppShell({
         isMobileSettingsSubpage ? 'is-mobile-subpage' : ''
       }`}
     >
-      {/* Desktop / Tablet: Authentic Preno Dark Slate-Navy Top Navigation Bar */}
+      {/* Desktop / Tablet: Authentic 2026 Native Preno Pure White Flat Top Navigation Bar */}
       <header className="preno-desktop-topnav">
         <div className="preno-topnav-left">
           <button
@@ -151,16 +151,15 @@ export function AppShell({
             <img
               src="./icons/icon-192.png"
               alt=""
-              width={28}
-              height={28}
+              width={24}
+              height={24}
               className="preno-topnav-logo"
             />
             <span className="preno-topnav-brand-name">{APP_BRAND.shortTitle}</span>
           </button>
 
           <nav className="preno-topnav-links" aria-label="主導覽列">
-            {DESKTOP_NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
+            {DESKTOP_NAV_ITEMS.filter((i) => i.id !== 'settings').map((item) => {
               const isActive = activeView === item.id;
               const badge = getBadge(item.id);
               return (
@@ -172,7 +171,6 @@ export function AppShell({
                   className={`preno-topnav-link ${isActive ? 'active' : ''}`}
                   onClick={() => onSelectView(item.id)}
                 >
-                  <Icon size={16} strokeWidth={isActive ? 2.25 : 1.85} aria-hidden="true" />
                   <span>{NAV_LABELS[item.id]}</span>
                   {badge.count > 0 && (
                     <span
@@ -191,11 +189,22 @@ export function AppShell({
           <button
             id="btn-topnav-new-booking"
             type="button"
-            className="preno-btn-teal preno-topnav-cta"
+            className="btn btn-primary preno-topnav-cta"
             onClick={onCreateBooking}
           >
-            <Plus size={15} strokeWidth={2.5} aria-hidden="true" />
+            <Plus size={14} strokeWidth={2.5} aria-hidden="true" />
             新增訂房
+          </button>
+
+          <button
+            id="rail-nav-settings"
+            type="button"
+            aria-current={activeView === 'settings' ? 'page' : undefined}
+            className={`preno-topnav-util-btn ${activeView === 'settings' ? 'active' : ''}`}
+            onClick={() => onSelectView('settings')}
+          >
+            <Settings size={15} strokeWidth={1.9} aria-hidden="true" />
+            <span>{NAV_LABELS.settings}</span>
           </button>
 
           <span className="preno-topnav-divider" aria-hidden="true" />
@@ -208,10 +217,9 @@ export function AppShell({
                 : `本機預覽模式｜${user.email}`
             }
           >
-            <span
-              className={`preno-sync-pip ${mode === 'demo' ? 'is-demo' : ''}`}
-              aria-hidden="true"
-            />
+            <span className="preno-topnav-avatar" aria-hidden="true">
+              {(user.displayName || '管').slice(0, 1)}
+            </span>
             <span className="preno-topnav-user">{user.displayName}</span>
           </span>
 
@@ -223,7 +231,7 @@ export function AppShell({
             aria-label="登出系統"
             onClick={() => void onSignOut()}
           >
-            <LogOut size={16} aria-hidden="true" />
+            <LogOut size={15} aria-hidden="true" />
           </button>
         </div>
       </header>

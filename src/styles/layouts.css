@@ -8658,26 +8658,35 @@ body,
 }
 
 .preno-col-day {
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #555555;
-  letter-spacing: 0;
+  font-size: 0.875rem;
+  font-weight: 700;
+  color: #222222;
+  letter-spacing: -0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
 .preno-col-month {
-  font-size: 10.5px;
+  font-size: 0.75rem;
   font-weight: 500;
-  color: #777777;
-  letter-spacing: 0.02em;
+  color: #666666;
+  letter-spacing: 0.01em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.preno-date-col-head.is-weekend .preno-col-month {
+  color: #4f46e5;
+  font-weight: 600;
 }
 
 .preno-date-col-head.is-today .preno-col-day {
-  color: #111111;
+  color: var(--preno-blue-ink);
   font-weight: 800;
 }
 
 .preno-date-col-head.is-today .preno-col-month {
-  color: #111111;
+  color: var(--preno-blue-ink);
   font-weight: 700;
 }
 

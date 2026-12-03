@@ -1208,8 +1208,9 @@ export function RoomTimelineView({
                   activeRooms.length > 0
                     ? Math.round((unavailable / activeRooms.length) * 100)
                     : 0;
+                const monthNum = parsed.getMonth() + 1;
                 const dayNum = parsed.getDate();
-                const monthLabel = `${parsed.getMonth() + 1}月`;
+                const weekdayLabel = `週${WEEKDAY_ZH[parsed.getDay()]}`;
 
                 return (
                   <button
@@ -1232,11 +1233,11 @@ export function RoomTimelineView({
                     }}
                   >
                     <span className="preno-col-day tabular-nums">
-                      週{WEEKDAY_ZH[parsed.getDay()]} {dayNum}
+                      {monthNum}/{dayNum}
                       {isSpecial ? '★' : ''}
                     </span>
                     <span className="preno-col-month tabular-nums">
-                      {isToday ? '今天' : monthLabel}
+                      {isToday ? '今天' : weekdayLabel}
                     </span>
                   </button>
                 );

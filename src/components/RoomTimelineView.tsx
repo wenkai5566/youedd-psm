@@ -208,7 +208,7 @@ export function RoomTimelineView({
   const pendingScrollActionRef = useRef<PendingScrollAction>({
     kind: 'date',
     dateISO: todayISO,
-    offsetCols: 0,
+    offsetCols: -1,
     behavior: 'auto',
   });
 
@@ -278,7 +278,7 @@ export function RoomTimelineView({
   const jumpToTimelineDate = useCallback(
     (targetISO: string, smooth = true) => {
       setAnchorDate(targetISO);
-      const offsetCols = 0;
+      const offsetCols = targetISO === todayISO ? -1 : 0;
       const el = timelineScrollRef.current;
 
       if (displayMode === 'grid' && el) {
@@ -314,13 +314,13 @@ export function RoomTimelineView({
       setVisibleMonthKey(targetISO.slice(0, 7));
       visibleLeftDateRef.current = targetISO;
     },
-    [displayMode]
+    [displayMode, todayISO]
   );
 
   const setDisplayMode = (mode: GridDisplayMode, targetDateISO?: string) => {
     if (mode === 'grid' && displayMode !== 'grid') {
       const focusDate = targetDateISO ?? anchorDate;
-      const offsetCols = 0;
+      const offsetCols = focusDate === todayISO ? -1 : 0;
       const start = ganttStartRef.current;
       const total = ganttDaysRef.current;
       const col = getNightsCount(start, focusDate) + offsetCols;

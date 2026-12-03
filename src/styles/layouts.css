@@ -8659,8 +8659,8 @@ body,
 
 .preno-col-day {
   font-size: 0.875rem;
-  font-weight: 700;
-  color: #222222;
+  font-weight: 400;
+  color: #666666;
   letter-spacing: -0.01em;
   line-height: 1.2;
   white-space: nowrap;
@@ -8668,25 +8668,25 @@ body,
 
 .preno-col-month {
   font-size: 0.75rem;
-  font-weight: 500;
-  color: #666666;
+  font-weight: 400;
+  color: #777777;
   letter-spacing: 0.01em;
   line-height: 1.2;
   white-space: nowrap;
 }
 
 .preno-date-col-head.is-weekend .preno-col-month {
-  color: #4f46e5;
-  font-weight: 600;
+  color: #666666;
+  font-weight: 400;
 }
 
 .preno-date-col-head.is-today .preno-col-day {
-  color: var(--preno-blue-ink);
+  color: #111111;
   font-weight: 800;
 }
 
 .preno-date-col-head.is-today .preno-col-month {
-  color: var(--preno-blue-ink);
+  color: #111111;
   font-weight: 700;
 }
 
@@ -8861,7 +8861,7 @@ body,
 }
 
 .preno-day-cell.is-past {
-  background-color: #f7f7f7;
+  background-color: #f2f3f5;
 }
 
 .preno-cell-plus {

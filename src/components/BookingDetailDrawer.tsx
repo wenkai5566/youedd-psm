@@ -42,7 +42,6 @@ import {
   getNightsCount,
   sanitizePhoneForTel,
 } from '../domain/bookingLogic';
-import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type {
   Booking,
   BookingStatus,
@@ -100,17 +99,20 @@ export function BookingDetailDrawer({
   );
   const moreMenuRef = useRef<HTMLDivElement | null>(null);
 
-  useOverlayBackDismiss({
-    active: Boolean(booking),
-    onClose: () => {
+  useEffect(() => {
+    if (!booking) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing || confirmMode) return;
+      e.preventDefault();
       if (moreMenuOpen) {
         setMoreMenuOpen(false);
       } else {
         onClose();
       }
-    },
-    dismissible: !confirmMode,
-  });
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [booking, confirmMode, moreMenuOpen, onClose]);
 
   useEffect(() => {
     if (!moreMenuOpen) return;

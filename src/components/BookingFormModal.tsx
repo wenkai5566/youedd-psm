@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -32,7 +32,6 @@ import {
   syncRoomAllocations,
   validateBookingInput,
 } from '../domain/bookingLogic';
-import { useOverlayBackDismiss } from '../hooks/useOverlayBackDismiss';
 import type {
   Booking,
   BookingInput,
@@ -82,10 +81,15 @@ export function BookingFormModal({
 }: BookingFormModalProps) {
   const todayISO = getTodayISO();
 
-  useOverlayBackDismiss({
-    active: true,
-    onClose,
-  });
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.isComposing) return;
+      e.preventDefault();
+      onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [onClose]);
 
   const activeRooms = useMemo(
     () =>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AppShell, type SettingsTabId } from './components/AppShell';
 import { AuthGate } from './components/AuthGate';
 import { BookingDetailDrawer } from './components/BookingDetailDrawer';
@@ -26,8 +26,16 @@ import { useMediaQuery } from './hooks/useMediaQuery';
 import { consumeOverlayPopState } from './hooks/useOverlayBackDismiss';
 import type { AppView, Booking, BookingInput, RoomBlock } from './types/domain';
 
+interface NavSnapshot {
+  view: AppView;
+  displayMode: GridDisplayMode;
+  bookingId: string | null;
+  formMode: 'new' | 'edit' | null;
+  editingBookingId: string | null;
+}
+
 interface AppNavHistoryState {
-  youeddNav?: {
+  youeddNav?: Partial<NavSnapshot> & {
     view: AppView;
     displayMode: GridDisplayMode;
   };
@@ -35,16 +43,63 @@ interface AppNavHistoryState {
 
 const DEFAULT_HOME_VIEW: AppView = 'today';
 
+const VALID_VIEWS = new Set<AppView>([
+  'today',
+  'timeline',
+  'bookings',
+  'housekeeping',
+  'reports',
+  'settings',
+]);
+
+function buildNavHash(nav: NavSnapshot): string {
+  if (nav.formMode === 'new') return '#/new-booking';
+  if (nav.formMode === 'edit' && nav.editingBookingId) {
+    return `#/edit-booking/${encodeURIComponent(nav.editingBookingId)}`;
+  }
+  if (nav.bookingId) {
+    return `#/booking/${encodeURIComponent(nav.bookingId)}`;
+  }
+  if (nav.view === 'timeline' && nav.displayMode === 'calendar') {
+    return '#/timeline/calendar';
+  }
+  return `#/${nav.view}`;
+}
+
+function readInitialRouteFromHash(): {
+  view: AppView;
+  displayMode: GridDisplayMode;
+} {
+  if (typeof window === 'undefined') {
+    return { view: DEFAULT_HOME_VIEW, displayMode: 'grid' };
+  }
+  const raw = window.location.hash.replace(/^#\/?/, '').trim();
+  if (!raw) {
+    return { view: DEFAULT_HOME_VIEW, displayMode: 'grid' };
+  }
+  const [first, second] = raw.split('/');
+  if (first === 'timeline' && second === 'calendar') {
+    return { view: 'timeline', displayMode: 'calendar' };
+  }
+  if (VALID_VIEWS.has(first as AppView)) {
+    return { view: first as AppView, displayMode: 'grid' };
+  }
+  return { view: DEFAULT_HOME_VIEW, displayMode: 'grid' };
+}
+
 export default function App() {
   const isDesktop = useMediaQuery('(min-width: 768px)');
-  const [activeView, setActiveView] = useState<AppView>(DEFAULT_HOME_VIEW);
-  const [lastMainView, setLastMainView] = useState<AppView>(DEFAULT_HOME_VIEW);
+  const initialRoute = useMemo(() => readInitialRouteFromHash(), []);
+  const [activeView, setActiveView] = useState<AppView>(initialRoute.view);
+  const [lastMainView, setLastMainView] = useState<AppView>(
+    initialRoute.view === 'settings' ? DEFAULT_HOME_VIEW : initialRoute.view
+  );
   const [settingsTabPreset, setSettingsTabPreset] =
     useState<SettingsTabId>('rooms');
 
   const [todayDate, setTodayDate] = useState<string>(() => getTodayISO());
   const [timelineDisplayMode, setTimelineDisplayMode] =
-    useState<GridDisplayMode>('grid');
+    useState<GridDisplayMode>(initialRoute.displayMode);
   const [calendarSheetOpen, setCalendarSheetOpen] = useState(false);
 
   const [inspectedBookingId, setInspectedBookingId] = useState<string | null>(
@@ -91,40 +146,51 @@ export default function App() {
     resetDemoData,
   } = useGuesthouseData();
 
-  /* Push real user-activated history entries on tab/mode switches (never on mount,
+  const bookingsRef = useRef(bookings);
+  useEffect(() => {
+    bookingsRef.current = bookings;
+  }, [bookings]);
+
+  /* Push real user-activated history entries on tab/mode/full-page switches (never on mount,
      so Chromium's History Manipulation Intervention never marks entry 0 as skippable). */
-  const pushNavHistory = useCallback(
-    (nextView: AppView, nextMode: GridDisplayMode) => {
-      if (typeof window === 'undefined' || !window.history?.pushState) {
-        return;
-      }
-      const prevState =
-        window.history.state && typeof window.history.state === 'object'
-          ? (window.history.state as Record<string, unknown>)
-          : {};
-      const nextState: AppNavHistoryState = {
-        ...prevState,
-        youeddNav: { view: nextView, displayMode: nextMode },
-      };
-      window.history.pushState(nextState, '');
-    },
-    []
-  );
+  const pushNavHistory = useCallback((nav: NavSnapshot) => {
+    if (typeof window === 'undefined' || !window.history?.pushState) {
+      return;
+    }
+    const prevState =
+      window.history.state && typeof window.history.state === 'object'
+        ? (window.history.state as Record<string, unknown>)
+        : {};
+    const nextState: AppNavHistoryState = {
+      ...prevState,
+      youeddNav: nav,
+    };
+    window.history.pushState(nextState, '', buildNavHash(nav));
+  }, []);
 
   const handleSelectView = useCallback(
     (nextView: AppView) => {
       setCalendarSheetOpen(false);
+      setBlockModalOpen(false);
+      const hadOverlay = Boolean(inspectedBookingId || formModalOpen);
       setInspectedBookingId(null);
       setFormModalOpen(false);
+      setEditingBooking(null);
       if (nextView !== 'settings') {
         setLastMainView(nextView);
       }
-      if (activeView !== nextView) {
-        pushNavHistory(nextView, timelineDisplayMode);
+      if (activeView !== nextView || hadOverlay) {
+        pushNavHistory({
+          view: nextView,
+          displayMode: timelineDisplayMode,
+          bookingId: null,
+          formMode: null,
+          editingBookingId: null,
+        });
       }
       setActiveView(nextView);
     },
-    [activeView, pushNavHistory, timelineDisplayMode]
+    [activeView, formModalOpen, inspectedBookingId, pushNavHistory, timelineDisplayMode]
   );
 
   const handleOpenSettingsTab = useCallback(
@@ -143,14 +209,20 @@ export default function App() {
     (nextMode: GridDisplayMode) => {
       setCalendarSheetOpen(false);
       if (timelineDisplayMode !== nextMode) {
-        pushNavHistory(activeView, nextMode);
+        pushNavHistory({
+          view: activeView,
+          displayMode: nextMode,
+          bookingId: null,
+          formMode: null,
+          editingBookingId: null,
+        });
       }
       setTimelineDisplayMode(nextMode);
     },
     [activeView, pushNavHistory, timelineDisplayMode]
   );
 
-  /* Restore tab/view state on browser/Android Back once all modal/drawer CloseWatchers are closed */
+  /* Restore tab, timeline mode, and full-page Booking View / New Booking on Desktop & Mobile Back/Forward */
   useEffect(() => {
     if (typeof window === 'undefined') {
       return undefined;
@@ -163,12 +235,40 @@ export default function App() {
 
       const nav = (event.state as AppNavHistoryState | null)?.youeddNav;
       setCalendarSheetOpen(false);
+      setBlockModalOpen(false);
+
       if (nav) {
         setActiveView(nav.view);
         setTimelineDisplayMode(nav.displayMode);
+        setInspectedBookingId(nav.bookingId ?? null);
+
+        if (nav.formMode === 'new') {
+          setEditingBooking(null);
+          setDraftPreset(null);
+          setFormModalOpen(true);
+        } else if (nav.formMode === 'edit' && nav.editingBookingId) {
+          const found = bookingsRef.current.find(
+            (b) => b.id === nav.editingBookingId
+          );
+          if (found) {
+            setEditingBooking(found);
+            setDraftPreset(null);
+            setFormModalOpen(true);
+          } else {
+            setEditingBooking(null);
+            setFormModalOpen(false);
+          }
+        } else {
+          setFormModalOpen(false);
+          setEditingBooking(null);
+        }
       } else {
-        setActiveView(DEFAULT_HOME_VIEW);
-        setTimelineDisplayMode('grid');
+        const fallback = readInitialRouteFromHash();
+        setActiveView(fallback.view);
+        setTimelineDisplayMode(fallback.displayMode);
+        setInspectedBookingId(null);
+        setFormModalOpen(false);
+        setEditingBooking(null);
       }
     };
 
@@ -208,18 +308,78 @@ export default function App() {
     [bookings, inspectedBookingId]
   );
 
-  const openNewBooking = (preset?: BookingDraftPreset) => {
-    setEditingBooking(null);
-    setDraftPreset(preset || null);
-    setFormModalOpen(true);
-  };
+  const openInspectBooking = useCallback(
+    (booking: Booking) => {
+      setCalendarSheetOpen(false);
+      setFormModalOpen(false);
+      setEditingBooking(null);
+      if (inspectedBookingId !== booking.id) {
+        pushNavHistory({
+          view: activeView,
+          displayMode: timelineDisplayMode,
+          bookingId: booking.id,
+          formMode: null,
+          editingBookingId: null,
+        });
+      }
+      setInspectedBookingId(booking.id);
+    },
+    [activeView, inspectedBookingId, pushNavHistory, timelineDisplayMode]
+  );
 
-  const openEditBooking = (booking: Booking) => {
+  const closeInspectBooking = useCallback(() => {
+    const curNav = (window.history.state as AppNavHistoryState | null)?.youeddNav;
+    if (curNav?.bookingId && curNav.bookingId === inspectedBookingId) {
+      window.history.back();
+      return;
+    }
     setInspectedBookingId(null);
-    setDraftPreset(null);
-    setEditingBooking(booking);
-    setFormModalOpen(true);
-  };
+  }, [inspectedBookingId]);
+
+  const openNewBooking = useCallback(
+    (preset?: BookingDraftPreset) => {
+      setCalendarSheetOpen(false);
+      setInspectedBookingId(null);
+      setEditingBooking(null);
+      setDraftPreset(preset || null);
+      pushNavHistory({
+        view: activeView,
+        displayMode: timelineDisplayMode,
+        bookingId: null,
+        formMode: 'new',
+        editingBookingId: null,
+      });
+      setFormModalOpen(true);
+    },
+    [activeView, pushNavHistory, timelineDisplayMode]
+  );
+
+  const openEditBooking = useCallback(
+    (booking: Booking) => {
+      setInspectedBookingId(null);
+      setDraftPreset(null);
+      setEditingBooking(booking);
+      pushNavHistory({
+        view: activeView,
+        displayMode: timelineDisplayMode,
+        bookingId: null,
+        formMode: 'edit',
+        editingBookingId: booking.id,
+      });
+      setFormModalOpen(true);
+    },
+    [activeView, pushNavHistory, timelineDisplayMode]
+  );
+
+  const closeBookingForm = useCallback(() => {
+    const curNav = (window.history.state as AppNavHistoryState | null)?.youeddNav;
+    if (curNav?.formMode) {
+      window.history.back();
+      return;
+    }
+    setFormModalOpen(false);
+    setEditingBooking(null);
+  }, []);
 
   const openNewRoomBlock = (preset?: RoomBlockDraftPreset) => {
     setEditingBlock(null);
@@ -284,7 +444,7 @@ export default function App() {
             bookings={bookings}
             selectedDate={todayDate}
             onChangeDate={setTodayDate}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onInspectBooking={openInspectBooking}
             onQuickStatusChange={updateBookingStatus}
             onNavigateHousekeeping={() => handleSelectView('housekeeping')}
           />
@@ -302,7 +462,7 @@ export default function App() {
             calendarSheetOpen={calendarSheetOpen}
             onCalendarSheetOpenChange={setCalendarSheetOpen}
             onCreateBookingAt={(preset) => openNewBooking(preset)}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onInspectBooking={openInspectBooking}
             onMoveBooking={handleMoveBooking}
             onCreateRoomBlockAt={(roomId, startDate) =>
               openNewRoomBlock({ roomId, startDate })
@@ -317,7 +477,7 @@ export default function App() {
           <BookingsListView
             rooms={rooms}
             bookings={bookings}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onInspectBooking={openInspectBooking}
             onNotify={(msg) => pushToast(msg, 'success')}
           />
         )}
@@ -329,7 +489,7 @@ export default function App() {
             roomBlocks={roomBlocks}
             onUpdateHousekeeping={updateRoomHousekeeping}
             onBulkUpdateHousekeeping={bulkUpdateRoomHousekeeping}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onInspectBooking={openInspectBooking}
           />
         )}
 
@@ -337,7 +497,7 @@ export default function App() {
           <ReportsView
             rooms={rooms}
             bookings={bookings}
-            onInspectBooking={(b) => setInspectedBookingId(b.id)}
+            onInspectBooking={openInspectBooking}
             onNotify={(msg) => pushToast(msg, 'success')}
           />
         )}
@@ -371,8 +531,8 @@ export default function App() {
         allBookings={bookings}
         rooms={rooms}
         remittanceConfig={remittanceConfig}
-        onClose={() => setInspectedBookingId(null)}
-        onInspectOtherBooking={(b) => setInspectedBookingId(b.id)}
+        onClose={closeInspectBooking}
+        onInspectOtherBooking={openInspectBooking}
         onEdit={openEditBooking}
         onStatusChange={updateBookingStatus}
         onToggleRoomLock={updateBookingRoomLock}
@@ -390,7 +550,7 @@ export default function App() {
           specialHolidayDates={specialHolidayDates}
           editingBooking={editingBooking}
           preset={draftPreset}
-          onClose={() => setFormModalOpen(false)}
+          onClose={closeBookingForm}
           onSubmit={async (input, existingId) => {
             await saveBooking(input, existingId);
           }}

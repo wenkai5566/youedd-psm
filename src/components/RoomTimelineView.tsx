@@ -1,6 +1,4 @@
 import {
-  lazy,
-  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -16,7 +14,6 @@ import {
   ChevronRight,
   ChevronsLeft,
   ChevronsRight,
-  LayoutGrid,
   Lock,
   Phone,
   Search,
@@ -64,13 +61,7 @@ import type { BookingDraftPreset } from './BookingFormModal';
 import { NativeModalDialog } from './NativeModalDialog';
 import { SmartDateInput } from './SmartDateInput';
 
-const Campus3DFloorplan = lazy(() =>
-  import('./Campus3DFloorplan').then((mod) => ({
-    default: mod.Campus3DFloorplan,
-  }))
-);
-
-export type GridDisplayMode = 'grid' | 'calendar' | 'floorplan';
+export type GridDisplayMode = 'grid' | 'calendar';
 
 interface RoomTimelineViewProps {
   rooms: Room[];
@@ -143,27 +134,6 @@ const GROUP_PALETTE_CLASSES = [
   'bar-group-3',
 ] as const;
 
-function BroomIcon({ size = 15 }: { size?: number }) {
-  return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="m19 3-8 8" />
-      <path d="M9.5 11.5 5 16c-1.1 1.1-1 3 .2 4.1 1.1 1.1 3 1.2 4.1.1l4.5-4.5-4.3-4.2Z" />
-      <path d="m6.5 17.5 2-2" />
-      <path d="m10 19 2-2" />
-    </svg>
-  );
-}
-
 export function RoomTimelineView({
   rooms,
   bookings,
@@ -185,11 +155,7 @@ export function RoomTimelineView({
   const todayISO = getTodayISO();
   const isTabletOrDesktop = useMediaQuery('(min-width: 768px)');
   const [localDisplayMode, setLocalDisplayMode] = useState<GridDisplayMode>('grid');
-  const rawDisplayMode = controlledDisplayMode ?? localDisplayMode;
-  const displayMode: GridDisplayMode =
-    rawDisplayMode === 'floorplan' && !isTabletOrDesktop
-      ? 'grid'
-      : rawDisplayMode;
+  const displayMode: GridDisplayMode = controlledDisplayMode ?? localDisplayMode;
 
   const [scale, setScale] = useState<GanttScale>('fortnight');
   const [colorMode, setColorMode] = useState<PrenoColorMode>('status');
@@ -352,8 +318,7 @@ export function RoomTimelineView({
   );
 
   const setDisplayMode = (mode: GridDisplayMode, targetDateISO?: string) => {
-    const safeMode = mode === 'floorplan' && !isTabletOrDesktop ? 'grid' : mode;
-    if (safeMode === 'grid' && displayMode !== 'grid') {
+    if (mode === 'grid' && displayMode !== 'grid') {
       const focusDate = targetDateISO ?? anchorDate;
       const offsetCols = 0;
       const start = ganttStartRef.current;
@@ -375,8 +340,8 @@ export function RoomTimelineView({
       setVisibleMonthKey(focusDate.slice(0, 7));
       visibleLeftDateRef.current = focusDate;
     }
-    setLocalDisplayMode(safeMode);
-    onDisplayModeChange?.(safeMode);
+    setLocalDisplayMode(mode);
+    onDisplayModeChange?.(mode);
   };
 
   const activeRooms = useMemo(() => rooms.filter((r) => r.isActive), [rooms]);
@@ -465,10 +430,6 @@ export function RoomTimelineView({
   };
 
   const shiftWindow = (direction: -1 | 1) => {
-    if (displayMode === 'floorplan') {
-      setAnchorDate((d) => addDaysISO(d, direction * 7));
-      return;
-    }
     const stepDays = scale === 'week' ? 7 : scale === 'fortnight' ? 14 : 30;
     scrollTimelineByDays(direction * stepDays);
   };
@@ -668,28 +629,6 @@ export function RoomTimelineView({
     }
     return map;
   }, [roomBlocks, ganttStartDate, ganttEndExclusive]);
-
-  /* Floorplan day snapshot data */
-  const floorplanData = useMemo(() => {
-    const stayMap = new Map<string, Booking>();
-    const departMap = new Map<string, Booking>();
-    const blockMap = new Map<string, RoomBlock>();
-
-    for (const b of activeBookings) {
-      if (b.checkInDate <= anchorDate && b.checkOutDate > anchorDate) {
-        b.roomIds.forEach((rid) => stayMap.set(rid, b));
-      }
-      if (b.checkOutDate === anchorDate) {
-        b.roomIds.forEach((rid) => departMap.set(rid, b));
-      }
-    }
-    for (const blk of roomBlocks) {
-      if (blk.startDate <= anchorDate && blk.endDate > anchorDate) {
-        blockMap.set(blk.roomId, blk);
-      }
-    }
-    return { stayMap, departMap, blockMap };
-  }, [activeBookings, roomBlocks, anchorDate]);
 
   /* Drag-to-move drop feasibility */
   const dropPreview = useMemo(() => {
@@ -940,11 +879,9 @@ export function RoomTimelineView({
     Number(visibleMonthStr) || parseDateISO(anchorDate).getMonth() + 1;
 
   const periodTitle =
-    displayMode === 'floorplan'
-      ? formatShortDateZh(anchorDate, WEEKDAY_ZH)
-      : displayMode === 'calendar'
-        ? '查空房'
-        : `${visibleYear} 年 ${visibleMonthNum} 月`;
+    displayMode === 'calendar'
+      ? '查空房'
+      : `${visibleYear} 年 ${visibleMonthNum} 月`;
 
   const mobileMonthCompactLabel = `${visibleYear}/${String(visibleMonthNum).padStart(2, '0')}`;
 
@@ -1176,7 +1113,7 @@ export function RoomTimelineView({
             </div>
           )}
 
-          {/* Mode Switcher: Mobile (時間軸 | 查空房) / Desktop (時間軸 | 查空房 | 3D 園區) */}
+          {/* Mode Switcher: 時間軸 | 查空房 */}
           <div className="preno-range-group" role="tablist" aria-label="檢視方式">
             <button
               id="btn-mode-grid"
@@ -1199,24 +1136,11 @@ export function RoomTimelineView({
               <CalendarDays size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
               查空房
             </button>
-            {isTabletOrDesktop && (
-              <button
-                id="btn-toggle-floorplan"
-                type="button"
-                role="tab"
-                aria-selected={displayMode === 'floorplan'}
-                className={`preno-range-btn ${displayMode === 'floorplan' ? 'active' : ''}`}
-                onClick={() => setDisplayMode('floorplan')}
-              >
-                <LayoutGrid size={13} style={{ verticalAlign: '-2px', marginRight: 3 }} />
-                3D 園區
-              </button>
-            )}
           </div>
         </div>
       </div>
 
-      {/* ==================== 3-IN-1 查空房 AVAILABILITY VIEW ==================== */}
+      {/* ==================== CALENDAR-FIRST 查空房 AVAILABILITY VIEW ==================== */}
       {displayMode === 'calendar' ? (
         <AvailabilityCalendarView
           rooms={activeRooms}
@@ -1229,14 +1153,6 @@ export function RoomTimelineView({
           mobileSheetOpen={calendarSheetOpen}
           onMobileSheetOpenChange={onCalendarSheetOpenChange}
           onSelectDateChange={setAnchorDate}
-          onJumpToFloorplan={
-            isTabletOrDesktop
-              ? (dateISO) => {
-                  setAnchorDate(dateISO);
-                  setDisplayMode('floorplan');
-                }
-              : undefined
-          }
           onJumpToGrid={(dateISO) => {
             setAnchorDate(dateISO);
             setDisplayMode('grid', dateISO);
@@ -1251,246 +1167,7 @@ export function RoomTimelineView({
           onInspectBooking={onInspectBooking}
           onInspectRoomBlock={onInspectRoomBlock}
         />
-      ) : displayMode === 'floorplan' ? (() => {
-        const renderFlatRoomTile = (room: Room) => {
-          const staying = floorplanData.stayMap.get(room.id);
-          const departing = floorplanData.departMap.get(room.id);
-          const activeBlock = floorplanData.blockMap.get(room.id);
-          const isDirty = room.housekeepingStatus === 'dirty';
-
-          const broomBtn = (
-            <button
-              type="button"
-              className={`preno-broom-btn preno-fp-broom ${
-                isDirty ? 'is-dirty' : 'is-clean'
-              }`}
-              title={`${HOUSEKEEPING_LABELS[room.housekeepingStatus]}（點擊切換）`}
-              onClick={(e) => {
-                e.stopPropagation();
-                void onToggleHousekeeping(
-                  room.id,
-                  isDirty ? 'clean' : 'dirty'
-                );
-              }}
-            >
-              <BroomIcon size={13} />
-            </button>
-          );
-
-          if (!staying && activeBlock) {
-            return (
-              <div
-                className="preno-fp-tile is-blocked"
-                role="button"
-                tabIndex={0}
-                onClick={() => onInspectRoomBlock(activeBlock)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onInspectRoomBlock(activeBlock);
-                  }
-                }}
-              >
-                <div className="preno-fp-top">
-                  <strong className="preno-fp-code">{room.code}</strong>
-                  {broomBtn}
-                </div>
-                <div className="preno-fp-mid">
-                  <Lock size={12} style={{ flexShrink: 0 }} />
-                  <span className="preno-fp-ellipsis">
-                    {activeBlock.reason}
-                  </span>
-                </div>
-                <div className="preno-fp-bot fp-hide-mobile tabular-nums">
-                  <span>鎖房中</span>
-                  <span>
-                    至 {formatShortDateZh(activeBlock.endDate, WEEKDAY_ZH)}
-                  </span>
-                </div>
-              </div>
-            );
-          }
-
-          if (!staying) {
-            return (
-              <div
-                className="preno-fp-tile is-vacant"
-                role="button"
-                tabIndex={0}
-                onClick={() =>
-                  onCreateBookingAt({
-                    roomIds: [room.id],
-                    checkInDate: anchorDate,
-                    checkOutDate: addDaysISO(anchorDate, 1),
-                  })
-                }
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter' || e.key === ' ') {
-                    e.preventDefault();
-                    onCreateBookingAt({
-                      roomIds: [room.id],
-                      checkInDate: anchorDate,
-                      checkOutDate: addDaysISO(anchorDate, 1),
-                    });
-                  }
-                }}
-              >
-                <div className="preno-fp-top">
-                  <strong className="preno-fp-code">{room.code}</strong>
-                  {broomBtn}
-                </div>
-                {departing ? (
-                  <div
-                    className="preno-fp-turnover"
-                    title={`上午退房：${departing.guestName}`}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onInspectBooking(departing);
-                    }}
-                  >
-                    退：{departing.guestName}
-                  </div>
-                ) : (
-                  <div className="preno-fp-vacant-cta">
-                    <span>空房</span>
-                  </div>
-                )}
-                <div className="preno-fp-bot fp-hide-mobile tabular-nums">
-                  <span>{room.standardCapacity}人房</span>
-                  <span>${room.standardRate.toLocaleString()}</span>
-                </div>
-              </div>
-            );
-          }
-
-          const displayStatus = getBookingDisplayStatus(staying, todayISO);
-          const balance = getBalanceDue(staying);
-          const barCls = resolveBarColorClass(staying);
-
-          return (
-            <div
-              className={`preno-fp-tile is-occupied ${barCls}`}
-              role="button"
-              tabIndex={0}
-              onClick={() => onInspectBooking(staying)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onInspectBooking(staying);
-                }
-              }}
-            >
-              <div className="preno-fp-top">
-                <strong className="preno-fp-code">{room.code}</strong>
-                {broomBtn}
-              </div>
-              {departing && departing.id !== staying.id && (
-                <div
-                  className="preno-fp-turnover fp-hide-mobile"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onInspectBooking(departing);
-                  }}
-                >
-                  退：{departing.guestName} → 入：{staying.guestName}
-                </div>
-              )}
-              <div className="preno-fp-guest">{staying.guestName}</div>
-              <div className="preno-fp-bot fp-hide-mobile tabular-nums">
-                <span>{displayStatus.label}</span>
-                <strong>
-                  {balance > 0 ? `尾款 $${balance.toLocaleString()}` : '已付清'}
-                </strong>
-              </div>
-            </div>
-          );
-        };
-
-        return (
-          <div className="preno-floorplan-wrap">
-            <div className="preno-fp-container is-campus3d">
-              <div className="preno-fp-summary tabular-nums">
-                <span>
-                  {formatShortDateZh(anchorDate, WEEKDAY_ZH)} 住房狀況：已訂{' '}
-                  <strong>{floorplanData.stayMap.size}</strong> / {activeRooms.length} 間
-                </span>
-                {floorplanData.blockMap.size > 0 && (
-                  <span>
-                    鎖房 <strong>{floorplanData.blockMap.size}</strong> 間
-                  </span>
-                )}
-                <span>
-                  空房{' '}
-                  <strong style={{ color: 'var(--brand-teal-ink)' }}>
-                    {Math.max(
-                      0,
-                      activeRooms.length -
-                        floorplanData.stayMap.size -
-                        floorplanData.blockMap.size
-                    )}{' '}
-                    間
-                  </strong>
-                </span>
-              </div>
-
-              <Suspense
-                fallback={
-                  <div className="preno-empty" style={{ minHeight: 360 }}>
-                    <div className="preno-empty-title">載入 3D 園區模型中…</div>
-                  </div>
-                }
-              >
-                <Campus3DFloorplan
-                  rooms={activeRooms}
-                  stayMap={floorplanData.stayMap}
-                  departMap={floorplanData.departMap}
-                  blockMap={floorplanData.blockMap}
-                  todayISO={todayISO}
-                  resolveBarColorClass={resolveBarColorClass}
-                  onSelectVacant={(room) =>
-                    onCreateBookingAt({
-                      roomIds: [room.id],
-                      checkInDate: anchorDate,
-                      checkOutDate: addDaysISO(anchorDate, 1),
-                    })
-                  }
-                  onInspectBooking={onInspectBooking}
-                  onInspectRoomBlock={onInspectRoomBlock}
-                  onToggleHousekeeping={onToggleHousekeeping}
-                  renderExtraRoom={renderFlatRoomTile}
-                />
-              </Suspense>
-
-              <div className="preno-fp-legend">
-                <span className="preno-legend-item">
-                  <span className="preno-swatch is-vacant-swatch" />
-                  空房
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch bar-blue" />
-                  已預訂
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch bar-green" />
-                  入住中
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch bar-amber" />
-                  待付訂
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch bar-red" />
-                  逾期未匯
-                </span>
-                <span className="preno-legend-item">
-                  <span className="preno-swatch is-hatched" />
-                  鎖房
-                </span>
-              </div>
-            </div>
-          </div>
-        );
-      })() : (
+      ) : (
         /* ==================== AUTHENTIC PRENO FULL-WHITE GRID ==================== */
         <>
           <div
@@ -1548,10 +1225,8 @@ export function RoomTimelineView({
                     }`}
                     onClick={() => {
                       setAnchorDate(dateISO);
-                      if (isTabletOrDesktop) {
-                        setDisplayMode('floorplan');
-                      } else {
-                        setDisplayMode('calendar');
+                      setDisplayMode('calendar');
+                      if (!isTabletOrDesktop) {
                         onCalendarSheetOpenChange?.(true);
                       }
                     }}

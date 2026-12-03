@@ -11028,6 +11028,159 @@ body,
   }
 }
 
+/* ============================================================================
+   10. V24 STREAMLINED CALENDAR-FIRST 查空房 (FIXED 6 ROWS, ZERO LAYOUT JUMP)
+   ============================================================================ */
+.preno-cal-wrap {
+  position: relative;
+  padding: 16px 20px 28px;
+}
+
+.preno-cal-shell {
+  max-width: 1120px;
+}
+
+.preno-cal-main,
+.preno-cal-detail {
+  border: 1px solid #e0e0e0;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+.preno-cal-head {
+  padding: 10px 14px;
+  border-bottom: 1px solid #ececec;
+  flex-wrap: nowrap;
+}
+
+.preno-cal-month-nav {
+  gap: 6px;
+}
+
+.preno-cal-month-title {
+  font-size: 1rem;
+  font-weight: 700;
+  min-width: 112px;
+}
+
+.preno-cal-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 14px;
+  border-bottom: 1px solid #ececec;
+  background-color: #fafafa;
+}
+
+.preno-cal-filter-select {
+  height: 32px;
+  min-height: 32px;
+  padding: 0 28px 0 10px;
+  font-size: 0.875rem;
+  border: 1px solid #d4d4d4;
+  border-radius: 2px;
+  background-color: #ffffff;
+  color: var(--ink-primary);
+  width: auto;
+  min-width: 128px;
+}
+
+.preno-cal-dow-cell {
+  padding: 7px 4px;
+  font-size: 0.8125rem;
+}
+
+.preno-cal-grid.is-fixed-6rows {
+  grid-template-rows: repeat(6, 74px);
+}
+
+.preno-cal-grid.is-fixed-6rows .preno-cal-cell {
+  min-height: 0;
+  height: 74px;
+  padding: 6px 6px 5px;
+  justify-content: space-between;
+  gap: 2px;
+}
+
+.preno-cal-grid.is-fixed-6rows .preno-cal-cell:nth-last-child(-n + 7) {
+  border-bottom: none;
+}
+
+.preno-cal-legend {
+  padding: 8px 12px;
+  gap: 10px 14px;
+  border-top: 1px solid #ececec;
+  font-size: 0.75rem;
+}
+
+@media (max-width: 767px) {
+  .preno-cal-wrap {
+    padding: 8px 8px 14px;
+  }
+
+  .preno-cal-head {
+    padding: 7px 10px;
+  }
+
+  .preno-cal-month-title {
+    font-size: 0.9375rem;
+    min-width: 96px;
+  }
+
+  .preno-cal-toolbar {
+    padding: 6px 10px;
+    gap: 8px;
+  }
+
+  .preno-cal-toolbar .preno-range-btn {
+    padding: 0 9px;
+    height: 30px;
+    font-size: 0.8125rem;
+  }
+
+  .preno-cal-filter-select {
+    height: 30px;
+    min-height: 30px;
+    font-size: 0.8125rem;
+    min-width: 112px;
+    max-width: 146px;
+  }
+
+  .preno-cal-dow-cell {
+    padding: 5px 2px;
+    font-size: 0.75rem;
+  }
+
+  .preno-cal-grid.is-fixed-6rows {
+    grid-template-rows: repeat(6, 56px);
+  }
+
+  .preno-cal-grid.is-fixed-6rows .preno-cal-cell {
+    height: 56px;
+    padding: 4px 3px 3px;
+  }
+
+  .preno-cal-grid.is-fixed-6rows .preno-cal-day-num {
+    width: 21px;
+    height: 21px;
+    font-size: 0.8125rem;
+  }
+
+  .preno-cal-grid.is-fixed-6rows .preno-cal-badge {
+    font-size: 0.6875rem;
+    padding: 1px 2px;
+    border-radius: 2px;
+  }
+
+  .preno-cal-legend {
+    padding: 7px 8px;
+    gap: 6px 10px;
+    font-size: 0.72rem;
+  }
+}
+
+
 
 
 

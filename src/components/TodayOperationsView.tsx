@@ -22,6 +22,7 @@ import {
   formatShortDateZh,
   getBalanceDue,
   getBookingDisplayStatus,
+  isIncompleteBooking,
   getNightsCount,
   getTodayISO,
   sanitizePhoneForTel,
@@ -157,6 +158,11 @@ export function TodayOperationsView({
       : activeTab === 'departures'
         ? departures
         : inHouse;
+
+  const incompleteList = useMemo(
+    () => bookings.filter((b) => isIncompleteBooking(b, todayISO)),
+    [bookings, todayISO]
+  );
 
   const handleQuickAction = async (bookingId: string, nextStatus: BookingStatus) => {
     try {
@@ -407,6 +413,36 @@ export function TodayOperationsView({
               </div>
             )}
           </div>
+
+          {incompleteList.length > 0 && (
+            <div className="preno-incomplete-banner" role="alert">
+              <strong>有 {incompleteList.length} 筆已過退房日、尚未結案</strong>
+              <ul>
+                {incompleteList.map((b) => (
+                  <li key={b.id}>
+                    <button
+                      type="button"
+                      className="preno-incomplete-link"
+                      onClick={() => onInspectBooking(b)}
+                    >
+                      {b.guestName}・退房日 {b.checkOutDate}
+                      {b.status === 'confirmed' ? '（未入住）' : ''}
+                    </button>
+                    {b.status === 'checked_in' && (
+                      <button
+                        type="button"
+                        className="preno-incomplete-action"
+                        disabled={busyBookingId === b.id}
+                        onClick={() => handleQuickAction(b.id, 'checked_out')}
+                      >
+                        補辦退房
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
 
           {/* Mobile Scrollable Compact Breakfast Strip */}
           {breakfastSummary.roomCount > 0 && (

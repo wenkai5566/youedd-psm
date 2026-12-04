@@ -38,6 +38,7 @@ import {
   generateDateRange,
   getBalanceDue,
   getBookingDisplayStatus,
+  isIncompleteBooking,
   getDepositTrackingState,
   getNightsCount,
   getTodayISO,
@@ -828,6 +829,7 @@ export function RoomTimelineView({
     }
     /* Default: Authentic Preno Status Palette (Checked out=Grey, In-house=Blue, Arriving=Light Green, Future=Ice Blue + Blue Border, Unconfirmed/Overdue=White + Dashed Red Border) */
     if (booking.status === 'checked_out') return 'bar-preno-out';
+    if (isIncompleteBooking(booking, todayISO)) return 'bar-preno-incomplete';
     if (depState === 'deposit_overdue') return 'bar-preno-unconfirmed';
     if (booking.status === 'checked_in') return 'bar-preno-inhouse';
     if (booking.checkInDate === todayISO) return 'bar-preno-arriving';
@@ -1683,6 +1685,7 @@ export function RoomTimelineView({
                   <span className="preno-legend-chip bar-preno-arriving">今日入住</span>
                   <span className="preno-legend-chip bar-preno-future">未來已訂</span>
                   <span className="preno-legend-chip bar-preno-unconfirmed">未確認／逾期</span>
+                  <span className="preno-legend-chip bar-preno-incomplete">待結案</span>
                   <span className="preno-legend-chip is-closed-chip">鎖房／維修</span>
                 </>
               )}

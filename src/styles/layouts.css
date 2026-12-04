@@ -11196,3 +11196,54 @@ body,
 
 
 
+
+/* Native-Preno "Incomplete": past checkout date but not closed out */
+.bar-preno-incomplete {
+  background-color: #e6dfff;
+  border: 1.5px dashed #7e57c2;
+  color: #4527a0;
+  font-weight: 600;
+}
+
+.preno-incomplete-banner {
+  margin: 8px 0;
+  padding: 10px 14px;
+  background: #f3efff;
+  border: 1.5px dashed #7e57c2;
+  border-radius: 6px;
+  color: #4527a0;
+  font-size: 14px;
+}
+
+.preno-incomplete-banner ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+
+.preno-incomplete-banner li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 4px 0;
+}
+
+.preno-incomplete-link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+  font: inherit;
+}
+
+.preno-incomplete-action {
+  border: 1px solid #7e57c2;
+  background: #ffffff;
+  color: #4527a0;
+  border-radius: 4px;
+  padding: 3px 10px;
+  cursor: pointer;
+  font: inherit;
+}

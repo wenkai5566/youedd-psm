@@ -531,6 +531,21 @@ export interface BookingDisplayStatus {
 }
 
 /**
+ * Native-Preno-style "Incomplete": stay is past its checkout date but was never closed out
+ * (still 已預訂 / 入住中). We deliberately do NOT auto-checkout so unpaid balances,
+ * extended stays, no-shows and housekeeping triggers are never silently hidden.
+ */
+export function isIncompleteBooking(
+  booking: Pick<Booking, 'status' | 'checkOutDate'>,
+  todayISO: string = getTodayISO()
+): boolean {
+  return (
+    (booking.status === 'checked_in' || booking.status === 'confirmed') &&
+    booking.checkOutDate < todayISO
+  );
+}
+
+/**
  * Single Source of Truth for every booking's human-facing primary status across all views.
  * Collapses stay lifecycle + deposit tracking into 6 intuitive, non-contradictory states:
  * 已取消 / 已退房 / 入住中 / 逾期未匯 / 待付訂 / 已預訂.

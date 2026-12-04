@@ -644,6 +644,37 @@ export function buildInitialDemoBookings(): Booking[] {
     reserveRooms: false,
   });
 
+  /* Incomplete (待結案) samples: past checkout date but never closed out */
+  pushBooking({
+    id: 'bk-demo-incomplete-inhouse',
+    roomIds: ['room-d'],
+    checkInDate: addDaysISO(today, -3),
+    checkOutDate: addDaysISO(today, -1),
+    guestName: '趙小海（範例）',
+    guestPhone: '0900-000-107',
+    bookingSource: 'line',
+    paymentStatus: 'deposit_paid',
+    status: 'checked_in',
+    depositDueDate: addDaysISO(today, -6),
+    notes: '待結案範例：已過退房日仍是入住中，尾款未收，需確認是否已離館',
+    reserveRooms: false,
+  });
+
+  pushBooking({
+    id: 'bk-demo-incomplete-noshow',
+    roomIds: ['room-e'],
+    checkInDate: addDaysISO(today, -2),
+    checkOutDate: addDaysISO(today, -1),
+    guestName: '孫小陽（範例）',
+    guestPhone: '0900-000-108',
+    bookingSource: 'other',
+    paymentStatus: 'deposit_paid',
+    status: 'confirmed',
+    depositDueDate: addDaysISO(today, -7),
+    notes: '待結案範例：已預訂但未入住（疑似爽約），需確認後取消或補登',
+    reserveRooms: false,
+  });
+
   /* 2. Compute per-night occupancy targets for the next 31 nights (today .. today + 30) */
   const HORIZON_DAYS = 31;
   const targetByDate = new Map<string, number>();
